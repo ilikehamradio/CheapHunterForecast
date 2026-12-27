@@ -19,20 +19,29 @@ photos with an animal box from before the switch (det_id <= cutoff) the old mode
 couldn't classify (phase "below"). Boxes it was sure of keep their label.
 
 The owner can pause and resume it (PAUSE_META); the job stays where it is, also across a restart.
+
+A "Wrong animal?" changes the photo it was made on, and no other stored one through it: a lookalike counts only for the
+photos read after it was made (as_read), and the photos beside a fix of one photo keep their labels when the server
+trains itself (beside_fixes). Every relabel of stored photos goes by that (relabel and step here).
 """
 from __future__ import annotations
 
 import json
 import logging
 import time
+from datetime import timedelta
 
-from . import db, labelhist, models, pipeline, teach
+import numpy as np
+
+from . import db, labelhist, models, pipeline, teach, training
 
 log = logging.getLogger(__name__)
 META = "recheck_job"
 PAUSE_META = "recheck_paused"
+TRAINED_META = "head_trained_by_itself"     # the head (its fingerprint) the server trained after a fix, by itself
 BATCH = 500
 BATCH_PHOTOS = 10
+NEAR = timedelta(days=2)     # a photo further than this from a fixed one isn't in its visit
 EVERY = 1.0          # below=EVERY or more: every box with an embedding
 SECONDS_PER_BOX = {"bioclip": 0.1, "bioclip2": 0.25}   # for the time estimate (a 4-core home server; int8)
 
@@ -91,6 +100,157 @@ def request(con, below: float, reason: str, zone) -> dict:
     with con:
         _save(con, job)
     return job
+
+
+# --------------------------------------------------------------------------- what a fix may not change
+class _Scored:
+    """The classifier, with the probabilities worked out already for the rows teach.rescore is given."""
+    def __init__(self, classifier, P):
+        self._classifier, self._P = classifier, P
+
+    def __getattr__(self, k):
+        return getattr(self._classifier, k)
+
+    def predict(self, X):
+        return self._P
+
+
+class OnItsOwn:
+    """The classifier without the owner's lookalikes, for stored photos embedded for the first time (teach.backfill): what
+    a fix taught since is for later photos."""
+    examples = None
+
+    def __init__(self, classifier):
+        self._classifier = classifier
+
+    def __getattr__(self, k):
+        return getattr(self._classifier, k)
+
+    def classify_embedding(self, crop) -> tuple:
+        v, classes = self._classifier.embed(crop), self._classifier.head()[0]
+        return (*_top(training.predict(np.asarray(v)[None], self._classifier.head())[0], classes), v)
+
+
+def _top(p, classes) -> tuple:
+    """(label, prob, "model", alt_label, alt_prob), as Classifier.classify_vec answers."""
+    j, k = (int(x) for x in np.argsort(p)[::-1][:2]) if len(p) > 1 else (0, None)
+    return classes[j], float(p[j]), "model", None if k is None else classes[k], None if k is None else float(p[k])
+
+
+def as_read(con, classifier, X, pids, now=None) -> tuple[np.ndarray, np.ndarray]:
+    """(P, keep) for stored boxes with these embeddings in these photos: the class probabilities, each box with only the
+    owner's lookalikes that were there when its photo was read (one made since is for later photos), and which boxes to
+    leave as they are: a lookalike made since says what the box's label (now) says already, and without it the label would
+    change (an older version spread a fix to stored photos: that isn't taken back)."""
+    P, keep = teach.predict(classifier, X), np.zeros(len(X), bool)
+    if getattr(classifier, "examples", None) is None:
+        return P, keep
+    off, classes = set(getattr(classifier, "species_off", None) or []), list(classifier.head()[0])
+    ex = [r for r in con.execute("SELECT label, vec, labeled_at FROM user_labels WHERE length(vec) = ? AND counted IS NOT "
+                                 "NULL AND counted NOT IN ('person', 'vehicle', 'extra')", (2 * X.shape[1],))
+          if r["label"] in classes and r["label"] not in off and r["label"] != "none"]
+    if not ex:
+        return P, keep
+    E, lab = models.make_examples([teach.unpack(r["vec"]) for r in ex], [r["label"] for r in ex], classes)
+    made = np.array([str(r["labeled_at"] or "") for r in ex])
+    read, ids = {}, sorted(set(pids))
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        read.update((r[0], r[1]) for r in con.execute(
+            f"SELECT photo_id, processed_at FROM photos WHERE photo_id IN ({','.join('?' * len(part))})", part))
+    since = made[None, :] >= np.array([str(read.get(p) or "") for p in pids])[:, None]
+    sim = getattr(classifier, "_sim", None) or models.LOOKALIKE_SIM
+    for i in np.flatnonzero(((np.asarray(X, np.float32) @ E.T >= sim) & since).any(1)):
+        old, own = ~since[i], training.predict(X[i:i + 1], classifier.head())
+        p = models.with_lookalikes(own, X[i:i + 1], (E[old], lab[old]), classes, sim)[0] if old.any() else own[0]
+        if now is not None and now[i] is not None and classes[int(P[i].argmax())] == now[i] != classes[int(p.argmax())]:
+            keep[i] = True
+        P[i] = p
+    return P, keep
+
+
+def beside_fixes(con, s, pids) -> set:
+    """Which of these photos are in a visit in which the owner fixed one photo ("Only this photo", the photo viewer): on
+    a camera of the same property, within the visit gap of that photo or in a visit that is. Going by times, not by the
+    visit's photos: one fixed to Not an animal is in no visit any more."""
+    pids = sorted(set(pids))
+    fixed = {r[0] for r in con.execute(
+        "SELECT CASE WHEN json_valid(target) THEN json_extract(target, '$.photo_id') END FROM corrections "
+        "WHERE undone_at IS NULL")} - {None} if pids else set()
+    # a fix of such a fix is about its photo too
+    fixed |= {r[0] for r in con.execute("SELECT DISTINCT u.photo_id FROM user_labels u JOIN corrections k USING "
+                                        "(correction_id) WHERE json_valid(k.target) AND json_valid(k.photos) AND "
+                                        "json_extract(k.target, '$.correction_id') IS NOT NULL AND "
+                                        "json_array_length(k.photos) = 1")} - {None} if pids else set()
+    if not fixed:
+        return set()
+    gap, where, spans = timedelta(minutes=s.visit_gap_minutes), {}, {}
+
+    def at(ids):
+        ids = sorted(ids)
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            yield from con.execute("SELECT p.photo_id, p.ts, c.property_id FROM photos p JOIN cameras c USING (camera) "
+                                   f"WHERE p.photo_id IN ({','.join('?' * len(part))}) AND {db.TS_OK}", part)
+    for r in at(pids):
+        where[r["photo_id"]] = (r["property_id"], r["ts"])
+    if not where:
+        return set()
+    # only the fixes near these photos (a season has thousands of photos and maybe hundreds of fixes)
+    first = (db.parse_ts(min(t for _, t in where.values())) - NEAR).strftime(pipeline.ISO)
+    last = (db.parse_ts(max(t for _, t in where.values())) + NEAR).strftime(pipeline.ISO)
+    for r in at(x for x in fixed if isinstance(x, int)):
+        t, prop = db.parse_ts(r["ts"]), r["property_id"]
+        if not first <= r["ts"] <= last:
+            continue
+        lo, hi = (t - gap).strftime(pipeline.ISO), (t + gap).strftime(pipeline.ISO)
+        spans.setdefault(prop, []).append((lo, hi))
+        spans[prop] += [tuple(v) for v in con.execute(
+            "SELECT start_ts, end_ts FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? AND "
+            "start_ts >= ?", (prop, hi, lo, pipeline.earliest_start(con, prop, t - gap)))]
+    return {p for p, (prop, ts) in where.items() if any(a <= ts <= b for a, b in spans.get(prop, ()))}
+
+
+def _rescore(con, classifier, s, rows, known, foreign: bool, job: str, trained: bool) -> tuple[int, int, set]:
+    """teach.rescore, without changing what a fix may not change (as_read; trained: also beside_fixes, for a head the
+    server trained by itself). A box left as it is goes under the current head, so nothing asks for it again."""
+    rows = [r for r in rows if r["label_source"] != "user"]
+    if not rows:
+        return 0, 0, set()
+    P, keep = as_read(con, classifier, np.stack([teach.unpack(r["vec"]) for r in rows]), [r["photo_id"] for r in rows],
+                      [r["label"] for r in rows])
+    if trained:
+        near = beside_fixes(con, s, [r["photo_id"] for r in rows])
+        keep |= np.array([r["photo_id"] in near and r["label"] is not None for r in rows])
+    if foreign:
+        keep[:] = False                       # the owner asked for every box to be labeled again
+    keep &= np.array([teach._own(r, known) for r in rows])
+    fp = getattr(classifier, "fingerprint", None) or models.head_fingerprint(classifier.head())
+    stay = [(fp, r["det_id"]) for r, k in zip(rows, keep) if k and r["label_source"] == "model" and r["label_head"] != fp]
+    if stay:
+        teach._immediate(con)
+        con.executemany("UPDATE detections SET label_head = ? WHERE det_id = ? AND label_source = 'model'", stay)
+        con.commit()
+    go = [i for i, k in enumerate(keep) if not k]
+    return teach.rescore(con, _Scored(classifier, P[go]), [rows[i] for i in go], known, foreign, job=job)
+
+
+def relabel(con, classifier, s, known=None, foreign: bool = False, trained: bool = False, on_progress=None,
+            batch: int = teach.BATCH) -> dict:
+    """Every stored box with the current head after it changed, as teach.reclassify, but for what a fix may not change
+    (_rescore). trained: the server trained the head by itself, after a fix. Answers as teach.reclassify."""
+    total_n = con.execute("SELECT count(*) FROM embeddings").fetchone()[0]
+    last, total, changed, kept, photos = 0, 0, 0, 0, set()
+    while rows := con.execute(f"SELECT {teach.RESCORE_COLS} FROM embeddings e JOIN detections d USING (det_id) "
+                              "WHERE e.det_id > ? ORDER BY e.det_id LIMIT ?", (last, batch)).fetchall():
+        last = rows[-1]["det_id"]
+        total += sum(r["label_source"] != "user" for r in rows)
+        c, k, ph = _rescore(con, classifier, s, rows, known, foreign, "reclassify", trained)
+        changed, kept = changed + c, kept + k
+        photos |= ph
+        if on_progress:
+            on_progress(total, max(total, total_n))
+    return {"boxes": total, "changed": changed, "kept": kept, "photos": sorted(photos)}
 
 
 # --------------------------------------------------------------------------- embed mode (a new embedder)
@@ -181,8 +341,9 @@ def _embed_step(con, classifier, s, source, known, foreign, batch_photos) -> dic
             continue
         teach._immediate(con)
         try:
-            for d, v in zip(dets, V):
-                lab, p1, _src, alt, p2 = classifier.classify_vec(v)
+            P, _ = as_read(con, classifier, np.asarray(V, np.float32), [pid] * len(dets))
+            for d, v, p in zip(dets, V, P):
+                lab, p1, _src, alt, p2 = _top(p, classifier.head()[0])
                 blob = pipeline.pack(v)
                 con.execute("INSERT OR REPLACE INTO embeddings (det_id, vec) VALUES (?, ?)", (d["det_id"], blob))
                 con.execute("UPDATE user_labels SET vec = ? WHERE det_id = ?", (blob, d["det_id"]))
@@ -245,7 +406,7 @@ def step(con, classifier, s, known=None, foreign: bool = False, batch: int = BAT
             con.execute("DELETE FROM meta WHERE key = ?", (META,))
         log.info("re-check done: %s", job)
         return {**job, "finished": True}
-    changed, _, photos = teach.rescore(con, classifier, rows, known, foreign, job=f"recheck:{job.get('id')}")
+    changed, _, photos = _rescore(con, classifier, s, rows, known, foreign, f"recheck:{job.get('id')}", True)
     if photos:
         teach.recount_photos(con, s, sorted(photos))
     job.update(after=rows[-1]["det_id"], done=job["done"] + len(rows), changed=job["changed"] + changed,

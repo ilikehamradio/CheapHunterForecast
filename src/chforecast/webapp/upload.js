@@ -37,8 +37,19 @@ function summary(c) {
   if (c.already) parts.push(c.already.toLocaleString() + " already there");
   if (c.not_photo) parts.push(plural(c.not_photo, "not a photo", "not photos"));
   if (c.too_big) parts.push(c.too_big.toLocaleString() + " too big");
+  if (c.no_date) parts.push(c.no_date.toLocaleString() + " without a date");
   if (c.failed) parts.push(c.failed.toLocaleString() + " didn’t upload");
   return parts.join(", ") || "Nothing uploaded";
+}
+
+// the photos without a date (not saved: the server can't tell when they were taken), by name
+function noDate(names) {
+  if (!names.length) return "";
+  const one = names.length === 1, li = a => "<ul>" + a.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>";
+  return '<p class="err">' + (one ? "This photo has no date in it, so it wasn’t saved:" : "These photos have no date in them, so they weren’t saved:") + "</p>"
+    + li(names.slice(0, SHOWN)) + (names.length > SHOWN ? "<details><summary>" + (names.length - SHOWN).toLocaleString() + " more</summary>" + li(names.slice(SHOWN, 500))
+      + (names.length > 500 ? '<p class="note">And ' + (names.length - 500).toLocaleString() + " more.</p>" : "") + "</details>" : "")
+    + '<p class="note">The server needs to know when a photo was taken. Edited photos, and ones sent in a message, often lose their date: pick the ' + (one ? "one" : "ones") + " from the camera’s card.</p>";
 }
 
 // every file under a dropped folder (Chrome, Edge, Firefox, Safari all have webkitGetAsEntry)
@@ -291,7 +302,7 @@ function render(el, opts) {
     CAM = camName;                        // the next photos picked here start with it too
     const list = files.slice(), was = skipped; files = []; skipped = {not_photo: 0, too_big: 0};
     run = {id: imp.id, ids: [imp.id], camera: camName, list, todo: list, next: 0, active: new Map(), done: 0, bytes: 0, total: list.reduce((a, f) => a + f.size, 0),
-      counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, failed: 0}, failed: [], stop: false, fatal: null, xhrs: new Set(),
+      counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, no_date: 0, failed: 0}, failed: [], undated: [], stop: false, fatal: null, xhrs: new Set(),
       t0: Date.now(), sent: 0, samples: [], wait: null, checking: true};
     stash({id: run.id, ids: run.ids, camera: camName, total: list.length});
     window.addEventListener("beforeunload", leaving);
@@ -356,8 +367,9 @@ function render(el, opts) {
       run.active.delete(f);
       run.done++; run.bytes += f.size;
       if (res) { run.sent += f.size; run.wait = null; }
-      const kind = res && run.counts[res.result] !== undefined ? res.result : "failed";
+      const kind = res && res.reason === "no_date" ? "no_date" : res && run.counts[res.result] !== undefined ? res.result : "failed";
       run.counts[kind]++;
+      if (kind === "no_date") run.undated.push(f.name);
       if (kind === "failed") run.failed.push({file: f, why: err ? err.message : (res && res.message) || ""});
       drawRun();
     }
@@ -405,12 +417,13 @@ function render(el, opts) {
     draw();
     const box = el.querySelector("#uprun"); if (!box) return;
     const left = r.todo.length - r.next;
-    if (r.fatal || r.counts.failed) TOAST.err((left ? "Upload stopped: " : "Upload done, with problems: ") + summary(r.counts) + (r.fatal ? ". " + r.fatal : ""));
+    if (r.fatal || r.counts.failed || r.counts.no_date) TOAST.err((left ? "Upload stopped: " : "Upload done, with problems: ") + summary(r.counts) + (r.fatal ? ". " + r.fatal : ""));
     else TOAST.ok((left ? "Upload stopped: " : "Upload done: ") + summary(r.counts));
-    let h = '<div class="banner' + (r.fatal || r.counts.failed ? " bad" : "") + ' upsum"><p><b>' + esc(summary(r.counts)) + ".</b>"
+    let h = '<div class="banner' + (r.fatal || r.counts.failed || r.counts.no_date ? " bad" : "") + ' upsum"><p><b>' + esc(summary(r.counts)) + ".</b>"
       + (left ? " " + plural(left, "photo wasn’t", "photos weren’t") + " sent." : "") + "</p>";
     if (r.fatal) h += '<p class="err">' + esc(r.fatal) + "</p>";
     if (r.counts.added && !r.fatal) h += '<p class="note">' + nextWords(INFO) + "</p>";
+    h += noDate(r.undated);
     if (r.slow) h += '<p class="note">The photos were slow to read. If they’re in a network or cloud folder (a NAS, a synced drive), copy them to this computer first, then upload them from there.</p>';
     if (r.failed.length) h += "<details><summary>Which ones didn’t upload</summary><ul>" + r.failed.slice(0, 50).map(x => "<li>" + esc(x.file.name) + (x.why ? ": " + esc(x.why) : "") + "</li>").join("") + "</ul></details>";
     const again = r.failed.map(x => x.file).concat(r.todo.slice(r.next));
@@ -435,5 +448,5 @@ function openDialog(opts) {
   document.body.appendChild(d); d.showModal();
   return d;
 }
-window.chfUpload = {render, openDialog, summary, confirmWrite};
+window.chfUpload = {render, openDialog, summary, confirmWrite, noDate};
 })();

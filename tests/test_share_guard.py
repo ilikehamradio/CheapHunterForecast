@@ -722,8 +722,9 @@ def test_the_guest_page_has_no_upload():
 
 
 def jpeg_bytes():
-    buf = io.BytesIO()
-    Image.new("RGB", (64, 48), (10, 20, 30)).save(buf, "JPEG")
+    buf, ex = io.BytesIO(), Image.Exif()
+    ex[306] = "2026:10:03 06:41:12"                      # (a photo without a date isn't saved)
+    Image.new("RGB", (64, 48), (10, 20, 30)).save(buf, "JPEG", exif=ex)
     return buf.getvalue()
 
 

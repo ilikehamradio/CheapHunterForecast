@@ -9,10 +9,11 @@ overwrites it. Undo puts back exactly the labels the correction replaced (correc
 What the server learns, all on this server, numpy only:
 1. the corrected boxes count as the owner said, at once ("Checked by you");
 2. lookalikes: the corrected boxes become labeled examples (models.with_lookalikes): a box whose embedding is almost
-   the same (the rest of a burst, the same animal in the next frames) takes the owner's label. The re-check job
-   (recheck.py) applies them to every stored box in the background, and new photos get them as they come in;
+   the same takes the owner's label, in the photos that come in after the fix. The stored ones keep theirs: a fix changes
+   the photo it was made on and no other (recheck.as_read);
 3. the trained correction (training.py, the Teach page's "Train now") is trained again by itself once there are
-   enough labels of two kinds, and kept only if it doesn't do worse on labels it didn't see (learn()).
+   enough labels of two kinds, and kept only if it doesn't do worse on labels it didn't see (learn()). Stored photos
+   are labeled again with it, but for the ones beside a fix of one photo (recheck.beside_fixes).
 
 Admin only (the routes use the admin dependency): share keys can't correct, list or undo. Each box also says so itself (label_source 'user', labelhist.py), so no relabel path touches it, and every change
 is in label_history. A box the owner calls a
@@ -320,8 +321,8 @@ def message(name: str, photos: int, undone: bool) -> str:
         return "Back to the computer’s guess."
     where = "this photo" if photos == 1 else f"these {photos} photos"
     verb = "counts" if photos == 1 else "count"
-    return (f"Saved: {where} now {verb} as {name.lower()}. The server learns from it: photos that look like "
-            "this one get checked again in the background.")
+    return (f"Saved: {where} now {verb} as {name.lower()}. The server learns from it for the photos "
+            "that come in later.")
 
 
 def listing(con, limit: int = 50) -> list[dict]:

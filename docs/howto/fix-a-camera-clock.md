@@ -23,7 +23,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
   a list there, named **Photo times wrong?**: pick how many hours to add or take off.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
-  until the date is right, and named in the forecast's notes in the Cheap Hunter app.
+  and [Patterns](see-the-patterns.md) until the date is right. Patterns names the camera, and so do the forecast's notes
+  in the Cheap Hunter app.
 - Photos dated before 1970, or in 2200 or later, have a date no camera has: the date in the file is broken. A new one
   isn't processed ("no time in EXIF or file name"). Ones a server processed before it had this rule are left out of
   the season and the forecast, and a notice at the top of the page says once how many, from which cameras, and where

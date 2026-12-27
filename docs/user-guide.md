@@ -589,6 +589,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 Other words you may see there:
 
 - **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
+- **Creek's newest photo is from Dec 9 …**: that camera has sent nothing for over 3 days, often because its card is still in
+  it. The counts leave out any photos it took since. Put its photos in and they catch up. Gone for good? [Log that you took
+  it down](#log-your-trips-to-the-spot-card-pulls-refills-checks) and the line goes away.
 - **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
 
 ![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](images/web-best-sits-and-week.webp)
@@ -662,7 +665,8 @@ Other words you may see there:
 *Click Patterns for the season at a glance: each animal's best hours, light, temperature, moon and what moves the odds.*
 
 1. Click **Patterns**.
-2. **The tiles** at the top: photos, animal visits (one per stop-by) and the days the cameras were on so far.
+2. **The tiles** at the top: photos, animal visits (one per stop-by) and the days the cameras were on so far. Photos dated
+   in the future aren't counted; a line under the tiles names the camera, so you can [fix its clock](#fix-a-cameras-clock-daylight-saving-or-wrong-time).
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
@@ -931,7 +935,8 @@ Every photo comes through your server: the browser never links to your photo sto
 - **Every animal is there**, also one you unchecked in [Animals in your
   area](#choose-the-animals-that-live-where-your-cameras-are) or one the server can't tell apart yet (a dog, a cat). It counts under its
   own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
-- **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
+- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The ones you
+  have already stay as they are, also the photo right beside it. The server also
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it
   also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
@@ -952,7 +957,7 @@ Every photo comes through your server: the browser never links to your photo sto
 Each fix is stored on your server with who made it (web or app), when, and what the photo said before. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
 Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
-leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as
+leans strongly toward your answer. That is for photos that come in after the fix, never for the ones stored before it. Every 5 fixes the server trains on all your answers (the same training as
 [Teach](#teach-it-bucks-and-does)), then checks every stored photo again, a batch at a time, at low priority.
 Photos it hasn't fingerprinted yet are checked when the models fill them in.
 
@@ -1628,6 +1633,8 @@ Remember to cancel the login or key in the service itself too.
 - An upload never overwrites or deletes anything. Pick the same photos again later and only the new ones are sent.
 - A photo the server has already (sent before, or from an SD card or another storage, under any name) is
   "already there" and isn't saved or counted again.
+- **A photo without a date isn't saved.** The server has to know when it was taken. At the end the page lists these photos by
+  name. Edited photos, and ones sent in a message, often lose their date: pick the one from the camera's card.
 - **Stop** keeps the photos sent so far.
 - With several storages, **Save to** picks where they go.
 - Only you, the owner, can upload. A share key never can.
@@ -1827,8 +1834,9 @@ need them and never looks anything up about land or landowners.
 *Click Edit on the property's line, change it and click Save, or click Delete and confirm. Many properties? Type in Find a property.*
 
 1. Open **Settings → Cameras & properties → Properties**. Each property is one line: its name, how many cameras
-   and its rut date. A property from before locations were required says **location needed**: open it and add one (you can
-   still rename it or set its rut date without).
+   and its rut date. A property without its own location says **uses the server's location** (the one in [Location &
+   time](#set-the-location-time-zone-and-weather)) or **uses its cameras' location**: that's fine if it's close by. **Location
+   needed** means there is none to use: open it and add one (you can still rename it or set its rut date without).
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
 4. **Rename it, add a note, change its location or [fine-tune its rut date](#fine-tune-a-propertys-rut-date):** change the fields and click **Save**. A location can be changed but not removed; moving a property to another state brings that state's typical rut date, unless you set your own. The form closes at once
@@ -1991,7 +1999,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
   a list there, named **Photo times wrong?**: pick how many hours to add or take off.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
-  until the date is right, and named in the forecast's notes in the Cheap Hunter app.
+  and [Patterns](#see-when-each-animal-shows-up-patterns) until the date is right. Patterns names the camera, and so do the forecast's notes
+  in the Cheap Hunter app.
 - Photos dated before 1970, or in 2200 or later, have a date no camera has: the date in the file is broken. A new one
   isn't processed ("no time in EXIF or file name"). Ones a server processed before it had this rule are left out of
   the season and the forecast, and a notice at the top of the page says once how many, from which cameras, and where
@@ -2260,7 +2269,7 @@ armadillo. Turn off the animals that don't live there.
 1. Open **Settings → Animals**.
 2. **Uncheck** the animals that don't live where your cameras are. Deer (bucks, does and fawns) and "not an animal"
    are always on.
-3. Click **Save**. It says **Animals saved: relabeling your photos**.
+3. Click **Save**. It says **Animals saved: relabeling your photos**. Leaving the page before you save asks first.
 
 ![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unchecked, and a Save button](images/settings-species.webp)
 

@@ -238,6 +238,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         base["status"] = "no_data"
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
+    # for the owner, beside the counts on This week: the cameras whose newest photos aren't in (their names and days)
+    behind = M.behind(con, sel, db.future_cutoff(zone), clock.now(zone).replace(tzinfo=None))
+    base.update(cameras_behind=behind, behind_note=M.behind_note(behind))
     blocks = M.gather(con, s, sel)
     # a camera whose photos haven't come in (an SD card not pulled yet): the fit and the self-check stop at its last
     # photo, so the newest photo (data_as_of) isn't what the forecast is checked through. Said in the payload
@@ -694,11 +697,12 @@ def for_guest(f: dict, activity: bool = False) -> dict:
 
 
 def guest_words(f: dict) -> dict:
-    """The forecast as a share key gets it: without the owner's own to-dos. A guest can't open Settings and isn't
+    """The forecast as a share key gets it: without the owner's own to-dos and which cameras are behind. A guest can't open Settings and isn't
     told what's outside its view, so: no rut note, no "log it" hint, no "set it in Settings" (what's wrong stays,
     in words for someone who can't fix it), nothing about "another property", and "the owner's photos", not
     "your". Which texts those are was written down where they were made (build's _guest: the text itself, and what
     to say instead), never guessed from the words: a property may be called "Settings Creek"."""
+    f.pop("cameras_behind", None), f.pop("behind_note", None)
     gmap = f.pop("_guest", None)
     if not isinstance(gmap, dict):
         return _for_guest_old(f)       # a forecast stored by an older version (rebuilt soon after the upgrade)

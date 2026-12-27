@@ -125,11 +125,10 @@ def _decode_half(data: bytes) -> tuple[Image.Image, bool]:
                 ImageFile.LOAD_TRUNCATED_IMAGES = False
 
 
-def read_photo(data: bytes, filename: str) -> PhotoFacts:
-    im = Image.open(io.BytesIO(data))
-    exif = im.getexif()
+def _camera_time(exif, filename: str) -> tuple[profiles.Profile, datetime | None]:
+    """The camera's profile, and when the photo says it was taken: from its file name or its EXIF, None when neither has a
+    time a server keeps. ValueError: a file name of that kind with a day the calendar doesn't have."""
     prof = profiles.find(filename, str(exif.get(271, "")), str(exif.get(272, "")))
-    cam_time = None
     if prof.filename_re is not None:
         m = prof.filename_re.match(filename)
         d, t = m.groups()
@@ -138,6 +137,22 @@ def read_photo(data: bytes, filename: str) -> PhotoFacts:
         cam_time = _exif_time(exif)
     if cam_time is not None and not db.cam_time_ok(cam_time):
         cam_time = None                   # year 1 or 9999 in a broken EXIF field: no time, as when there is none
+    return prof, cam_time
+
+
+def has_time(path, filename: str) -> bool:
+    """Whether read_photo will find a time in this photo (its header only: the picture isn't decoded)."""
+    try:
+        with Image.open(path) as im:
+            return _camera_time(im.getexif(), filename)[1] is not None
+    except Exception:                     # whatever a broken header throws: reading the photo would fail the same way
+        return False
+
+
+def read_photo(data: bytes, filename: str) -> PhotoFacts:
+    im = Image.open(io.BytesIO(data))
+    exif = im.getexif()
+    prof, cam_time = _camera_time(exif, filename)
     im, damaged = _decode_half(data)
     temp = None
     if prof.temp_box:

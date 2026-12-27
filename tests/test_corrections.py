@@ -234,8 +234,18 @@ def test_person_fix_is_held_back_from_share_keys(client, svc):
     assert seen() == before
 
 
-def test_learning_lookalikes_spread_and_real_raccoons_stay(client, svc):
-    """One fix teaches it: the does that look the same follow (re-check job), the real raccoon doesn't."""
+def later(svc, source, n=13):
+    """n more mornings of the same does, photographed after the fix. Returns their photo ids."""
+    for i in range(n):
+        source.add(f"cam/l{i:02d}.jpg", T0 + timedelta(days=20 + i), color=DOE_LIKE if i % 2 else DOE_LIKE2)
+    svc.poll_once()
+    svc.work_once()
+    return [pid_of(svc, f"l{i:02d}") for i in range(n)]
+
+
+def test_later_lookalikes_follow_and_real_raccoons_stay(client, svc, source):
+    """One fix teaches it: the does that come in later and look the same follow, a real raccoon doesn't. The photos it
+    has already keep their labels: the fix was made on one photo."""
     con = svc.reader()
     pid = pid_of(svc, "d01")
     client.post("/api/v1/corrections", headers=A, json={"target": {"photo_id": pid}, "label": "doe"})
@@ -243,31 +253,37 @@ def test_learning_lookalikes_spread_and_real_raccoons_stay(client, svc):
     assert recheck.state(con) is None                             # the learning runs on its own thread
     job = svc.learn_now()
     assert job and job["finished"] and job["done"] == con.execute("SELECT count(*) FROM embeddings").fetchone()[0] - 1
-    assert counted(svc) == {"raccoon": 2, "doe": 17}
-    real = con.execute("SELECT d.label, d.label_model FROM detections d JOIN photos p USING (photo_id) "
-                       "WHERE p.path LIKE 'cam/r%'").fetchall()
-    assert {r[0] for r in real} == {"raccoon"}
+    assert counted(svc) == {"raccoon": 15, "doe": 4}
+    assert not con.execute("SELECT 1 FROM label_history WHERE job LIKE 'recheck:%'").fetchone()
+    later(svc, source)
+    source.add("cam/r09.jpg", T0 + timedelta(days=40), color=RACCOON)
+    svc.poll_once()
+    svc.work_once()
+    assert counted(svc) == {"raccoon": 16, "doe": 17}
     model = con.execute("SELECT label_model FROM detections d JOIN photos p USING (photo_id) "
-                        "WHERE p.path = 'cam/d02.jpg'").fetchone()[0]
+                        "WHERE p.path = 'cam/l02.jpg'").fetchone()[0]
     assert model == "custom+lookalikes"
-    # each label the re-check changed is in the history under its job, and the whole run can be put back
-    hist = con.execute("SELECT count(*) FROM label_history WHERE job = ?", (f"recheck:{job['id']}",)).fetchone()[0]
-    assert hist == 13
+    # each label a re-check changes is in the history under its job, and the whole run can be put back
+    con.execute("UPDATE detections SET label = 'buck' WHERE photo_id = ?", (pid_of(svc, "l03"),))
+    con.execute("UPDATE photos SET processed_at = '2098-01-01T00:00:00' WHERE path LIKE 'cam/l%'")   # (all in one second here)
+    con.commit()
+    job = recheck.request(con, recheck.EVERY, "test", svc.settings.zone)
+    svc.recheck_now()
+    assert counted(svc) == {"raccoon": 16, "doe": 17}
     pids = labelhist.undo_job(con, f"recheck:{job['id']}")
     corrections.recount_around(con, svc.settings, pids)
-    assert counted(svc) == {"raccoon": 15, "doe": 4}             # back to before the run; the owner's fix stays
-    # new photos learn from it too
+    assert counted(svc) == {"raccoon": 16, "doe": 16, "buck": 1}
     assert svc.classifier.classify_vec(unit(DOE_LIKE2))[0] == "doe"
     assert svc.classifier.classify_vec(unit(RACCOON))[0] == "raccoon"
 
 
-def test_forecast_inputs_follow_a_correction(client, svc):
+def test_forecast_inputs_follow_a_correction(client, svc, source):
     con = svc.reader()
     before = forecast.build(con, svc.settings)
     assert n_visits(before, "raccoon") == 16 and n_visits(before, "doe") == 3
     assert "raccoon" in before["animals"]                       # enough visits for raccoon odds
-    client.post("/api/v1/corrections", headers=A, json={"target": {"photo_id": pid_of(svc, "d00")}, "label": "doe"})
-    svc.learn_now()
+    for i in range(14):
+        client.post("/api/v1/corrections", headers=A, json={"target": {"photo_id": pid_of(svc, f"d{i:02d}")}, "label": "doe"})
     after = forecast.build(con, svc.settings)
     assert n_visits(after, "raccoon") == 2 and n_visits(after, "doe") == 17
     assert "raccoon" not in after["animals"] and "doe" in after["animals"]     # the odds are now the does'

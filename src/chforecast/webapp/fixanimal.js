@@ -68,7 +68,8 @@ function html(picks, o) {
     + '<button type="button" class="chip" data-only="" aria-pressed="' + !o.only + '">The whole visit</button>'
     + '<button type="button" class="chip" data-only="1" aria-pressed="' + !!o.only + '">Only this photo</button></div>' : "";
   const also = othersText(o);
-  return '<div class="fixhead"><h4 id="fixh">What is it really?</h4>'
+  // on a phone the picker is taller than the screen: the card's photo stays in view at its top (app.css; o.pic)
+  return (o.pic ? '<img class="fixphoto" src="' + esc(o.pic) + '" alt="The photo you’re fixing">' : "") + '<div class="fixhead"><h4 id="fixh">What is it really?</h4>'
     + '<button type="button" class="btn fixx" aria-label="Close, keep it as it is">✕ Close</button></div>'
     + (o.was ? '<p class="note fixwas">It says: ' + esc(o.was) + "</p>" : "") + which + scope
     + '<p class="fixscope" role="status">' + esc(scopeText(o)) + (also ? " <span>" + esc(also) + "</span>" : "") + "</p>"
@@ -78,7 +79,7 @@ function html(picks, o) {
     + '<div class="fixcount"><label>How many at once? <select class="fixn" aria-label="How many at once">'
     + [...Array(Math.max(6, n))].map((_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === n ? " selected" : "") + ">" + (i + 1) + "</option>").join("")
     + "</select></label>" + (n > 1 ? ' <span class="note">It counted ' + n + ". If that’s wrong, change it, then tap the animal.</span>" : "") + "</div>"
-    + '<p class="note">It counts right away, and the server learns from it: photos that look like it get checked again. '
+    + '<p class="note">It counts right away, and the server learns from it for the photos that come in later. '
     + "Picked the wrong one? Fix it again.</p>";
 }
 function close() {
@@ -174,8 +175,9 @@ function show(el, card, o, picks) {
 }
 // in view below the page's sticky tabs, from its top when it's taller than what's left
 const settle = el => {
-  const bar = el.closest(".lightbox") ? 0 : Math.max(0, ...[...document.querySelectorAll("nav.tabs")].filter(x => getComputedStyle(x).position === "sticky").map(x => x.offsetHeight));
-  el.style.scrollMarginTop = bar + 8 + "px";
+  const box = el.closest(".lightbox"), stage = box && box.querySelector(".stage"), stuck = stage && getComputedStyle(stage).position === "sticky";
+  const bar = box ? stuck ? stage.offsetHeight : 0 : Math.max(0, ...[...document.querySelectorAll("nav.tabs")].filter(x => getComputedStyle(x).position === "sticky").map(x => x.offsetHeight));
+  el.style.scrollMarginTop = bar + 8 + "px"; el.style.setProperty("--bar", bar + "px");
   el.scrollIntoView({block: el.offsetHeight + bar + 8 > innerHeight ? "start" : "nearest"}); el.querySelector(".fixpick:not([disabled])").focus({preventScroll: true}); };
 // the picker for a card: right after it in its gallery (a whole row), the card outlined
 async function forCard(card, o) {
@@ -184,7 +186,8 @@ async function forCard(card, o) {
   const b = card.querySelector(".fixbtn"), picks = await ready(o, b);
   if (!picks || !card.isConnected) return;
   clear(card);
-  const el = document.createElement("div"); el.className = "fixpanel";
+  const el = document.createElement("div"), pic = card.querySelector("img"); el.className = "fixpanel";
+  o.pic = pic && (pic.currentSrc || pic.getAttribute("src")) || null;
   show(el, card, o, picks);
   card.after(el); card.classList.add("fixing");
   if (b) b.setAttribute("aria-expanded", "true");

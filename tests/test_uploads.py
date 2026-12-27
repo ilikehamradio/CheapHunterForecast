@@ -226,8 +226,9 @@ def test_a_photo_arrives_in_pieces_and_is_written_off_the_event_loop(lib, monkey
     svc, client, library = lib
     loop_thread, writers = threading.get_ident(), set()
     big = Image.frombytes("RGB", (1600, 1200), os.urandom(1600 * 1200 * 3))     # noise: a big JPEG
-    buf = io.BytesIO()
-    big.save(buf, "JPEG", quality=95)
+    buf, ex = io.BytesIO(), Image.Exif()
+    ex[306] = TS.strftime("%Y:%m:%d %H:%M:%S")
+    big.save(buf, "JPEG", quality=95, exif=ex)
     data = buf.getvalue()
     assert len(data) > 2 * upload_web.CHUNK
     real = upload_web.run_in_threadpool

@@ -164,7 +164,9 @@ def season(con, s, cameras=None) -> dict:
             "location_set": not (missing := places.missing_locations(con, s, sel)),
             "properties_without_location": missing,
             "groups": [], "names": {"any": "Any animal"}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
-            "first": None, "last": None, "season_start": None, "tiles": {"photos": len(photos)}}
+            "first": None, "last": None, "season_start": None, "tiles": {"photos": len(photos)},
+            # photos dated in the future (a wrong camera clock): in the log, left out of Patterns, and said there
+            "future_note": db.future_note([r for r in db.future_photos(con, zone) if r["camera"] in sel])}
     if not photos:
         base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
         return base
@@ -174,7 +176,7 @@ def season(con, s, cameras=None) -> dict:
     cut = db.future_cutoff(zone)
     since = fcmodel.season_start(s, next((t.date() for t, r in reversed(P) if r["ts"] <= cut), today))
     base.update(first=first.isoformat(), last=last.isoformat(), season_start=since.isoformat())
-    base["tiles"]["photos"] = sum(t.date() >= since for t, _ in P)
+    base["tiles"]["photos"] = sum(t.date() >= since and r["ts"] <= cut for t, r in P)
 
     # camera coverage: hours inside stretches with photos at least every 72 h, on any camera
     by_cam = defaultdict(list)
@@ -182,7 +184,9 @@ def season(con, s, cameras=None) -> dict:
         by_cam[r["camera"]].append(t)
     act = sorted(set().union(*(forecast.active_hours(ts) for ts in by_cam.values())))
     cov = Counter(h.date() for h in act)
-    act = [h for h in act if h.date() >= since]
+    if photos[-1]["ts"] > cut:
+        act = sorted(set().union(*(forecast.active_hours([t for t in ts if t.strftime(ISO) <= cut]) for ts in by_cam.values())))
+    act = [h for h in act if h.date() >= since]           # Patterns: this season, nothing dated in the future
     season_days = {h.date() for h in act}
     hour_days = defaultdict(set)
     for h in act:
@@ -262,13 +266,13 @@ def season(con, s, cameras=None) -> dict:
         return max(rates)[1] if rates else None
 
     for g in order:
-        vs = [v for v in logs[g] if v[0] >= since.isoformat()]
+        vs = [v for v in logs[g] if since.isoformat() <= v[0] <= cut]
         starts = [db.parse_ts(v[0]) for v in vs]
         # visits a day that start in each hour (as the season log counts visits), over the days the cameras ran then
         hn = Counter(t.hour for t in starts)
         tod = [round(hn[h] / len(hour_days[h]), 3) if hour_days[h] else 0 for h in range(24)]
         base["tod"][g] = tod
-        if not vs:                               # only in an earlier season
+        if not vs:                               # only in an earlier season, or dated in the future
             continue
         bh = max(range(24), key=lambda h: tod[h] + tod[(h + 1) % 24])
         c_light, c_temp, c_moon = Counter(), Counter(), Counter()
@@ -292,7 +296,7 @@ def season(con, s, cameras=None) -> dict:
                          "No best temperature: it needs the weather for the hours your cameras ran, and none is "
                          "stored. Set the location and turn the weather on in Settings → Location & time.")
     # visits of any animal, counted the way the log counts them (cameras that watch the same spot: once)
-    n = lambda vs: sum(v[0] >= since.isoformat() for v in vs)
+    n = lambda vs: sum(since.isoformat() <= v[0] <= cut for v in vs)
     base["tiles"].update(visits=n(log_of(set(present))), camera_days=len(season_days),
                          **{g: n(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
     # the day table runs a week past the newest photo, and never more than DAYS_AHEAD past today: a camera whose
@@ -311,7 +315,7 @@ def json_body(data) -> bytes:
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
-def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int) -> dict:
+def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int, cut: str = "9999") -> dict:
     """What a share key gets of the season statistics (full: season() for a selection inside the key's cameras).
     Built afresh, never by editing full (it's cached for the admin too). Only the key's cameras and their
     properties; no notes, clocks, offsets, camera or property locations, server version or missing-location names;
@@ -352,7 +356,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "season_start", "tiles", "days")})
     out["tiles"] = {k: v for k, v in full["tiles"].items() if k != "photos"}
     if seen:
-        out["tiles"]["photos"] = open_total(con, p, shown, full["season_start"]) if full["season_start"] else 0
+        out["tiles"]["photos"] = open_total(con, p, shown, full["season_start"], cut) if full["season_start"] else 0
     row = lambda g, v: seen(g, v) if seen else [None, *v[5:8]]
     out["log"] = {g: [[*v[:4], x[0], x[1], coarse(x[2]), *x[3:]] for v in vs for x in [row(g, v)]] for g, vs in log.items()}
     return out
@@ -392,14 +396,14 @@ def open_visits(con, p: access.Principal, cameras):
     return seen
 
 
-def open_total(con, p: access.Principal, cameras, since: str) -> int:
-    """How many photos of these cameras since this day the share key may open."""
+def open_total(con, p: access.Principal, cameras, since: str, cut: str) -> int:
+    """How many photos of these cameras since this day, none dated in the future (cut), the share key may open."""
     n = 0
     for i in range(0, len(cameras), 500):
         part = cameras[i:i + 500]
         n += sum(db.usable_ts(r["ts"]) for r in con.execute(
-            f"SELECT p.ts FROM photos p WHERE p.camera IN ({','.join('?' * len(part))}) AND p.ts >= ? AND {OPEN_PHOTO}",
-            (*part, since, *OPEN_ARGS)))
+            f"SELECT p.ts FROM photos p WHERE p.camera IN ({','.join('?' * len(part))}) AND p.ts >= ? AND p.ts <= ? AND {OPEN_PHOTO}",
+            (*part, since, cut, *OPEN_ARGS)))
     return n
 
 
@@ -692,7 +696,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
             # api.Compress leaves an answer that says its encoding as it is, and adds its own Vary to any other
             return Response(body, media_type="application/json", headers={
                 "Vary": "Accept-Encoding", "Content-Encoding": "gzip"} if zipped else None)
-        return share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes)
+        return share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes, db.future_cutoff(s.zone))
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart

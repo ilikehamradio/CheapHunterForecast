@@ -35,6 +35,9 @@ disclaimers: forecast-limits, regs, not-legal-advice
 Other words you may see there:
 
 - **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
+- **Creek's newest photo is from Dec 9 …**: that camera has sent nothing for over 3 days, often because its card is still in
+  it. The counts leave out any photos it took since. Put its photos in and they catch up. Gone for good? [Log that you took
+  it down](log-your-trips-to-the-spot.md) and the line goes away.
 - **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
 
 ![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](../images/web-best-sits-and-week.webp)

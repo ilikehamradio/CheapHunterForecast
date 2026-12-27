@@ -49,6 +49,14 @@ PLAIN_ERRORS = {"int_parsing": "should be a whole number", "int_from_float": "sh
                 "string_type": "should be text"}
 
 
+# the settings by the names their boxes have on the page, not the server's own ("Visit gap (min) should be 180 or less")
+FIELD_NAMES = {"poll_minutes": "Check for new photos every (min)", "visit_gap_minutes": "Visit gap (min)",
+               "min_animal_conf": "Minimum animal confidence", "repeat_filter": "Ignore repeat detections",
+               "new_pages": "Open the new pages first", "photo_reads": "Photos read at once",
+               "thumb_warmup": "Background thumbnails", "thumb_warmup_mb_s": "Background thumbnails speed (MB/s)",
+               "recheck_below": "Which photos are checked again", "public_url": "Public address", "tz": "Time zone",
+               "camera_clock": "Clock for new cameras", "weather_enabled": "Use the weather forecast",
+               "species_off": "Animals in your area", "season_opener": "Deer season opens", "rut_peak": "Peak of the rut"}
 # a number outside its range: the limit in plain words, not pydantic's "Input should be less than or equal to 90"
 RANGE_ERRORS = {"less_than_equal": "should be {} or less", "greater_than_equal": "should be {} or more",
                 "less_than": "should be less than {}", "greater_than": "should be more than {}"}
@@ -78,7 +86,7 @@ def plain_errors(errors) -> str:
         where = ".".join(str(x) for x in e.get("loc", ())[1:]) or "body"
         msg = PLAIN_ERRORS.get(e.get("type")) or _range_words(e) \
             or str(e.get("msg", "invalid")).removeprefix("Value error, ")
-        line = f"{where}: {msg}"
+        line = f"{FIELD_NAMES.get(where, where)}: {msg}"
         if e.get("type") in RANGE_ERRORS and where.rsplit(".", 1)[-1] in ("lat", "lon"):
             line = LATLON_RANGE          # what to enter, as the web page says it
         if line not in out:

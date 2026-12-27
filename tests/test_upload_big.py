@@ -24,10 +24,11 @@ def photos(where: Path, n: int, mb: float) -> None:
     """n distinct JPEGs of about mb MB each: a few noise images, each copy made unique by a comment segment."""
     from PIL import Image
     side = int((mb * 1e6 / 1.2 / 3) ** 0.5 * 2.05)          # noise at quality 85: about mb MB each
-    bases = []
+    bases, ex = [], Image.Exif()
+    ex[306] = "2026:10:03 06:41:12"                         # (a photo without a date isn't saved)
     for i in range(3):
         p = where / f"base{i}.jpg"
-        Image.frombytes("RGB", (side + 64 * i, side), os.urandom((side + 64 * i) * side * 3)).save(p, quality=85)
+        Image.frombytes("RGB", (side + 64 * i, side), os.urandom((side + 64 * i) * side * 3)).save(p, quality=85, exif=ex)
         bases.append(p.read_bytes())
         p.unlink()
     for k in range(n):
