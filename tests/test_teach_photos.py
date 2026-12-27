@@ -253,6 +253,8 @@ console.log(JSON.stringify({
   hits: [at(350, 250), at(150, 150), at(925, 215), at(5, 5)],
   tooSoon: [T.tooSoon({detail: 1}, 150), T.tooSoon({detail: 1}, 600), T.tooSoon({detail: 0}, 150)],
   touching: [T.touching(c(1, .1), c(2, .15)), T.touching(c(1, .1), c(2, .5))],
+  near: [T.closeUp(c(1, .1), [0, 0, 1, 1]), T.closeUp(c(2, .8), [0, 0, 1, 1]), T.closeUp(c(3, .1, {w: .3}), [0, 0, 1, 1]), T.closeUp(c(4, .1, {h: .6}), [0, 0, 1, 1]), T.closeUp(c(5, .4, {y: .1}), [.3, 0, .3, .3])],
+  nearClear: Array.from({length: 80}, (_, i) => c(9, i / 100, {w: .2})).every(b => { const z = T.closeUp(b, [0, 0, 1, 1]); return z.wide >= .35 && (z.side === "left" ? z.wide + .01 < b.x : 1 - z.wide - .01 > b.x + b.w); }),
   areas: ["0.1,0.2,0.5,0.5", null, "", "a,b,c,d", "0,0,0,1", "1,2"].map(T.areaOf),
 }));"""
 
@@ -271,6 +273,9 @@ def test_which_animal_is_asked_about_next():
     assert o["hits"] == [2, 1, 3, None]                          # the small one inside the big one; a fingertip near a tiny one
     assert o["tooSoon"] == [True, False, False]                  # the second tap of a double tap isn't the next animal's answer
     assert o["touching"] == [True, False]                        # its answer would cover the animal asked about: a check mark only
+    near = [z and [z["side"], round(z["wide"], 2)] for z in o["near"]]
+    assert near == [["right", .46], ["left", .46], None, None, None]     # a small animal gets a close-up; a large one doesn't
+    assert o["nearClear"] is True                                # beside the animal asked about, never over it
     assert o["areas"] == [[.1, .2, .5, .5]] + [[0, 0, 1, 1]] * 5
 
 

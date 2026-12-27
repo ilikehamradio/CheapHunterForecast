@@ -22,8 +22,10 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 5. Watch the bars: **30 of each to start, 100+ for good results.** Label at least 30 bucks and 30 does, then
    [train it](train-it-or-go-back-to-the-starter.md); keep going to 100 or more of each and train again.
 
-![The Teach page on a phone: a photo with several animals, a yellow outline around the one it asks about, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal, Skip and Next photo buttons, with Other species and Undo](../images/web-teach-label.webp)
+![The Teach page on a phone: a photo with several animals, a yellow outline around the one it asks about, that animal close up beside it, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal, Skip and Next photo buttons, with Other species and Undo](../images/web-teach-label.webp)
 
+- An animal that's small in the photo gets a **close-up** beside it, with the same yellow edge. Tap the close-up to see it
+  large. Other animals behind it get their turn next.
 - Can't see enough? Tap the photo to see all of it, large, then zoom in. **✕**, Esc or Back closes it.
 - A photo that can't be opened (its file is gone or damaged) is left out by itself, and nothing is saved for it.
   *"Your photos can't be opened right now"*: check that the [photo storage](check-the-server-status.md) is on and

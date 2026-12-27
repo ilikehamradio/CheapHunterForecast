@@ -54,6 +54,13 @@ function hit(boxes, area, px, py, W, H) {
   const on = rs.filter(r => r.on).sort((a, b) => a.size - b.size)[0] || rs.filter(r => r.near).sort((a, b) => a.d - b.d)[0];
   return on ? on.c : null;
 }
+// an animal that's small in the picture gets a close-up beside it, on the side with more room, never over the animal:
+// {side, wide (share of the picture's width)}, or null when it's large enough to judge as it is
+function closeUp(c, area) {
+  const w = c.w / area[2], left = (c.x - area[0]) / area[2], right = 1 - left - w;
+  if (w >= 0.22 || c.h / area[3] >= 0.5) return null;
+  return {side: left >= right ? "left" : "right", wide: Math.min(0.46, Math.max(left, right) - 0.03)};
+}
 function areaOf(text) {
   const v = String(text || "").split(",").map(Number);
   return v.length === 4 && v.every(Number.isFinite) && v[2] > 0 && v[3] > 0 ? v : WHOLE;
@@ -150,15 +157,15 @@ async function undo() {
 // the whole photo, large, in the How-to pages' picture zoom (howto-zoom.js): ✕, Esc and Back close it. It opens on the
 // picture that's here, and the whole photo takes its place when it's in
 let pushed = false;
-function whole() {
+function whole(near) {                       // near: the close-up's button; that animal alone, large
   const Z = window.chfZoom; if (!Z || !P) return;
-  const p = P, back = $("tfull"), im = new Image();
-  Z.open({src: p.url, alt: "The whole photo", isConnected: true, focus: () => { p.wide = false; if (pushed) { pushed = false; history.back(); } setTimeout(() => { if (back && back.isConnected) back.focus({preventScroll: true}); }); }});   // (after Back has settled)
+  const p = P, back = near || $("tfull"), im = new Image();
+  Z.open({src: near ? near.firstChild.src : p.url, alt: near ? "The outlined animal, close up" : "The whole photo", isConnected: true, focus: () => { p.wide = false; if (pushed) { pushed = false; history.back(); } setTimeout(() => { if (back && back.isConnected) back.focus({preventScroll: true}); }); }});   // (after Back has settled)
   p.wide = true;
   if (!pushed) { history.pushState({chfTeachPhoto: true}, ""); pushed = true; }
   im.onload = () => { const pic = document.querySelector(".zoombox img"); if (p.wide && pic) pic.src = im.src; };
-  im.onerror = () => { if (p.wide) window.chfToast.err("The whole photo can’t be opened right now."); };
-  im.src = "web/api/teach/crop/" + p.cur.det_id + "?view=photo";
+  im.onerror = () => { if (p.wide) window.chfToast.err((near ? "The close-up" : "The whole photo") + " can’t be opened right now."); };
+  im.src = "web/api/teach/crop/" + p.cur.det_id + (near ? "?outline=0" : "?view=photo");
 }
 window.addEventListener("popstate", () => { if (pushed) { pushed = false; window.chfZoom.close(); } });
 
@@ -256,6 +263,7 @@ function draw() {
       const r = s.getBoundingClientRect(), key = e.detail === 0, b = e.target.closest(".tbox");      // the keyboard has picked already
       const c = key ? b && P.items.find(x => String(x.det_id) === b.dataset.det) : hit(drawn(P.items, P.cur), P.area, e.clientX - r.left, e.clientY - r.top, r.width, r.height);
       if (busy) return;
+      const near = e.target.closest(".tnear"); if (near) { whole(near); return; }
       if (c && c !== P.cur) { P.cur = c; draw(); if (key) $("tfull").focus({preventScroll: true}); } else whole();
     };
   }
@@ -265,6 +273,15 @@ function draw() {
   s.insertAdjacentHTML("beforeend", drawn(P.items, it).map(c => c === it ? '<span class="tbox on" style="' + side4(c) + '"></span>'
     : '<button type="button" class="tbox" data-det="' + esc(c.det_id) + '" style="' + side4(c) + '" aria-label="Animal ' + c.k + " of " + P.n + (c.done ? ", you said " + esc(nameIt(c.ans)) + ". Change it" : ". Name it next") + '">'
       + (c.done ? '<span class="tans">✓' + (touching(c, it) ? "" : " " + esc(nameIt(c.ans))) + "</span>" : "") + "</button>").join(""));
+  const z = closeUp(it, A), had = s.querySelector(".tnear");
+  if (had && (!z || had.dataset.det !== String(it.det_id))) had.remove();
+  if (z && !(had && had.isConnected)) {
+    const b = document.createElement("button"), im = new Image();
+    b.type = "button"; b.className = "tnear"; b.dataset.det = it.det_id; b.hidden = true; b.setAttribute("aria-label", "Close-up of the outlined animal. See it large");
+    b.style[z.side] = "4px"; b.style.width = (100 * z.wide).toFixed(2) + "%";
+    im.alt = ""; im.onload = () => { b.hidden = false; }; im.onerror = () => b.remove();      // the photo is still there
+    im.src = "web/api/teach/crop/" + it.det_id + "?view=small"; b.append(im); s.append(b);
+  }
   if (hadFocus && hadFocus.isConnected && (!document.activeElement || document.activeElement === document.body)) hadFocus.focus({preventScroll: true});
   hadFocus = null;
 }
@@ -292,5 +309,5 @@ async function show(el) {
     step();
   } catch (e) { root.innerHTML = "<h2>Teach it bucks and does</h2><div class=\"banner\">" + esc(e.message) + "</div>"; }
 }
-window.chfTeach = {show, forPhoto, arrange, nextOf, drawn, hit, areaOf, touching, tooSoon};
+window.chfTeach = {show, forPhoto, arrange, nextOf, drawn, hit, areaOf, touching, closeUp, tooSoon};
 })();
