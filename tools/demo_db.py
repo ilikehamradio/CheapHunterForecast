@@ -378,9 +378,10 @@ def fake(a):
             for k in range(8 * 24):
                 h = today + timedelta(hours=k)
                 w = fake_weather(h, seed)
+                way = (300 + 80 * math.sin(k / 30)) % 360        # west to north, turning slowly
                 con.execute("INSERT INTO weather_forecast (point, ts, temp_f, precip_in, pressure_hpa, cloud_pct, "
-                            "wind_mph, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (pt, h.strftime("%Y-%m-%dT%H:00"), w[0], w[2], w[3], w[4], w[5], now))
+                            "wind_mph, wind_dir, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (pt, h.strftime("%Y-%m-%dT%H:00"), w[0], w[2], w[3], w[4], w[5], way, now))
         # No feeder anywhere: the demo is on public land, where baiting is banned or restricted in most places.
         # Trips to the cameras only.
         # Which camera and what was done ("I was at a camera"); one older-style entry with neither.

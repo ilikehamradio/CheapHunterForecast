@@ -18,7 +18,7 @@ disclaimers: forecast-limits, regs
 5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day for deer by hour and its weather hour by
    hour. **Best first** sorts the days by a rough guess from the temperature and time of year; **By day** puts them back.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](../images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](../images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](see-recent-activity-in-the-app.md)).

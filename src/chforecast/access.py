@@ -27,7 +27,7 @@ PREFIX = "chs_"
 # What a share key can be given. Admin-only things (settings, pairing, key management, any write) are not here
 # and can't be added per key.
 SCOPES = {
-    "forecast": "Best times to hunt: the forecast and best sits",
+    "forecast": "Best times to hunt: the forecast",
     "activity": "Which days animals came: the season log, visits and sightings (no photos)",
     "photos": "Trail-camera photos: the photos of the visits it can see (off unless you turn it on; the first time, after the photos note)",
 }

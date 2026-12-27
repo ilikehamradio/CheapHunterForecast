@@ -54,6 +54,8 @@ In plain words:
    or "Not reliable yet" when the check found them off.
 10. The **odds by time of day** are separate and simpler: on how many of the last 3 weeks' days an animal came in the
     first 2 hours of shooting light, in the last 2, and in between. A plain count; it doesn't wait for the self-check.
+    **These counts are what the screens show now.** The best sits and percentages above are still in the API, for older
+    apps, and put the days in their rough **Best first** order.
 
 ## From photos to visits
 

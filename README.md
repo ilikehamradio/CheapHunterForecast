@@ -19,7 +19,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 > Forecasts are a guide, not a promise, and not legal advice: check your state's regulations
 > ([disclaimers and safety notes](docs/disclaimers.md)).
 
-![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
+![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, and When deer are moving, with how often deer came in the morning and the evening lately](docs/images/web-report-hero.webp)
 
 > **Status: early development.** Expect breaking changes. Releases are published on the
 > [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, with the server image on GitHub's
@@ -48,7 +48,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 <details>
 <summary><b>More screenshots:</b> the week, patterns, the shared view, Teach</summary>
 
-![This week: the three best sits for all deer, and the week grid of hourly odds from much worse to much better than usual, with the day's weather](docs/images/web-best-sits-and-week.webp)
+![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](docs/images/web-best-sits-and-week.webp)
 
 ![Patterns: totals for the season, when to expect each animal (best two hours, light, temperature and moon), the time-of-day chart of each animal's visits, and what moves the odds](docs/images/web-patterns.webp)
 
@@ -71,8 +71,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   of your own photos (*7 of 18 mornings*), and a chart of every visit in the last 14 days. A guide, not a promise or
   legal advice; shooting light is an estimate, so check your state's legal shooting hours.
 - **The next 7 days:** each day's weather, wind and shooting light; click a day for how often deer came in each daylight
-  hour over the last 3 weeks, and its weather hour by hour. **Best first** sorts them by a rough guess from the weather,
-  moon and time of year.
+  hour over the last 3 weeks, and its weather hour by hour. **Best first** sorts them by a rough guess from the
+  temperature and time of year.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a
@@ -170,15 +170,15 @@ would be read as cameras before you use it. More in the
   terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
   Tailscale.
-- [How the forecast's odds are worked out](docs/forecast-math.md): every formula behind the percentages and
-  "times better than usual", with a worked example, the assumptions and how well it does.
+- [How the forecast's odds are worked out](docs/forecast-math.md): how the morning and evening counts and the
+  Best first order are made, every formula, a worked example, the assumptions and how well it does.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
 - [Model export](tools/export/README.md): building the model files, and their licenses.
 - [Outside services and data sources](docs/data-sources.md): every service the server and installer contact,
   their terms, attribution, limits, and exactly what is sent.
 
 <p>
-<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen connected to the server: the Server button, the Cameras: and animal choices, and the best sits with date, time, property, how much better than usual, the weather and the chance of a visit">
+<img src="docs/images/app-forecast.webp" width="260" alt="The app's Forecast screen: the Upload and Server buttons, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
 <img src="docs/images/settings-pairing.webp" width="420" alt="The web app's Connect your phone card: a big QR code for the CheapHunter app with one line of steps, and the other ways folded under it">
 </p>
 

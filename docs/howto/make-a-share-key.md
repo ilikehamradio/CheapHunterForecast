@@ -14,7 +14,7 @@ pages, and it can't change anything.
 1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
 2. Under **Buddy's name**, type a name, e.g. *Neighbor*.
 3. Under **What can they see?**, tap the rows you want:
-   - **Best times to hunt** (the forecast and best sits): checked for you.
+   - **Best times to hunt** (when deer are moving and the next 7 days): checked for you.
    - **Which days animals came** (the season log, without photos): only if you mean to share recent visits and
      sightings ([read this first](share-recent-activity.md)).
    - **Trail-camera photos**: leave it off unless you trust them and mean it

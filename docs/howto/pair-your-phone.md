@@ -13,7 +13,7 @@ disclaimers: http, secrets
 2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and point the phone at the screen.
 3. The app always tries `https://` first. If your server only answers over `http://`, it asks once: on your home
    network tap **Use http**.
-4. The Forecast screen opens with your best sits and the coming week.
+4. The Forecast screen opens with when deer are moving and the next 7 days.
 
 ![The Connect your phone card: a big QR code, the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and the folded choices Can't scan? Copy a message to send to your phone, Type the address instead, Change the server's address and What is this?](../images/settings-pairing.webp)
 

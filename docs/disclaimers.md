@@ -17,11 +17,11 @@ state's legal shooting hours. Check them with your state.
 
 ## The forecast is a guide, not a promise {#forecast-limits}
 
-Short: The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise.
+Short: The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise.
 
-The odds are statistical estimates from your own photos and model weather. They help you choose when to sit. They
-don't promise that anything will show up, and they're not legal advice. The model only knows what your cameras
-saw and the weather can show: trust the comparisons ("better than usual") more than the exact percentages.
+The counts say what your own cameras saw lately, and **Best first** is a rough guess from the temperature and time of
+year. They help you choose when to sit. They don't promise that anything will show up, and they're not legal advice.
+The server only knows what your cameras saw, and a count of a few weeks can be off by a lot.
 
 ## Not legal advice {#not-legal-advice}
 

@@ -11,9 +11,9 @@ disclaimers: none
 1. Pair the app with your server ([how](pair-your-phone.md)).
 2. In the app's map, open a **Trail Camera** spot.
 3. Tap **Link to forecast camera** and pick the camera.
-4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
+4. The spot now shows how often each animal came to that camera lately, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is on the left and how many of the last 28 days deer came on the right](../images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](../images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
