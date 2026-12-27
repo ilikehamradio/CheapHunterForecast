@@ -11,7 +11,7 @@
 #     --build-arg APP_COMMIT=$(git -C ../CheapHunter rev-parse HEAD) .
 # Node is used in this stage only; nothing of it, and no node_modules, is in the final image.
 ARG APP_REPO=https://github.com/ilikehamradio/CheapHunter.git
-ARG APP_COMMIT=887abc549d1070b1e46b2fc476819c08fdb051f6
+ARG APP_COMMIT=0196fb32c38981d381cc1c2602ed3ada5944b3c6
 
 FROM scratch AS appsrc
 ARG APP_REPO
