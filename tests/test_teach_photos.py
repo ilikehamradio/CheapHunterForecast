@@ -18,7 +18,7 @@ from tests.test_teach import A, client, clf, svc  # noqa: F401 (fixtures)
 WEB = Path(teach.__file__).parent / "webapp"
 JS, CSS = (WEB / "teach.js").read_text(), (WEB / "app.css").read_text()
 W, H = 1600, 900
-RED, WHITE = (255, 0, 0), (255, 255, 255)
+RED, LINE = (255, 0, 0), (255, 210, 74)
 
 BOXES = {"wide": (.05, .4, .9, .2), "left": (0, .4, .2, .2), "right": (.8, .4, .2, .2), "top": (.4, 0, .2, .2), "bottom": (.4, .8, .2, .2),
          "corner": (.85, .85, .15, .15), "whole": (0, 0, 1, 1), "tiny": (.7, .3, .01, .015), "tall": (.45, .1, .1, .8)}
@@ -55,7 +55,7 @@ def test_the_outline_covers_none_of_the_animal(name, view):
     lined, same = teach.crop_jpeg(photo([box]), box, [box], view)
     plain, lined = (Image.open(io.BytesIO(d)) for d in (plain, lined))
     assert area == same and plain.size == lined.size and max(plain.size) <= teach.VIEWS[view]
-    assert count(plain, WHITE) == 0 and count(lined, WHITE) > 100
+    assert count(plain, LINE) == 0 and count(lined, LINE) > 100
     if name != "whole":                          # nothing is left outside a box that is the photo: drawn at its edge
         assert count(lined, RED) >= .97 * count(plain, RED) - 4 * (name != "tiny") * max(plain.size)
     # the area says where the box is in the picture
@@ -186,6 +186,16 @@ def test_a_photos_boxes_say_where_they_are_and_which_are_the_same_animal(client,
     assert len(client.get(f"/web/api/teach/photo/{pid}", headers=A).json()["crops"]) == 12
     pid, _ = add_boxes(svc.reader(), "cam/r02.jpg", [])
     assert client.get(f"/web/api/teach/photo/{pid}", headers=A).json() == {"crops": [], "waiting": 0}
+
+
+def test_two_deer_standing_close_are_both_asked_about(client, svc):
+    """The counting rule: heavy overlap is one animal only when the server sees two species there."""
+    front, behind = (.3, .3, .3, .4, "doe"), (.32, .3, .2, .38, "buck")   # nearly all of the second is inside the first
+    pid, (a, b) = add_boxes(svc.reader(), "cam/r01.jpg", [front, behind])
+    crops = {c["det_id"]: c for c in client.get(f"/web/api/teach/photo/{pid}", headers=A).json()["crops"]}
+    assert crops[a]["same"] == crops[b]["same"] == []
+    client.post("/web/api/teach/label", headers=A, json={"det_id": a, "label": "doe"})
+    assert b in [c["det_id"] for c in client.get("/web/api/teach/next?limit=48", headers=A).json()["crops"]]
 
 
 def test_next_leaves_out_photos_passed_over_and_second_boxes_on_a_named_animal(client, svc):

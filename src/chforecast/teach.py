@@ -82,6 +82,13 @@ def box_of(r) -> tuple[float, float, float, float] | None:
     return (x1, y1, x2 - x1, y2 - y1) if x2 - x1 > 1e-4 and y2 - y1 > 1e-4 else None
 
 
+def one_animal(a, label_a, b, label_b) -> bool:
+    """Two boxes on one animal, by the counting rule (pipeline.one_label_per_animal): they overlap heavily and the
+    server sees two species there. Two deer standing close, one half behind the other, are two animals: both asked about."""
+    return (models.species_group(label_a or "") != models.species_group(label_b or "")
+            and pipeline.same_animal(a, b))
+
+
 def candidates(con, classifier, s: Settings, limit: int = 12, skip_photos=()) -> list[dict]:
     """Unlabeled counted animal boxes with an embedding, deer first, least certain first. skip_photos: photos the page
     is done with, or couldn't show."""
@@ -93,13 +100,13 @@ def candidates(con, classifier, s: Settings, limit: int = 12, skip_photos=()) ->
         "ORDER BY d.det_id DESC LIMIT ?", (s.min_animal_conf, MAX_POOL)).fetchall()
     # a second box on an animal that's already named isn't asked about ("not an animal" was about that box alone)
     named: dict[int, list] = {}
-    for u in con.execute("SELECT d.photo_id, d.x, d.y, d.w, d.h FROM user_labels u JOIN detections d USING (det_id) "
+    for u in con.execute("SELECT d.photo_id, d.label, d.x, d.y, d.w, d.h FROM user_labels u JOIN detections d USING (det_id) "
                          "WHERE u.label != 'none'"):
         if box := box_of(u):
-            named.setdefault(u["photo_id"], []).append(box)
+            named.setdefault(u["photo_id"], []).append((box, u["label"]))
     skip = set(skip_photos)
     rows = [r for r in rows if r["photo_id"] not in skip and (box := box_of(r)) is not None
-            and not any(pipeline.same_animal(box, o) for o in named.get(r["photo_id"], ()))]
+            and not any(one_animal(box, r["label"], *o) for o in named.get(r["photo_id"], ()))]
     if not rows:
         return []
     classes, W, b = classifier.head()
@@ -142,9 +149,9 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
     """The counted animal boxes of one photo, for the photo viewer's "Wrong animal?": every box with an embedding
     (labeled ones too, with the label given, so a wrong label can be changed), biggest first, and how many boxes
     are still waiting for theirs (backfill). x, y, w, h: the box, 0..1 of the photo as shown. same: the other boxes on
-    the same animal (pipeline.same_animal), so the page asks about each animal once."""
+    the same animal (one_animal), so the page asks about each animal once."""
     rows = con.execute(
-        "SELECT d.det_id, d.photo_id, d.x, d.y, d.w, d.h, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
+        "SELECT d.det_id, d.photo_id, d.label, d.x, d.y, d.w, d.h, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
         "JOIN photos p USING (photo_id) LEFT JOIN embeddings e USING (det_id) "
         "LEFT JOIN user_labels u ON u.det_id = d.det_id "
         "WHERE d.photo_id = ? AND d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND p.status = 'done' "
@@ -164,7 +171,7 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
                         "deer_prob": round(float(P[i, dd].sum()) if dd else 0.0, 2), "label": r["mine"],
                         **{k: round(v, 5) for k, v in zip("xywh", boxes[r["det_id"]])},
                         "same": [o["det_id"] for o in ready if o is not r
-                                 and pipeline.same_animal(boxes[r["det_id"]], boxes[o["det_id"]])]})
+                                 and one_animal(boxes[r["det_id"]], r["label"], boxes[o["det_id"]], o["label"])]})
     return {"crops": out, "waiting": len(rows) - len(ready)}
 
 
@@ -208,7 +215,7 @@ def view_area(boxes: list[tuple], W: int, H: int) -> tuple[int, int, int, int]:
 
 
 def draw_outline(im: Image.Image, box, area) -> None:
-    """A thin light line with dark edges around the animal, a little outside its box so it covers no antlers."""
+    """A thin yellow line with dark edges around the animal, a little outside its box so it covers no antlers."""
     (l, t, r, b), (x, y, w, h) = area, box
     sx, sy = im.width / (r - l), im.height / (b - t)
     gap, line = max(5, round(max(im.size) / 160)), max(2, round(max(im.size) / 400))
@@ -218,7 +225,7 @@ def draw_outline(im: Image.Image, box, area) -> None:
         return
     d = ImageDraw.Draw(im)
     d.rectangle([at[0] - line, at[1] - line, at[2] + line, at[3] + line], outline=(20, 20, 20), width=line * 2 + 1)
-    d.rectangle(at, outline=(255, 255, 255), width=line)
+    d.rectangle(at, outline=(255, 210, 74), width=line)     # yellow, as on the Teach page
 
 
 def crop_jpeg(im: Image.Image, box, boxes=(), view: str = "", outline: bool = True) -> tuple[bytes, tuple]:
@@ -236,7 +243,7 @@ def crop_jpeg(im: Image.Image, box, boxes=(), view: str = "", outline: bool = Tr
         draw_outline(im, px, area)
     im.info = {}
     buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=85)
+    im.save(buf, "JPEG", quality=85, subsampling=0 if outline else -1)      # 0: a thin colored line stays sharp
     return buf.getvalue(), area and (area[0] / W, area[1] / H, (area[2] - area[0]) / W, (area[3] - area[1]) / H)
 
 
