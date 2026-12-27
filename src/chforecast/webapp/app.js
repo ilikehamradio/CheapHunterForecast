@@ -425,7 +425,7 @@ function renderWeek() {
   if (!m || !ctxs.some(c => c.P.length)) {
     if (!m) { $("weeklead").textContent = FACTS_LEAD; $("night").closest("label").hidden = true; }   // no odds or hours shown, so no words about them
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
-        : !S.first ? (photosWait() ? "No forecast yet: your photos haven’t been checked for animals yet. " : "No forecast yet: it needs photos first. ") + esc(FORECAST_NEEDS)
+        : !S.first ? (photosWait() && !picked() ? "No forecast yet: your photos haven’t been checked for animals yet. " : "No forecast yet: it needs photos first. ") + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
       // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
@@ -3398,9 +3398,6 @@ async function pickFolder(remote, path, preview) {
 const FORECAST_NEEDS = "Each animal needs about a dozen visits before it gets a forecast: usually 2 to 4 weeks of photos from a camera at a busy spot.";
 // the next steps on a new server: add photos (upload here, or the other ways in Settings → Photos)
 const nextButtons = () => '<div class="row startbtns"><button class="btn primary" type="button" data-upload>Upload photos</button><a class="btn" href="#settings/photos">Other ways to add photos</a></div>';
-// photos are here, checked or in line (the owner's page only: a shared view doesn't know the line)
-let weekWaits = false;
-const photosWait = () => !GUEST && !!(ST && ST.queue) && (ST.queue.done + ST.queue.pending) > 0;
 // a new server (no photo processed yet): one card with the steps to a first forecast, checked off as they're done
 function startCard() {
   if (GUEST || !S || S.first || !ST || picked()) return "";   // a picked camera with no photos isn't a new server
@@ -3412,13 +3409,16 @@ function startCard() {
     + step(false, "Wait for the forecast.", '<span class="note">' + esc(FORECAST_NEEDS) + " The season log fills in as photos are checked.</span>")
     + "</ol></div>";
 }
+// photos are here, checked or in line (the owner's page only: a shared view doesn't know the line)
+let weekWaits = false;
+const photosWait = () => !GUEST && !!(ST && ST.queue) && (ST.queue.done + ST.queue.pending) > 0;
 function renderBanners() {
   if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }   // the shared view: its notices, never the server's state
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
   // while the Getting started card shows, its step 2 is the one Download models (no second one in a banner)
-  const start = startCard();
   if (S && !S.first && photosWait() !== weekWaits) { weekWaits = photosWait(); renderWeek(); }   // the first photos came in: This week says so too
+  const start = startCard();
   if (ST && !ST.detector_installed && !start) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". It’s a one-time download.", null, null, ["Download models", "#settings/advanced"]]);
   if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
   if (jobs.length) b.push(["jobs", null, null, jobs]);

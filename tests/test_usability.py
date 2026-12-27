@@ -237,8 +237,9 @@ def test_a_new_server_says_what_to_do_next_and_how_long_a_forecast_takes():
     assert "function startCard()" in APP and "Getting started" in APP and "const start = startCard();" in APP
     assert "No forecast for animal" not in APP and '"No forecast for " + esc(nameOf(animal).toLowerCase().replace' not in APP
     assert "No forecast yet: it needs photos first. " in APP
-    # photos are in but not checked yet: "needs photos" would contradict the ticked step above it
-    assert 'photosWait() ? "No forecast yet: your photos haven’t been checked for animals yet. "' in APP
+    # photos are in but not checked yet: "needs photos" would contradict the ticked step above it (not for a picked
+    # camera with none: the other cameras' photos may be fine)
+    assert 'photosWait() && !picked() ? "No forecast yet: your photos haven’t been checked for animals yet. "' in APP
     # and without a forecast, no words about odds, ratings or night hours
     assert 'if (!m) { $("weeklead").textContent = FACTS_LEAD; $("night").closest("label").hidden = true; }' in APP
     assert "data-upload" in one_liner("nextButtons") and 'e.target.closest("[data-upload]")' in APP
