@@ -403,7 +403,7 @@ def main(argv=None):
     # the image sets LISTEN_PORT=80; without Docker, 8080 (a normal user can't listen on 80)
     p.add_argument("--port", type=int, default=int(os.environ.get("LISTEN_PORT") or 8080))
     p = sub.add_parser("setup-link", help="show the first-run setup link (exit 3 if the server is set up already)")
-    p.add_argument("--base", help="the server's address for the link, e.g. http://192.168.1.50 (default PUBLIC_URL)")
+    p.add_argument("--base", help="the server's address for the link, e.g. http://192.168.50.50 (default PUBLIC_URL)")
     p.add_argument("--no-qr", action="store_true", help="no QR code")
     p.add_argument("--code-only", action="store_true", help="print just the code")
     p = sub.add_parser("pair", help="show the pairing QR code, URL and token")

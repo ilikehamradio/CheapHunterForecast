@@ -200,7 +200,7 @@ function stepUrl() {
     const v = vals[mode];
     const input = (label, ph) => '<label class="f" for="surl">' + label + '</label><input id="surl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="' + ph + '" value="' + esc(v) + '">';
     if (mode === "home") box.innerHTML = (editing
-      ? input("Address on your Wi-Fi", "http://192.168.1.50:8911") + (vals.home ? "" : '<p class="note">We couldn’t find it from here. Your router’s list of devices shows this computer’s address.</p>')
+      ? input("Address on your Wi-Fi", "http://192.168.50.50:8911") + (vals.home ? "" : '<p class="note">We couldn’t find it from here. Your router’s list of devices shows this computer’s address.</p>')
       : '<p class="where">Your phone will use <b id="shomeaddr">' + esc(v) + '</b> <button class="linkbtn" type="button" id="sedit">Change</button></p>')
       + '<div id="surlwarn"></div><p class="note">Only on your home Wi-Fi. The connection there isn’t encrypted, so the app asks you to OK it once.</p>';
     else box.innerHTML = input("Your web address", "https://forecast.example.com") + '<div id="surlwarn"></div>'

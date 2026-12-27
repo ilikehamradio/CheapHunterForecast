@@ -454,7 +454,7 @@ if [[ $MODE == fresh ]]; then
         note "DOMAIN=$DOMAIN"
     fi
     if [[ $DOMAIN == none ]]; then
-        ask PUBLIC_URL "Address CheapHunter will use to reach this server, e.g. https://forecast.example.com or http://192.168.1.50$(port_suffix) (blank: set it later)" ""
+        ask PUBLIC_URL "Address CheapHunter will use to reach this server, e.g. https://forecast.example.com or http://192.168.50.50$(port_suffix) (blank: set it later)" ""
         # the server gives the full warning (pairing.url_warning); this is a heads-up
         if [[ -n $PUBLIC_URL && $PUBLIC_URL != https://?* ]]; then
             warn "PUBLIC_URL isn't https://, so the token travels unencrypted. See docs/reverse-proxy.md"
