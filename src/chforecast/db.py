@@ -128,7 +128,6 @@ CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
 CREATE INDEX IF NOT EXISTS sightings_visit ON sightings(visit_id);
 CREATE INDEX IF NOT EXISTS sightings_photo ON sightings(photo_id);   -- counting photos again reads and rewrites theirs
 CREATE INDEX IF NOT EXISTS sightings_label_ts ON sightings(label, ts);
-CREATE INDEX IF NOT EXISTS sightings_photo ON sightings(photo_id);   -- a photo's sightings (processed again, removed)
 CREATE TABLE IF NOT EXISTS weather_hourly (  -- Open-Meteo, recorded
     point     TEXT NOT NULL,                 -- 'lat,lon' rounded to 0.1 degree (weather.point)
     ts        TEXT NOT NULL,                 -- local hour 'YYYY-MM-DDTHH:00'
