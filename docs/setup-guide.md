@@ -1142,13 +1142,13 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? The server didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
-4. The app opens its Forecast screen with your best sits and the coming week. **Server** at the top right opens the
+4. The app opens its Forecast screen with when deer are moving and the next 7 days. **Server** at the top right opens the
    **Forecast server** screen: under **Connected**, the server, whether the key is the admin key or a share key, and
    the connection (**Connection: Home network only**, **Secure** or **Not secure**); then **Server tools** and
    **Status** for the admin key; and under **Test or disconnect**, **Test the connection** and **Disconnect from
    this server**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Upload and Server buttons at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual and the weather on the left, the chance of a visit and a › on the right"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, the server's address, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Upload and Server buttons, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, the server's address, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
 
 Using the forecast in the app (cameras, the season log, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).

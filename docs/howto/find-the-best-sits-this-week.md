@@ -13,13 +13,17 @@ disclaimers: forecast-limits, regs, not-legal-advice
 3. Read **When deer are moving**: how often deer (or the animal you picked) came lately, morning and evening, with the
    better one on top. Nothing here is a prediction: it's a count of your own photos.
    - **39%** with **7 of 18 mornings** under it: on 7 of the last 18 days a camera ran in those hours, one came by.
+   - **Which days:** the 3 weeks up to your newest photo, or 8 weeks when too few of those had a camera running (click
+     the row and it says so). A day no camera ran isn't counted at all, not as a day without deer.
+   - **Which cameras:** the ones picked under **Cameras:**. A visit at any of them counts. With several properties, each
+     row is the property with the highest %, named under it.
    - The hours beside it (*6:30–8:30 AM*) are the first 2 hours of shooting light, and in the evening the last 2.
    - **down from before** or **up from before**: clearly fewer or more than in the weeks before that.
    - Click a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
      from 20% to 55% over the long run*).
    - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
-   in daylight, a small ring one at night, and the lighter band is shooting light. Striped means no camera was running.
+   in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Click a line to open that day in the [season log](look-back-at-the-season-log.md).
 5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
@@ -33,7 +37,7 @@ Other words you may see there:
 - **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
 - **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](../images/web-best-sits-and-week.webp)
+![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](../images/web-best-sits-and-week.webp)
 
 - It's a guide, not a promise.
 - How the counts are worked out: [the forecast's math](../forecast-math.md).

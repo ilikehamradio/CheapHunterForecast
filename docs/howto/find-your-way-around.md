@@ -10,7 +10,7 @@ disclaimers: forecast-limits, regs
 ---
 Open your server's address in a browser. The tabs along the top take you to each part of the page.
 
-1. **This week**: the best times to sit in the next 7 days, and an hour-by-hour grid.
+1. **This week**: when deer are moving, morning and evening, and the next 7 days' weather, wind and shooting light.
 2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Photos**: the buck visits first, with when bucks show up, then the less common visitors, rarest first.
@@ -25,7 +25,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 - Each chart has its own color key under it. The colors mean the same everywhere: **blue is quiet, red is busy**.
 - **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](search-the-help.md).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
-- On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.
+- On a phone the tabs wrap onto more lines.
 
 <details>
 <summary>More detail</summary>

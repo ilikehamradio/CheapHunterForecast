@@ -1,20 +1,23 @@
 ## What the forecast means, and its limits
 
-**What it is.** For each animal with enough history, the server fits a small statistical model of "the chance a
-visit starts in this hour". It looks at the time of day, light (dawn, day, dusk, night), the air temperature, the
-moon, how long since people were at the spot, and the feeder. Then it applies that model to the hourly weather
+**What it is.** **When deer are moving** is a count, not a prediction: on how many of the days a camera ran lately an
+animal came in the morning and the evening.
+
+**Best first** puts the coming days in a rough order. For each animal with enough history, the server fits a small
+statistical model of "the chance a visit starts in this hour". It looks at the time of day, light (dawn, day, dusk,
+night), the air temperature, the moon, how long since people were at the spot, and the feeder. Then it applies that model to the hourly weather
 forecast from Open-Meteo for each property. The forecast is rebuilt every hour and after new photos.
 
-**How to read it.** The ratings compare an hour or a 2-hour sit with a usual stretch of shooting light this season.
-"2 times better than usual" means the model expects about twice the usual chance of a visit. The percentages
-themselves are rough; trust the comparisons more than the exact numbers.
+**How to read it.** *39%, 7 of 18 mornings* is what your cameras saw lately, not the chance for tomorrow. A count of so
+few days can be off by a lot: open a row to see how far. **Best first** is a rough guess from the temperature and time of
+year, so don't skip a day you can hunt because of it.
 
 **Its limits:**
 
 - **It only knows what your cameras saw, where they are.** A deer that passes 50 yards from the camera doesn't
   count. More cameras and more months of photos make it better.
-- **It needs history.** An animal needs about a dozen visits before it gets a forecast at all. With a few months of
-  data, small differences between two hours are noise.
+- **It needs history.** The counts need a camera running on at least 7 days, and **Best first** needs
+  about a dozen visits of that animal. Small differences between two hours are noise.
 - **It doesn't know** about the rut, crops being cut, hunting pressure next door, predators, or anything else your
   cameras and the weather can't show.
 - **Weather forecasts get less reliable** the further out they go, and the forecast inherits that.

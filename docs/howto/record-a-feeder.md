@@ -21,5 +21,6 @@ disclaimers: baiting, regs
 
 ![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, when it feeds with + Add a time, how long it spins and Save](../images/settings-feeder.webp)
 
-- You'll see the next drop on [today's bar](read-todays-bar.md), and ▼ marks in the week grid's hour labels.
+- You'll see the next drop on [today's bar](read-todays-bar.md), and its times when you
+  [open a day](read-the-week-grid.md) under **Next 7 days**.
 - To stop, uncheck **Automatic feeder in use** and click **Save**.

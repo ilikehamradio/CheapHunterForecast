@@ -1,15 +1,17 @@
 ---
-title: Find out why there's no forecast or no best sits
-summary: An animal needs about a dozen visits first (usually 2 to 4 weeks of photos), and the week needs the location set and weather turned on.
-keywords: no forecast, no best sits, not enough visits, no weather forecast yet, empty week
+title: Find out why there's no forecast or no counts
+summary: The morning and evening counts need a camera running on at least 7 days, and the week needs the location set and weather turned on.
+keywords: no forecast, no best sits, no percent, no counts, not enough visits, no weather forecast yet, empty week
 synonyms: forecast is blank, no best times, why no forecast, this week is empty, nothing in this week, buck forecast missing
 section: The forecast
 order: 60
 image: web-new-server.webp
 disclaimers: forecast-limits
 ---
-1. **"Not enough … visits"**: that animal needs about a dozen visits before it gets a forecast, usually 2 to 4 weeks
-   of photos from a camera at a busy spot. Keep the cameras running.
+1. **"No % yet"**: a camera has to run through the morning or evening hours on at least 7 days before they're counted.
+   Keep the cameras running. **"No %: the newest photo is from …"** means your photos are over 4 weeks old: pull your
+   cards.
+   **"Not enough … visits"** (an older server or a new animal): that animal needs about a dozen visits first.
    **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
    [download the models](download-the-detection-models.md).
 2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix

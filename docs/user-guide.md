@@ -35,7 +35,7 @@ your state's regulations.
   - [Read today's sunrise, shooting light and moon](#read-todays-sunrise-shooting-light-and-moon)
   - [Find the best times to sit this week](#find-the-best-times-to-sit-this-week)
   - [Read a day's hours](#read-a-days-hours)
-  - [Find out why there's no forecast or no best sits](#find-out-why-theres-no-forecast-or-no-best-sits)
+  - [Find out why there's no forecast or no counts](#find-out-why-theres-no-forecast-or-no-counts)
   - [See when each animal shows up (patterns)](#see-when-each-animal-shows-up-patterns)
   - [Read how the numbers are made](#read-how-the-numbers-are-made)
   - [Check that every camera is still sending photos](#check-that-every-camera-is-still-sending-photos)
@@ -141,7 +141,7 @@ your state's regulations.
 
 Open your server's address in a browser. The tabs along the top take you to each part of the page.
 
-1. **This week**: the best times to sit in the next 7 days, and an hour-by-hour grid.
+1. **This week**: when deer are moving, morning and evening, and the next 7 days' weather, wind and shooting light.
 2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Photos**: the buck visits first, with when bucks show up, then the less common visitors, rarest first.
@@ -156,7 +156,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 - Each chart has its own color key under it. The colors mean the same everywhere: **blue is quiet, red is busy**.
 - **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](#search-the-help-how-to).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
-- On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.
+- On a phone the tabs wrap onto more lines.
 
 <details>
 <summary>More detail</summary>
@@ -174,7 +174,7 @@ say), so you can bookmark one. Everything in Settings needs the admin access key
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
 
 [Back to contents](#contents)
@@ -316,7 +316,7 @@ compare against, so there's no forecast for that animal.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -415,12 +415,12 @@ once it is). More in
 
 With two or more cameras, a **Cameras:** list sits at the right end of the tabs. It's the only camera picker: everything
 on the page follows it:
-the best sits, the week grid, the season log, the patterns and the photos.
+the counts, the next 7 days, the season log, the patterns and the photos.
 
 1. Click the **Cameras:** list (on a phone it's the last line of the tabs).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
 3. Or pick **Custom…**, check any properties and cameras, and click **Show**.
-4. On one property or camera, the week grid has a heading naming it. On **All properties**, the grid has a tab for
+4. On one property or camera, **Next 7 days** has a heading naming it. On **All properties**, it has a button for
    each property instead.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
@@ -464,7 +464,7 @@ bear: [turn off animals that don't live there](#choose-the-animals-that-live-whe
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -501,13 +501,17 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 3. Read **When deer are moving**: how often deer (or the animal you picked) came lately, morning and evening, with the
    better one on top. Nothing here is a prediction: it's a count of your own photos.
    - **39%** with **7 of 18 mornings** under it: on 7 of the last 18 days a camera ran in those hours, one came by.
+   - **Which days:** the 3 weeks up to your newest photo, or 8 weeks when too few of those had a camera running (click
+     the row and it says so). A day no camera ran isn't counted at all, not as a day without deer.
+   - **Which cameras:** the ones picked under **Cameras:**. A visit at any of them counts. With several properties, each
+     row is the property with the highest %, named under it.
    - The hours beside it (*6:30–8:30 AM*) are the first 2 hours of shooting light, and in the evening the last 2.
    - **down from before** or **up from before**: clearly fewer or more than in the weeks before that.
    - Click a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
      from 20% to 55% over the long run*).
    - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
-   in daylight, a small ring one at night, and the lighter band is shooting light. Striped means no camera was running.
+   in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Click a line to open that day in the [season log](#look-back-at-what-your-cameras-saw-season-log).
 5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
@@ -521,16 +525,16 @@ Other words you may see there:
 - **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
 - **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](images/web-best-sits-and-week.webp)
+![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](images/web-best-sits-and-week.webp)
 
 - It's a guide, not a promise.
 - How the counts are worked out: [the forecast's math](forecast-math.md).
-- Nothing there? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
+- Nothing there? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-counts).
 - With a share key, the 14 days show only if the key may see the season log.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
 > - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
 
@@ -557,17 +561,19 @@ Other words you may see there:
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
 
 [Back to contents](#contents)
 
-### Find out why there's no forecast or no best sits
+### Find out why there's no forecast or no counts
 
-*An animal needs about a dozen visits first (usually 2 to 4 weeks of photos), and the week needs the location set and weather turned on.*
+*The morning and evening counts need a camera running on at least 7 days, and the week needs the location set and weather turned on.*
 
-1. **"Not enough … visits"**: that animal needs about a dozen visits before it gets a forecast, usually 2 to 4 weeks
-   of photos from a camera at a busy spot. Keep the cameras running.
+1. **"No % yet"**: a camera has to run through the morning or evening hours on at least 7 days before they're counted.
+   Keep the cameras running. **"No %: the newest photo is from …"** means your photos are over 4 weeks old: pull your
+   cards.
+   **"Not enough … visits"** (an older server or a new animal): that animal needs about a dozen visits first.
    **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
    [download the models](#download-the-animal-spotting-models).
 2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
@@ -580,7 +586,7 @@ Other words you may see there:
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -622,7 +628,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -648,7 +654,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Weather data by Open-Meteo:** Weather data by Open-Meteo.com (CC BY 4.0), under its free non-commercial terms. [More](#weather-data-by-open-meteo)
 > - **No live game locations:** The server never sends live "animal there now" alerts; several states restrict live game information for hunting. [More](#no-live-game-locations)
 
@@ -874,7 +880,7 @@ a very different spot may need more. Forecasts stay estimates either way.
 > **Good to know**
 >
 > - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -923,7 +929,7 @@ share keys can't see or change it.
 > **Good to know**
 >
 > - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -946,7 +952,7 @@ share keys can't see or change it.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -1808,7 +1814,7 @@ server-wide **Peak of the rut** in Location & time is used only for a property w
 > **Good to know**
 >
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -1905,7 +1911,7 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -2012,7 +2018,8 @@ and docs/forecast-math.md.
 
 ![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, when it feeds with + Add a time, how long it spins and Save](images/settings-feeder.webp)
 
-- You'll see the next drop on [today's bar](#read-todays-sunrise-shooting-light-and-moon), and ▼ marks in the week grid's hour labels.
+- You'll see the next drop on [today's bar](#read-todays-sunrise-shooting-light-and-moon), and its times when you
+  [open a day](#read-a-days-hours) under **Next 7 days**.
 - To stop, uncheck **Automatic feeder in use** and click **Save**.
 
 > **Good to know**
@@ -2146,7 +2153,7 @@ are `SEASON_OPENER` and `RUT_PEAK` in `.env`.
 > **Good to know**
 >
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -2270,7 +2277,7 @@ from your labels; the old one is kept, and comes back if you go back to the old 
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -2286,7 +2293,7 @@ pages, and it can't change anything.
 1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
 2. Under **Buddy's name**, type a name, e.g. *Neighbor*.
 3. Under **What can they see?**, tap the rows you want:
-   - **Best times to hunt** (the forecast and best sits): checked for you.
+   - **Best times to hunt** (when deer are moving and the next 7 days): checked for you.
    - **Which days animals came** (the season log, without photos): only if you mean to share recent visits and
      sightings ([read this first](#let-a-buddy-see-which-days-animals-came)).
    - **Trail-camera photos**: leave it off unless you trust them and mean it
@@ -2462,7 +2469,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 **In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key**, paste the
 whole message and tap **Connect**.
 
-![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
+![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, When deer are moving, Deer times, last 14 days and Next 7 days](images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
   also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
@@ -2504,7 +2511,7 @@ whole message and tap **Connect**.
 2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and point the phone at the screen.
 3. The app always tries `https://` first. If your server only answers over `http://`, it asks once: on your home
    network tap **Use http**.
-4. The Forecast screen opens with your best sits and the coming week.
+4. The Forecast screen opens with when deer are moving and the next 7 days.
 
 ![The Connect your phone card: a big QR code, the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and the folded choices Can't scan? Copy a message to send to your phone, Type the address instead, Change the server's address and What is this?](images/settings-pairing.webp)
 
@@ -2606,7 +2613,7 @@ this is the way to add a device from your phone).
 5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day for deer by hour and its weather hour by
    hour. **Best first** sorts the days by a rough guess from the temperature and time of year; **By day** puts them back.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
@@ -2617,7 +2624,7 @@ this is the way to add a device from your phone).
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
 
 [Back to contents](#contents)
@@ -2699,9 +2706,9 @@ To change or revoke it later, tap the key under **Your share keys**
 1. Pair the app with your server ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the app's map, open a **Trail Camera** spot.
 3. Tap **Link to forecast camera** and pick the camera.
-4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
+4. The spot now shows how often each animal came to that camera lately, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is on the left and how many of the last 28 days deer came on the right](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
@@ -2774,7 +2781,7 @@ Admin access key only.
 3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first, then scan the
    pairing code it shows.
 
-![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Cheap Hunter keeps trying; then the Cameras: picker and the saved best sits](images/app-offline.webp)
+![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Cheap Hunter keeps trying; then the Cameras: picker and the saved morning and evening counts](images/app-offline.webp)
 
 <details>
 <summary>More screenshots</summary>
@@ -3189,7 +3196,7 @@ sure of it (75% or more, or surer than of the first animal), or you taught it.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -3573,21 +3580,24 @@ After a button press, a short message (a toast) says it's saved, or why not, in 
 
 ## What the forecast means, and its limits
 
-**What it is.** For each animal with enough history, the server fits a small statistical model of "the chance a
-visit starts in this hour". It looks at the time of day, light (dawn, day, dusk, night), the air temperature, the
-moon, how long since people were at the spot, and the feeder. Then it applies that model to the hourly weather
+**What it is.** **When deer are moving** is a count, not a prediction: on how many of the days a camera ran lately an
+animal came in the morning and the evening.
+
+**Best first** puts the coming days in a rough order. For each animal with enough history, the server fits a small
+statistical model of "the chance a visit starts in this hour". It looks at the time of day, light (dawn, day, dusk,
+night), the air temperature, the moon, how long since people were at the spot, and the feeder. Then it applies that model to the hourly weather
 forecast from Open-Meteo for each property. The forecast is rebuilt every hour and after new photos.
 
-**How to read it.** The ratings compare an hour or a 2-hour sit with a usual stretch of shooting light this season.
-"2 times better than usual" means the model expects about twice the usual chance of a visit. The percentages
-themselves are rough; trust the comparisons more than the exact numbers.
+**How to read it.** *39%, 7 of 18 mornings* is what your cameras saw lately, not the chance for tomorrow. A count of so
+few days can be off by a lot: open a row to see how far. **Best first** is a rough guess from the temperature and time of
+year, so don't skip a day you can hunt because of it.
 
 **Its limits:**
 
 - **It only knows what your cameras saw, where they are.** A deer that passes 50 yards from the camera doesn't
   count. More cameras and more months of photos make it better.
-- **It needs history.** An animal needs about a dozen visits before it gets a forecast at all. With a few months of
-  data, small differences between two hours are noise.
+- **It needs history.** The counts need a camera running on at least 7 days, and **Best first** needs
+  about a dozen visits of that animal. Small differences between two hours are noise.
 - **It doesn't know** about the rut, crops being cut, hunting pressure next door, predators, or anything else your
   cameras and the weather can't show.
 - **Weather forecasts get less reliable** the further out they go, and the forecast inherits that.
@@ -3629,9 +3639,9 @@ state's legal shooting hours. Check them with your state.
 
 ### The forecast is a guide, not a promise
 
-The odds are statistical estimates from your own photos and model weather. They help you choose when to sit. They
-don't promise that anything will show up, and they're not legal advice. The model only knows what your cameras
-saw and the weather can show: trust the comparisons ("better than usual") more than the exact percentages.
+The counts say what your own cameras saw lately, and **Best first** is a rough guess from the temperature and time of
+year. They help you choose when to sit. They don't promise that anything will show up, and they're not legal advice.
+The server only knows what your cameras saw, and a count of a few weeks can be off by a lot.
 
 ### Not legal advice
 

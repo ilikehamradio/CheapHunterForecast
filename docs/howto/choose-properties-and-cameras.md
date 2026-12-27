@@ -10,12 +10,12 @@ disclaimers: none
 ---
 With two or more cameras, a **Cameras:** list sits at the right end of the tabs. It's the only camera picker: everything
 on the page follows it:
-the best sits, the week grid, the season log, the patterns and the photos.
+the counts, the next 7 days, the season log, the patterns and the photos.
 
 1. Click the **Cameras:** list (on a phone it's the last line of the tabs).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
 3. Or pick **Custom…**, check any properties and cameras, and click **Show**.
-4. On one property or camera, the week grid has a heading naming it. On **All properties**, the grid has a tab for
+4. On one property or camera, **Next 7 days** has a heading naming it. On **All properties**, it has a button for
    each property instead.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](../images/web-camera-picker.webp)

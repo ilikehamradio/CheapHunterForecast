@@ -21,7 +21,7 @@ disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-a
 **In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key**, paste the
 whole message and tap **Connect**.
 
-![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
+![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, When deer are moving, Deer times, last 14 days and Next 7 days](../images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
   also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
