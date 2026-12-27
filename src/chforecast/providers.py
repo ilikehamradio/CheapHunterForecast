@@ -121,7 +121,7 @@ PROVIDERS: dict[str, Spec] = {
     "sftp": Spec(
         "SFTP (secure file transfer)", "sftp", "Your own server or NAS", docs="sftp-ssh", hostkey=True,
         blurb="A NAS, Raspberry Pi or Linux computer you can log in to with SSH.",
-        fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
+        fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.50.20"),
                 F("port", "Port", "number", default="22"), USER,
                 F("pass", "Password", "password", help="Or use a private key below."),
                 F("key_pem", "Private key (OpenSSH or PEM)", "textarea",
@@ -136,7 +136,7 @@ PROVIDERS: dict[str, Spec] = {
     "smb": Spec(
         "Windows share / NAS share (SMB)", "smb", "Your own server or NAS", docs="smb--samba-windows-share-nas",
         blurb="A shared folder on a NAS or a Windows PC.",
-        fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
+        fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.50.20"),
                 F("share", "Share", placeholder="photos", help="Leave empty to choose from the server's shares."),
                 F("user", "User name"), F("pass", "Password", "password"),
                 F("domain", "Domain or workgroup", placeholder="WORKGROUP"),

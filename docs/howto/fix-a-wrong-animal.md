@@ -26,7 +26,7 @@ disclaimers: privacy, forecast-limits
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](../images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, What to change with The whole visit picked and Only this photo beside it, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](../images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
 

@@ -168,7 +168,7 @@ def link_text(code: str, base: str | None, qr: bool = True) -> str:
     lines = ["", "This server isn't set up yet. To set it up, open this link in a browser (on your phone or computer):",
              "", f"    {link}", ""]
     if not real:
-        lines += ["Replace YOUR-SERVER-ADDRESS with the address you reach this server on, e.g. 192.168.1.50 on your "
+        lines += ["Replace YOUR-SERVER-ADDRESS with the address you reach this server on, e.g. 192.168.50.50 on your "
                   "home network (add :PORT if you changed HTTP_PORT from 80). Set PUBLIC_URL to get the whole link and "
                   "a QR code here.", ""]
     elif qr:

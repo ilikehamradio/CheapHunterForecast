@@ -49,7 +49,7 @@ stack named `npm` is usually on `npm_default`.
 <details>
 <summary>No reverse proxy? Use this stack instead</summary>
 
-For a server reached at `http://192.168.1.50` at home (port 80 published, no proxy):
+For a server reached at `http://192.168.50.50` at home (port 80 published, no proxy):
 
 ```yaml
 services:

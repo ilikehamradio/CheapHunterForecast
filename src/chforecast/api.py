@@ -134,7 +134,7 @@ def _coord(limit: int, what: str):
         except ValueError:
             v = None
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            raise ValueError(f"a number, like {'36.07' if limit == 90 else '-84.87'}")
+            raise ValueError(f"a number, like {'33.30' if limit == 90 else '-108.45'}")
         if abs(v) > limit:
             raise ValueError(f"a {what} is between -{limit} and {limit}")
         return float(v)
@@ -1438,9 +1438,10 @@ def create_app(service) -> FastAPI:
 
     @app.get(firstrun.SETUP_PATH, include_in_schema=False)
     def setup_page(request: Request):
-        # the setup link from the installer or the log opens the new setup screen when this build has the new
-        # pages; /setup?old=1 is the older one
-        if nextui.installed() and "old" not in request.query_params:
+        # the setup link from the installer or the log follows the same switch as / (below): the older setup page
+        # unless NEW_PAGES is on and this build has the new pages. /setup?old=1 is always the older one, and
+        # /next/setup always the new one
+        if service.settings.new_pages and nextui.installed() and "old" not in request.query_params:
             return to_next(request, firstrun.SETUP_PATH)
         return web.index_html()
 

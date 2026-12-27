@@ -657,7 +657,7 @@ def test_the_property_form_has_one_save_and_a_required_location():
     assert "window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim())" in APP
     assert 'window.chfLatLon.parse($("slat").value.trim() || $("slon").value.trim())' in SETUP
     assert '(geo ? "Not at the cameras?" : "How to find the two numbers:")' in SETUP
-    assert "press and hold your hunting spot, and copy the two numbers it shows (like 36.07, -84.87)" in SETUP
+    assert "press and hold your hunting spot, and copy the two numbers it shows (like 33.30, -108.45)" in SETUP
     # no button is padded to a size by this card's styles
     rules = "".join(ln for ln in CSS.splitlines() if "rut" in ln or "llrow2" in ln or "newloc" in ln)
     assert "min-height" not in rules and "min-width:4" not in rules
@@ -709,7 +709,7 @@ def test_plain_words_for_a_location_out_of_range_and_a_reset_that_isnt_yes(clien
     pid = add(client, **TN)["property_id"]
     for body, says in [({"lat": 91, "lon": -84.87}, "lat: a latitude is between -90 and 90"),
                        ({"lat": 36.07, "lon": 181}, "lon: a longitude is between -180 and 180"),
-                       ({"lat": "north", "lon": -84.87}, "lat: a number, like 36.07"),
+                       ({"lat": "north", "lon": -84.87}, "lat: a number, like 33.30"),
                        ({"rut_reset": "yes"}, "rut_reset: send true to go back to the typical date, or leave it out")]:
         r = client.patch(f"/api/v1/properties/{pid}", headers=H, json=body)
         assert r.status_code == 422 and r.json()["detail"] == says, r.text
@@ -808,7 +808,7 @@ def test_swapped_numbers_or_a_lost_minus_sign_are_asked_about_not_saved():
     assert "if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon))" in APP
     assert 'if (!window.chfLatLon.confirmSpot($("slat"), $("slon")))' in SETUP
     # a paste that can't be read says so and changes nothing; the tip line is found above the boxes' own row
-    assert "That isn’t a location we can read, so nothing was changed. Paste two numbers like 36.07, -84.87." in ll
+    assert "That isn’t a location we can read, so nothing was changed. Paste two numbers like 33.30, -108.45." in ll
     assert 'say(pr.box, r.error + " Nothing was changed.", true)' in ll and "function hintOf(box)" in ll
 
 

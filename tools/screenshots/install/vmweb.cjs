@@ -1,6 +1,6 @@
 // Browser shots of a server running in a throwaway VM, for the install guides.
 //   node vmweb.cjs ORIGIN REAL OUT_DIR SCRIPT
-// ORIGIN is the address the guide shows (e.g. http://192.0.2.50); REAL is where the VM's port is forwarded on
+// ORIGIN is the address the guide shows (e.g. http://192.168.50.50); REAL is where the VM's port is forwarded on
 // this computer (e.g. http://127.0.0.1:18082). Every request the page makes to ORIGIN is fetched from REAL by
 // Playwright itself, and everything else is refused, so the browser never opens a connection to ORIGIN or to any
 // other address. SCRIPT is a list of steps, one per line:
@@ -18,7 +18,8 @@
 //   eval JS                     run a line of JavaScript in the page (e.g. reset a scroll position)
 //   elshot SELECTOR NAME        just one element, without the window frame
 //   shot NAME                   the page as it looks, in a browser window frame showing the address
-//   card NAME                   just the setup card (as the shared setup shots are taken)
+// VMWEB_FOR=192.168.50.20 makes the requests look like they came through a home proxy from that address, as in
+// setup.cjs (a page that is only looked at, such as the setup page without its code).
 // A fresh, throwaway browser profile is used each run.
 const fs = require("fs");
 const { chromium } = require("playwright");
@@ -71,6 +72,7 @@ async function main() {
       try {
         const q = r.request(), h = { ...(await q.allHeaders()) };
         delete h.host;                                 // Node sets the real one; Origin and Referer must agree with it
+        if (process.env.VMWEB_FOR) h["x-forwarded-for"] = process.env.VMWEB_FOR;
         if (h.origin) h.origin = real;
         if (h.referer) h.referer = h.referer.split(origin).join(real);
         const resp = await fetch(real + u.slice(origin.length), { method: q.method(), headers: h,
@@ -89,7 +91,7 @@ async function main() {
     // one-argument steps take the rest of the line; two-argument ones split at " :: " (or the first space)
     const cmd = line.split(/\s+/)[0], all = line.slice(cmd.length).trim();
     let [a, b] = all.includes(" :: ") ? all.split(" :: ") : [all.split(/\s+/)[0], all.split(/\s+/).slice(1).join(" ")];
-    if (["click", "wait", "check", "goto", "shot", "card", "size", "pause", "press", "scroll", "eval", "type"].includes(cmd)) a = all;
+    if (["click", "wait", "check", "goto", "shot", "size", "pause", "press", "scroll", "eval", "type"].includes(cmd)) a = all;
     if (cmd === "size") await open(a);
     else if (cmd === "goto") {
       // Chromium doesn't send a redirect it got from a fulfilled route back through the route, so follow the
@@ -122,15 +124,6 @@ async function main() {
       await page.screenshot({ path: `${out}/${a}.raw.png`, animations: "disabled" });
       await frame(browser, `${out}/${a}.raw.png`, page.url(), a);
       fs.unlinkSync(`${out}/${a}.raw.png`);
-    } else if (cmd === "card") {
-      await page.waitForLoadState("networkidle"); await page.waitForTimeout(300);
-      const vp = page.viewportSize(), full = await page.evaluate(() => document.documentElement.scrollHeight);
-      if (full > vp.height) await page.setViewportSize({ width: vp.width, height: full });
-      const box = await page.locator("#setup").boundingBox();
-      const pad = vp.width < 600 ? 0 : 40, x = Math.max(0, box.x - pad);
-      await page.screenshot({ path: `${out}/${a}.png`, animations: "disabled", fullPage: true,
-        clip: { x, y: 0, width: Math.min(vp.width - x, box.width + 2 * pad), height: box.y + box.height + 16 } });
-      await page.setViewportSize(vp);
     } else throw new Error("unknown step: " + line);
     console.log("ok", line);
   }

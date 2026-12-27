@@ -7,7 +7,7 @@
 It lists the camera folders it found, one folder per camera, and how many photos each has. If they look right,
 tap **Looks right**.
 
-<img src="../../images/setup-photos.webp" width="320" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
+<img src="../../images/setup-photos.webp" width="320" alt="Step 4 of 7, Your photos: the photos found in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
 
 **What you'll see:** your camera folders.
 

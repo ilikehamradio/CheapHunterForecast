@@ -15,7 +15,7 @@ disclaimers: privacy
    it ([how](check-that-photos-are-being-read.md)). Photos show again as soon as the server can read them.
 4. Thumbnails look wrong? [Sync photos with storage](sync-photos-with-storage.md) empties the thumbnail cache.
 
-![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, a close button and a next button](../images/web-photo-loading.webp)
+![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, the small pictures of the visit, a close button and a next button](../images/web-photo-loading.webp)
 
 <details>
 <summary>More detail</summary>

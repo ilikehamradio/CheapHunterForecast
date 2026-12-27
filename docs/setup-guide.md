@@ -91,8 +91,8 @@ behind the server's back), and the card. When it asks to apply OS customization,
 a user name and password, your Wi-Fi (or use a network cable), your time zone, and under **Services** turn on
 **SSH**. Write it, put the card in the Pi, and power it on. A 32-bit OS doesn't work.
 
-**2. Give the Pi a fixed address** in your router (a "DHCP reservation"), e.g. `192.168.1.50`, so the phone app
-and SFTP apps always find it. Then connect from your computer: `ssh you@trailcam.local` (or `ssh you@192.168.1.50`).
+**2. Give the Pi a fixed address** in your router (a "DHCP reservation"), e.g. `192.168.50.50`, so the phone app
+and SFTP apps always find it. Then connect from your computer: `ssh you@trailcam.local` (or `ssh you@192.168.50.50`).
 
 **3. Install Docker**, the official way, with Docker's own install script (it sets up Docker's package repository;
 see [Docker's Debian instructions](https://docs.docker.com/engine/install/debian/), which Raspberry Pi OS 64-bit
@@ -137,7 +137,7 @@ also starts the small SD-card add-on ([SD-card import](#sd-card-import) explains
 **Stacks → Add stack**, paste `docker-compose.yml`, add the environment variables `DRIVE=photo-drive` and
 `DRIVE_FS=exfat`, and to include SD-card import, also add `COMPOSE_PROFILES=sdcard`.
 
-**6. First run.** Open `http://192.168.1.50/` from a phone or computer on the same Wi-Fi and follow the
+**6. First run.** Open `http://192.168.50.50/` from a phone or computer on the same Wi-Fi and follow the
 [setup page](#first-run-set-it-up-in-the-browser). On a Pi it has one more step, **Use an external drive for
 photos**: with the drive found, press **Read photos from the drive**. Then [pair the app](#5-pair-the-cheaphunter-app),
 and turn on the [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or [SD-card import](#sd-card-import) in
@@ -264,17 +264,17 @@ A Raspberry Pi 5 (64-bit Raspberry Pi OS), an old PC or a NAS at home, reached o
 Wi-Fi. Simplest to set up; the app can reach it only when your phone is on your home network (or over a VPN such
 as Tailscale).
 
-1. **Give the box a fixed address** on your network (a DHCP reservation in your router), e.g. `192.168.1.50`.
+1. **Give the box a fixed address** on your network (a DHCP reservation in your router), e.g. `192.168.50.50`.
 2. **Install** with the installer and answer **`none`** at the HTTPS question, then give
-   `http://192.168.1.50` as the address (or leave it blank: the setup page fills it in):
+   `http://192.168.50.50` as the address (or leave it blank: the setup page fills it in):
 
    ```sh
    curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
    Or by hand, as in [Route D](#route-d-just-docker-no-settings). If port 80 is taken on the box, the installer asks
-   for another port (say 8080); the address is then `http://192.168.1.50:8080`.
-3. **What you should see:** the setup link. Open `http://192.168.1.50/` from a phone or computer on the same
+   for another port (say 8080); the address is then `http://192.168.50.50:8080`.
+3. **What you should see:** the setup link. Open `http://192.168.50.50/` from a phone or computer on the same
    Wi-Fi: on your home network the setup page works without the code. Later you'll see a warning that
    `PUBLIC_URL is plain http:// on your home network`. That warning is expected here: on plain http your token
    travels unencrypted on your own network, which is a small risk at home. Don't forward the server's port on your
@@ -326,7 +326,7 @@ docker compose logs forecast
 ```
 
 The log shows a link like `http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD`: put your server's address in it
-(e.g. `http://192.168.1.50/setup?code=7KQ-M3X-9TD`). Every setting from `.env.example` still works as an
+(e.g. `http://192.168.50.50/setup?code=7KQ-M3X-9TD`). Every setting from `.env.example` still works as an
 `environment:` entry if you want one, but none is needed. Set `PUBLIC_URL` and the log shows the whole link and a
 QR code.
 
@@ -357,7 +357,7 @@ photos are.)
 |---|---|
 | Photos in cloud storage (your NAS, Nextcloud, S3, Google Drive, OneDrive), and a reverse proxy in Docker (Nginx Proxy Manager, Traefik...) | [Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy) |
 | Photos in a folder on this machine or a NAS share, and a reverse proxy in Docker | [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy) |
-| No reverse proxy: reach it at `http://192.168.1.50` on your home network | [Stack 3](#stack-3-no-reverse-proxy-port-80) |
+| No reverse proxy: reach it at `http://192.168.50.50` on your home network | [Stack 3](#stack-3-no-reverse-proxy-port-80) |
 
 <a id="portainer-step-1-the-image"></a>
 
@@ -477,7 +477,7 @@ to the service to run the server as that user, and use the same numbers in the m
 
 For a server on your home network, reached over plain `http://` at its address (see
 [Route C](#route-c-a-box-on-your-home-network) for what that means). Port 80 on the server is published; use
-`"8080:80"` if something else already has port 80, and the address becomes `http://192.168.1.50:8080`.
+`"8080:80"` if something else already has port 80, and the address becomes `http://192.168.50.50:8080`.
 
 ```yaml
 services:
@@ -532,7 +532,7 @@ http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD
 ```
 
 Put your server's address in place of `YOUR-SERVER-ADDRESS`: `https://forecast.example.com/setup?code=7KQ-M3X-9TD`
-behind NPM, or `http://192.168.1.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
+behind NPM, or `http://192.168.50.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
 [First run](#first-run-set-it-up-in-the-browser). From a device on your home network the setup page may not even
 ask for the code. In the photos step, a cloud user sees "No photos here yet": that's the empty
 placeholder, and it's expected. Click **Continue**, finish setup, then connect the cloud storage:
@@ -618,7 +618,7 @@ Pick **one** way in:
 
   <img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button">
 
-- **From your home network, no code:** open the server's address (for example `http://192.168.1.50/`) from a phone
+- **From your home network, no code:** open the server's address (for example `http://192.168.50.50/`) from a phone
   or computer on the same network as the server. The page offers **Set up this server** straight away: click it.
 
   <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
@@ -683,7 +683,7 @@ It asks **Where will your phone use it?** This is the address the CheapHunter ap
 goes into the pairing QR code.
 
 - **Only at home, on my Wi-Fi** (picked for you): it fills in your server's home address, like
-  `http://192.168.1.50:8911`. Tap **Save and continue**. Wrong address? Tap **Change** and type the one your phone
+  `http://192.168.50.50`. Tap **Save and continue**. Wrong address? Tap **Change** and type the one your phone
   uses on your Wi-Fi (your router's list of devices shows it). The connection at home isn't encrypted, so the app
   asks you to OK it once.
 - **Anywhere (I have a web address):** type your `https://` address, like `https://forecast.example.com`. The page
@@ -696,7 +696,7 @@ address → Public address**, or tap **Set it later**.
 
 ### Step 4 of 7: your photos
 
-<img src="images/setup-photos.webp" width="300" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
+<img src="images/setup-photos.webp" width="300" alt="Step 4 of 7, Your photos: the photos found in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
 
 It lists the camera folders in `/photos` and how many photos each holds. If they look right, tap **Looks right**.
 
@@ -785,7 +785,7 @@ or an IPv6 `fd..` address). Some connections look private without being from you
   `TRUSTED_PROXIES`.
 - **Carrier-grade NAT and Tailscale addresses** (`100.64.0.0/10`), loopback and link-local addresses.
 
-So a phone on your Wi-Fi opening `http://192.168.1.50/`, or a home-network visitor through Nginx Proxy Manager in
+So a phone on your Wi-Fi opening `http://192.168.50.50/`, or a home-network visitor through Nginx Proxy Manager in
 Docker, gets in without the code; the internet, a tunnel's visitors and Docker's IPv6 forwarding don't. Behind a
 cloud load balancer that hides the visitor's address (one that connects from a private address without
 `X-Forwarded-For`), set `SETUP_ALLOW_LAN=false`.
@@ -1056,7 +1056,7 @@ The server notices new files within a minute and loads them, **no restart needed
 log says why (a file it can't read: run the `chown` again).
 
 A local mirror works too: put both releases' files in one folder on any web server you run and set `CHF_MODELS_URL`
-(e.g. `CHF_MODELS_URL: http://192.168.1.10/models` under the service's `environment:`). **Download models** then
+(e.g. `CHF_MODELS_URL: http://192.168.50.10/models` under the service's `environment:`). **Download models** then
 fetches from there only, and still checks every file's SHA-256.
 
 <a id="models-in-a-folder-on-the-host"></a>
@@ -1077,7 +1077,7 @@ The browser you set the server up with is signed in already. To sign in from ano
 1. Open the server's address:
    - Route A: `https://203-0-113-5.sslip.io/` (or your domain)
    - Route B: `https://forecast.example.com/`
-   - Route C: `http://192.168.1.50/`
+   - Route C: `http://192.168.50.50/`
 2. Pick **This is my server** (it's picked already). The key it asks for is the **admin access key** you saved at the end of setup.
 
    ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
@@ -1157,7 +1157,7 @@ Using the forecast in the app (cameras, the season log, share keys, offline) is 
 
 - *The app says the server isn't set up yet:* finish [First run](#first-run-set-it-up-in-the-browser) in a
   browser first.
-- *It can't reach the server:* is the phone on the same network (for a home address like `192.168.1.50`), or on
+- *It can't reach the server:* is the phone on the same network (for a home address like `192.168.50.50`), or on
   mobile data for an internet address? Open the same address in the phone's browser to check.
 - *The key isn't accepted:* someone pressed **New access key** since the code was shown. Reload the pairing card and
   scan again.
@@ -1206,7 +1206,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
    properties or cameras they may see. A whole property covers every camera on it, including cameras you add later.
 5. Click **Make a key to send**.
 
-   ![The share card: + Share with a buddy, the form with Cousin typed in, Best times to hunt and Which days animals came checked with the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
+   ![The share card: + Share with a buddy, the form with Cousin typed in, Best times to hunt and Which days animals came checked with the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send; below it the Hunting buddy, Neighbor and Photo buddy rows, each with what it can see and never used](images/settings-share-keys.webp)
 
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
@@ -1247,7 +1247,7 @@ key don't see these screens.
      choose. **Copy** puts the same message on the clipboard.
 8. Tap **Done** when they have it.
 
-   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Forecast, all cameras), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons"> <img src="images/app-share-sheet.webp" width="320" alt="The phone's share sheet with the message: Here's a read-only key for my CheapHunter Forecast server, how to paste it in the app, and the start of the pairing text; the apps to send it with are below">
+   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Best times to hunt, all my places), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons">
 
 ### For the person you're sharing with: pair with the key
 
@@ -1363,7 +1363,7 @@ system card; it's small, and keeping it there means the server still starts if t
 
 | | |
 |---|---|
-| Server | the server's address on your home network, e.g. `192.168.1.50` |
+| Server | the server's address on your home network, e.g. `192.168.50.50` |
 | Port | `2222` (`SFTP_PORT` in `.env` changes it) |
 | User name | `upload` |
 | Password | the one shown when you turned it on |
@@ -1379,7 +1379,7 @@ skipped), and the Import card and the phone app show the upload as it happens.
 server**; or Solid Explorer), then copy photos from the camera's card reader or your gallery into a camera folder.
 iPhone: the Files app can't do SFTP; a file manager such as FE File Explorer or Secure ShellFish can. **From a
 computer:** WinSCP or FileZilla (Windows), FileZilla or Cyberduck (Mac), or the Linux file manager with the address
-`sftp://upload@192.168.1.50:2222`. These are examples of free apps, in no order; none is endorsed, and any SFTP app
+`sftp://upload@192.168.50.50:2222`. These are examples of free apps, in no order; none is endorsed, and any SFTP app
 works.
 
 ![The SFTP inbox's connection details](images/settings-sftp-connect.webp)

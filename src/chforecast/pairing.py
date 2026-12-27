@@ -149,7 +149,7 @@ def loopback_warning(url: str, host: str) -> str:
     tail = "" if port in (None, 80 if scheme == "http" else 443) else f":{port}"
     lan = [f"http://{a}{tail}" for a in lan_addresses()]
     return (WARN_LOOPBACK.format(host=host) + (", like " + " or ".join(lan[:2]) if lan else
-            f", like http://192.168.1.50{tail} (your router's list of devices shows this computer's address)") + ".")
+            f", like http://192.168.50.50{tail} (your router's list of devices shows this computer's address)") + ".")
 
 
 def url_warning(url: str | None) -> str | None:

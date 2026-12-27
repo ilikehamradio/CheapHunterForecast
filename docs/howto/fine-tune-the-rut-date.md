@@ -19,9 +19,10 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
 4. Click **Save**. The forecast is checked against your photos again with the new date; it says **Checking…**
    for a minute or so until that's done.
 
-![A property open for editing: the Rut peak line reads Typical for Tennessee, rough estimate, with Nov 24 on the right, and Month and Day pickers under it](../images/settings-property-rut.webp)
+![A property open for editing: the Rut peak line reads Your own date, with Jan 15 on the right, and the Month and Day pickers under it](../images/settings-property-rut.webp)
 
 - **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
+  Where there is no typical date the button says **Clear the date**.
 - **"Enter yours":** some places have no typical date. In the Deep South and Texas (Florida, Alabama, Georgia,
   Mississippi, Louisiana, Arkansas, North Carolina, Texas) the rut is months apart from one county to the next, so
   one state date would mislead: the note gives the range, and **Where to look** links to the state wildlife

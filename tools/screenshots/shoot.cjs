@@ -44,6 +44,31 @@ async function main() {
     document.querySelectorAll("input, textarea").forEach((i) => { if (i.value.includes(w)) i.value = swap(i.value); });
   }, work);
 
+  // the busiest of the calendar's last 7 days with a count (early in the day, today has hardly any photos yet)
+  const busyDay = async (p) => {
+    const cells = p.locator("#cal td.cd .cn"), counts = (await cells.allTextContents()).map(Number);
+    const from = Math.max(0, counts.length - 7), last = counts.slice(from);
+    await cells.nth(from + last.indexOf(Math.max(...last))).click();
+  };
+  // The visit forms offer This morning only once it's past 8:30: they are shot on a second page whose clock says
+  // 1:47 PM in the demo's time zone, whatever time the shots are taken.
+  const afternoon = async (hash, go) => {
+    const p = await ctx.newPage();
+    await p.setViewportSize({ width: 1280, height: 1000 });
+    await p.addInitScript(() => {
+      const Real = Date, d = new Real();
+      d.setHours(13, 47, 0, 0);
+      const off = d.getTime() - Real.now();
+      window.Date = class extends Real {
+        constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); }
+        static now() { return Real.now() + off; }
+      };
+    });
+    await p.goto(base + "/" + hash);
+    await go(p);
+    await p.close();
+  };
+
   // ---------------------------------------------------------------- sign-in screen
   await page.goto(base + "/");
   await page.locator("#token").waitFor();
@@ -96,22 +121,23 @@ async function main() {
   await shot("web-season-custom", page.locator("#log"));
   // the calendar, with a busy day opened
   await page.click('#logview [data-view="calendar"]');
-  const busy = page.locator("#cal td.cd .cn").last();
-  await busy.click();
+  await busyDay(page);
   await settle();
   await shot("web-season-log", page.locator("#log"));
   // I was at a camera, open under the Season log's heading: a camera and what was done picked (nothing is sent)
-  await page.click("#logvisit");
-  await page.locator("#logvisitform").waitFor();
-  await page.locator('#logvisitform [name="where"]').selectOption("c:creek");
-  await page.locator('#logvisitform label.vchip:has(input[value="card"])').click();
-  await page.locator('#logvisitform [name="note"]').fill("new batteries");
-  await page.locator("#log .sechead").scrollIntoViewIfNeeded();
-  {
-    const a = await page.locator("#log .sechead").boundingBox(), b = await page.locator("#logvisitbox").boundingBox();
-    await page.screenshot({ path: `${out}/web-log-visit.png`, clip: { x: Math.max(0, a.x - 8), y: a.y - 8, width: Math.min(1280, a.width + 16), height: b.y + b.height - a.y + 16 } });
-  }
-  await page.click("#logvisit");
+  await afternoon("", async (p) => {
+    await p.locator("#rangecard .dayhead h3").waitFor();
+    await p.click('#logview [data-view="calendar"]');
+    await p.locator("#cal td.cd .cn").last().waitFor();
+    await p.click("#logvisit");
+    await p.locator("#logvisitform").waitFor();
+    await p.locator('#logvisitform [name="where"]').selectOption("c:creek");
+    await p.locator('#logvisitform label.vchip:has(input[value="card"])').click();
+    await p.locator('#logvisitform [name="note"]').fill("new batteries");
+    await p.locator("#log .sechead").scrollIntoViewIfNeeded();
+    const a = await p.locator("#log .sechead").boundingBox(), b = await p.locator("#logvisitbox").boundingBox();
+    await p.screenshot({ path: `${out}/web-log-visit.png`, clip: { x: Math.max(0, a.x - 8), y: a.y - 8, width: Math.min(1280, a.width + 16), height: b.y + b.height - a.y + 16 } });
+  });
   // a photo on its way from a slow photo source: held back inside the browser, so "Loading photo…" shows
   let release;
   const held = new Promise((res) => { release = res; });
@@ -264,13 +290,29 @@ async function main() {
   await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // the storage chooser closed, as Close does
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("settings-overview");                  // the section list and the first sections
-  // Properties: a short list, one line each; the first one opened with Edit, as the owner sees it to change it
+  // Properties: a short list, one line each; the first one opened with Edit, as the owner sees it to change it. The
+  // demo's part of New Mexico has no typical rut date: the first property is given its owner's own date for the shots
+  const api = (path, init) => fetch(base + path, { ...init, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } })
+    .then((r) => { if (!r.ok) throw new Error(path + ": " + r.status); return r.json(); });
+  const pid = Number(await card("Properties").locator(".proprow").first().getAttribute("data-id"));
+  const rut = (v) => api("/api/v1/properties/" + pid, { method: "PATCH", body: JSON.stringify({ rut_peak: v }) });
+  await rut("01-15");
+  const settings = async () => {
+    await page.reload();
+    await page.locator("#srclive .srcnow").waitFor();
+    await page.locator("#config form").waitFor();
+    await settle();
+    await scrub();
+  };
+  await settings();
   await card("Properties").locator(".proprow [data-propedit]").first().click();
   await card("Properties").locator("form.propform").waitFor();
   await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
   await shot("settings-properties", card("Properties"));
-  // the open property by itself: its Rut peak line (the typical date for its location, on the right) and pickers
+  // the open property by itself: its Rut peak line (where the date comes from, the date on the right) and pickers
   await shot("settings-property-rut", card("Properties").locator(".proprow.open"));
+  await rut("");
+  await settings();
   // the cameras folded, as the owner sees them, with the first one open and its Photo times wrong? open
   await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d, i) => { d.open = i === 0; }));
   await shot("settings-cameras", card("Cameras"));
@@ -280,7 +322,13 @@ async function main() {
   await page.locator('#species input[value="elk"]').uncheck();
   await shot("settings-species", card("Animals in your area"));
   await shot("settings-feeder", card("Feeder"));
-  await shot("settings-visits", card("Visits to the spot"));
+  await afternoon("#settings", async (p) => {
+    const c = p.locator("#setgrid .scard").filter({ has: p.locator('h3:text-is("Visits to the spot")') });
+    await c.locator("form.visitform").waitFor();
+    await p.waitForLoadState("networkidle");
+    await p.waitForTimeout(400);
+    await c.screenshot({ path: `${out}/settings-visits.png`, animations: "disabled", style: "nav.tabs{position:static !important}" });
+  });
   await shot("settings-pairing", card("Connect your phone (CheapHunter app)"));   // the QR code first, the rest folded
   await page.evaluate(() => { document.getElementById("pairtype").open = true; });
   await shot("settings-pairing-type", card("Connect your phone (CheapHunter app)"));   // Type the address instead, opened
@@ -369,10 +417,6 @@ async function main() {
   await shot("settings-storage-picker", page.locator("#chooser"));
   await chooser();
   await shot("settings-storage-picker-more", page.locator("#chooser"));
-  await page.click("[data-here-step]");
-  await page.locator("#chhere").waitFor();
-  await shot("settings-storage-here", page.locator("#chhere"));
-  await page.click("#hrback");
   await page.click('[data-oauth="drive"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
@@ -408,7 +452,7 @@ async function main() {
   await chooser();
   await page.click('[data-prov="webdav"]');
   await page.locator("#kform").waitFor();
-  await page.fill('#kform [name="url"]', "http://192.0.2.20/photos/");
+  await page.fill('#kform [name="url"]', "http://192.168.50.20/photos/");
   await page.locator('#kform [name="url"]').press("Tab");
   await page.locator("#plainbox:not([hidden])").waitFor();
   await shot("settings-cloud-http-plain", page.locator("#srcwizard .card"));
@@ -570,7 +614,7 @@ async function main() {
   // the season log in the dark: its calendar, a busy day opened with its photos
   await page.locator("#log").scrollIntoViewIfNeeded();
   await page.click('#logview [data-view="calendar"]');
-  await page.locator("#cal td.cd .cn").last().click();
+  await busyDay(page);
   await page.waitForFunction(() => !document.querySelector("#daycard .frame.busy"), null, { timeout: 15000 });
   await settle();
   await shot("web-season-log-dark", page.locator("#log"));

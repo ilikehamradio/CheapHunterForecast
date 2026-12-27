@@ -44,7 +44,7 @@ PIDS="$PIDS $!"
 "$PY" -m chforecast.cli sdcard-helper --demo-cards "$WORK/cards" >"$WORK/helper.log" 2>&1 &
 PIDS="$PIDS $!"
 # an unclaimed server on the same pretend Pi, without a drive, for the setup wizard's storage step
-env -u API_TOKEN CHF_DRIVE_DIR="$WORK/nodrive" CHF_SDCARD_SOCKET="$WORK/run/none.sock" DATA_DIR="$WORK/setup-data" \
+env -u API_TOKEN -u NEW_PAGES CHF_DRIVE_DIR="$WORK/nodrive" CHF_SDCARD_SOCKET="$WORK/run/none.sock" DATA_DIR="$WORK/setup-data" \
     MODELS_DIR="$WORK/setup-models" SFTP_LISTEN_PORT=0 \
     "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$SETUP_PORT" >"$WORK/setup.log" 2>&1 &
 PIDS="$PIDS $!"

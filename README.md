@@ -43,6 +43,10 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
 <td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="The report on a phone: the sunrise banner, the section tabs with the property picker in their last row, the animal buttons and today's sunrise, shooting light and moon"><br><b>On a phone.</b> The same page, sized for it.</td>
 </tr>
+<tr>
+<td><img src="docs/images/new-pages.webp" alt="This week in the new pages on a computer: a menu on the left, the camera and animal lists, When deer are moving, and Deer times, last 14 days"><br><b>The new pages (optional).</b> The same server in the look of the CheapHunter app: <a href="docs/howto/open-the-new-pages.md">try them, and get back</a>.</td>
+<td align="center"><img src="docs/images/new-pages-phone.webp" width="240" alt="The new pages on a phone: the Forecast screen with This week, Season log, Patterns and Settings along the bottom"><br><b>The new pages on a phone.</b></td>
+</tr>
 </table>
 
 <details>
@@ -58,7 +62,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ![The report in the dark theme](docs/images/web-report-dark.webp)
 
-<img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: progress bars for bucks, does and fawns, a crop of a doe at night, the model's guess, and big Buck, Doe, Fawn and other buttons">
+<img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: progress bars for bucks, does and fawns, a crop of a deer, the model's guess, and big Buck, Doe, Fawn and other buttons">
 
 </details>
 
@@ -114,6 +118,9 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   by file). The web app and the CheapHunter app show each copy live. See
   [Raspberry Pi](docs/setup-guide.md#recommended-a-raspberry-pi-at-home) and
   [Storage on the server](docs/setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards).
+- **Two sets of web pages, your choice:** the usual report opens first. The new pages, with the same screens as the
+  CheapHunter app, are one click away, and a switch in Settings makes them open first
+  ([how](docs/howto/open-the-new-pages.md)).
 - **Simple to run:** one container, one data volume, automatic HTTPS on a fresh VM.
 
 ## Quick start

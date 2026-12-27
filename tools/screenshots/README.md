@@ -6,7 +6,11 @@ whenever the web app's look changes.
 ```sh
 tools/screenshots/shoot.sh                 # writes docs/images/*.webp
 tools/screenshots/shoot.sh /tmp/shots      # or somewhere else, to compare first
+SHOTS_ONLY="setup phone" tools/screenshots/shoot.sh /tmp/shots   # only some parts: web howto guest new setup phone
 ```
+
+Build the new pages first (`tools/build_next_ui.sh /path/to/cheapHunter`): the released image has them, and the links
+to them are in the pictures. The script stops without them.
 
 What it does:
 
@@ -31,8 +35,10 @@ What it does:
    key's text is replaced with an obviously made-up one.
 5. For the first-run setup shots (`setup-*.webp`, `setup.cjs`), starts a second server on `127.0.0.1:8766`
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
-   address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
-   (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.0.2.50`.
+   address, reading the same made-up photos. It walks the older setup page, the one `/setup`
+   opens while the new pages' switch is off (the default), with that server's own setup code, at phone size (390 px
+   wide, 2x) and desktop size, and enters the demo location. The example address `http://192.168.50.50` takes the
+   place of the computer's own addresses inside the browser (`setup_steps.cjs`). `/next/setup` isn't pictured.
    On a Raspberry Pi, or with a drive at `/drive`, the wizard would ask about an external drive before the photos
    step and count eight steps. The guides show the seven steps every server has, so the script changes the
    wizard's info answer inside the browser to "not a Raspberry Pi, no drive" (`setup_steps.cjs`): the shots read
@@ -43,9 +49,11 @@ What it does:
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
    status calls: no model is downloaded and GitHub is never contacted. After the last step it opens the new server's
-   report (`web-new-server`, with its "models aren't installed" notice) and two of its Settings cards: Detection
-   models with the Download button (`settings-models-download`, never pressed) and pairing with its plain-http
-   notice (`settings-pairing-http`).
+   report (`web-new-server`, with its "models aren't
+   installed" notice) and two of its Settings cards: Detection models with the Download button
+   (`settings-models-download`, never pressed) and pairing with its plain-http notice (`settings-pairing-http`).
+   `newpages.cjs` takes the new pages of the demo server (`new-pages`, `new-pages-phone`) and the way back in their
+   Settings (`new-pages-back`): the switch is only looked at.
 6. Also takes the README's `web-season-log-dark` (a busy day in the dark theme) and `web-report-phone` (the top of
    the report at 390 px, 2x, in a fresh throwaway context), and in that phone context `web-week-day-phone` (a day of
    the week grid opened with a tap, as big hour blocks, one hour's words open).
@@ -64,11 +72,12 @@ server never restarts. `setup-restore` only opens the wizard's restore page.
 The re-check shot (`settings-models-recheck`) shows a made-up check half way after a move to BioCLIP 2 (the notice,
 the progress with Pause, the Expert threshold with its count, and an earlier run under See what changed), answered in
 the browser for `/api/v1/recheck` and its estimate: the demo server has no re-check running and no model runs.
+The first property in `settings-properties` and `settings-property-rut` gets its owner's own rut date (Jan 15) just for
+those two shots: the demo's part of New Mexico has no typical date. The two visit forms (`web-log-visit`,
+`settings-visits`) are shot on a page whose clock says 1:47 PM, since This morning is only offered later in the day.
 The update-check shots (`web-banner-update`, `settings-updates`) show made-up versions ("Version 0.1.30 is out (you have 0.1.29)", the same whatever the real version is) that the
 browser adds to the page's `/api/v1/status` answers itself. The demo server's own Check for new versions stays off,
-so nothing asks GitHub. `app-update-check` is the CheapHunter app's `forecast-update-check` shot (its
-`scripts/dev/guide-screenshots.mjs`, the web build at phone size against this demo server, with the same made-up
-version answered in the browser).
+so nothing asks GitHub. `app-update-check` shows the same made-up versions in the app.
 The "Bring in results" shots (`settings-merge-*`) choose a made-up file in the page, and the page's merge calls are
 answered inside the browser with made-up numbers (the demo server has nothing left to process): nothing is
 uploaded or merged.
@@ -129,7 +138,7 @@ The "no longer supported" notice (`settings-source-unsupported`) is a made-up an
 page's photo-source call: no Dropbox or Google Drive connection exists and nothing is removed. The cloud-storage
 wizard is only shown in its local states. "Start sign-in" and "Test connection" are never
 pressed, and no provider page is ever opened. The password forms are filled with example values only
-(`cloud.example.com`, `nas.example.lan`, `192.0.2.20`). The SFTP fingerprint step is shown by answering the page's
+(`cloud.example.com`, `nas.example.lan`, `192.168.50.20`). The SFTP fingerprint step is shown by answering the page's
 host-key request inside the browser with an obviously made-up fingerprint, so no SSH server is asked.
 
 ## Phone app shots (optional)
@@ -143,7 +152,7 @@ CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
 ```
 
 This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
-the demo server at a phone-sized viewport, typing the example address (`192.0.2.50`) and the key
+the demo server at a phone-sized viewport, typing the example address (`192.168.50.50`) and the key
 under **Type the address** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
 server, inside the browser, so nothing is ever sent to it; and the browser is started with a dead local proxy
 (`127.0.0.1:9`), so a request the script didn't answer fails on this computer and can't leave it either. The app tries https first, which fails (the browser
@@ -151,83 +160,18 @@ refuses it), so its one-time http question appears and is captured too. The demo
 gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
 accepted in the throwaway profile.
 
-`app-pair`, `app-http-question` and `app-forecast` in `docs/images/` come from `phone.cjs` (the browser build). The
-other `app-*.webp` images are taken from the Android app on an emulator instead (an
-AOSP system image with no accounts, paired with a `--fake` demo server, the status bar in demo mode, the
-navigation bar cropped off, 780 px wide). The demo server runs in a scratch container on port 80 with no settings,
-claimed through its setup link, and the emulator routes the example address `http://192.0.2.50` to it, so the
-shots show a plain home-network address without a port. `app-setup-link` and `app-setup-required` show the app's
-first-run explanations: a pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never
-opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` overwrites
-`app-pair`, `app-http-question` and `app-forecast`: give `shoot.sh` another output folder to keep other versions.
+All `app-*` pictures in `docs/images/` come from `phone.cjs`, together, from the app's browser build with a drawn status
+bar. `app-setup-link` pastes a made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never opened), and
+`app-setup-required` is a try against the still unclaimed setup server, so the phone part runs before `setup.cjs`
+sets that server up. `app-update-check`'s newer version and `app-offline`'s silent server are answered in the browser.
+For `app-activity` the app is paired with its own address, answered from the demo server, so its cards show their
+photos as the Android app does. The "Hunting buddy" key is made in the app on the throwaway demo server, opened in a
+second fresh profile and revoked; the pictures show only the start of its message, never the key. The app shows an
+Android share sheet after a key is made; a browser can't, so there is no picture of it.
 
-The `app-share-*` shots (and the current `app-paired` and `app-guest-key`) come from the same kind of
-emulator: an AOSP image with no accounts, the "tall" display-cutout emulation (so the status bar matches the older
-shots), the status bar in demo mode (12:00, full Wi-Fi and battery), and a `--fake` demo server started with
-`PUBLIC_URL=https://forecast.example.com`, reached through `http://192.0.2.50` (an emulator NAT rule to the host).
-The debug build's WebView is driven through its DevTools socket, and `adb exec-out screencap` takes the shots,
-cropped above the navigation bar and scaled to 780 px wide. Location permission is refused. The QR codes and the
-share sheet hold keys of that throwaway server only, and the sheet and the paste box show only the start of the
-message, never the key.
-
-`app-share-activity`, `app-share-sheet`, `app-share-edit` and `app-share-revoke` were re-taken the same way after
-the app's wording changed (American "checked", the new pairing steps in the message, "anymore" and "restore or
-delete it"), with a debug build of the app's current master from a copy of that repo, on a read-only AOSP emulator
-with no accounts and no network at all: its Wi-Fi was down and DNS pointed nowhere, and the local `--fake` demo
-server was reached only through `adb reverse` as `http://127.0.0.1:8865` (the address isn't in these shots). The
-status bar was in demo mode with three-button navigation, cropped off as before. "Neighbor" was made with
-`chforecast share create` and "Hunting buddy" in the app (both throwaway keys; the list is in the order they were
-made, so they were remade to keep Hunting buddy first). Dialogs were opened with real taps (`adb shell input tap`),
-so they show no keyboard focus ring.
-
-`app-share-make` and `app-share-created` were re-taken from the app's browser build instead, after its wording
-changed: the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (in a copy of that repo) with a small extra step
-that types "Hunting buddy" and presses Make share key, at a 390 x 821 phone viewport (2x, so 780 x 1642 like the
-emulator shots) with a drawn 12:00 status bar. It pairs with this repo's `--fake` demo server on 127.0.0.1, reached
-as `http://192.0.2.50` (the browser answers that address from the local server; nothing goes to the network). The
-QR code holds the example address `https://forecast.example.com` and a key of that throwaway server only.
-
-`app-share-make`, `app-share-activity` and `app-share-edit` were re-taken from the app's browser build when its
-Share with someone form took the web page's words (Buddy's name, What can they see?, Which places?): a small
-Playwright script (390 x 821, 2x, no drawn status bar) that pairs with a local `--fake` demo server reached as the
-made-up address `http://10.0.0.5` (the browser answers it from 127.0.0.1; every other host is blocked), types
-"Hunting buddy", opens the Which days animals came notice (canceled) and opens the demo's "Neighbor" key. No key is
-made.
-
-`app-forecast-camera`, `app-forecast-dark`, `app-offline`, `app-activity`, `app-paired`,
-`app-guest-key`, `app-revoked`, `app-share-paste`, `app-setup-link` and `app-setup-required` were re-taken the same
-way (browser build, 390 x 821, 2x, drawn 12:00 status bar) after the app's Forecast screen got its drop-downs and
-the big "N% chance of a visit": the script's forecast group in a copy of the app repo, with only 127.0.0.1
-reachable, plus a few extra steps: the Water hole camera picked (and the same in the dark theme), a made-up "Hunting
-buddy" share key for all cameras made on the throwaway demo server through its admin API, its Share-sheet message
-pasted (the box shows only the start of the message, never the key), paired, shown and then revoked, and the pasted,
-made-up setup link `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never opened). For `app-setup-required`
-the example address is answered from a second, new and unclaimed local demo server (empty data folder, no admin
-token), paired by hand with a made-up key.
-
-`app-forecast-camera`, `app-forecast-dark` and `app-offline` were re-taken once more when the best sits lost the
-words under the big % (just the number now): the same script and steps (390 x 821, 2x, drawn 12:00 status bar, only
-127.0.0.1 reachable, the example address answered in the browser from the local `--fake` demo server); `app-offline`
-is that run's saved-copy shot.
-
-`app-pair`, `app-http-question`, `app-forecast`, `app-forecast-camera`, `app-forecast-dark`, `app-activity`,
-`app-paired`, `app-offline`, `app-update-check`, `app-setup-link`, `app-setup-required`, `app-share-paste`,
-`app-guest-key` and `app-revoked` were all re-taken together when the app's connect flow changed ("How
-do you want to connect?" with Scan the code, Someone sent me a key and Type the address; the Server button; the
-Server screen's Connected, Server tools, Status and Test or disconnect sections; the Cameras: picker). Same kind of
-run: the app's browser build from a copy of its repo, 390 x 821, 2x, a drawn 12:00 status bar, a throwaway browser
-profile that could reach only 127.0.0.1, and `http://192.0.2.50` answered in the browser from a local `--fake`
-demo server (its event streams answered with an empty one); https to that address is refused, so the app asks its
-one-time http question. `app-setup-required` came from a second, new and unclaimed local demo server, with a made-up
-key; `app-setup-link` from the pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never opened).
-`app-update-check` shows a made-up next version number, added by the browser to the demo server's status answer
-(nothing asks GitHub). The "Hunting buddy" key (forecast, all cameras) was made on the throwaway demo server through
-its admin API, its message (the web app's own wording, with the example address) pasted in a second fresh profile;
-the box shows only the start of the message, never the key. It was then revoked for `app-revoked`.
-
-`app-paired` was re-taken when the Server screen's rows were renamed (Server settings in a browser): the app's own
-`scripts/dev/guide-screenshots.mjs` forecast group (its `forecast-paired` shot) with `SHOTS_VIEW=390x821` and
-`SHOTS_WIDTH=780`, against this repo's `--fake` demo server on 127.0.0.1; that script draws a 7:30 status bar.
+Not made by a script: `settings-same`, `web-same-offer`, `settings-camera-views`, `settings-add-device`,
+`web-sign-in-code` and `web-photos-at-risk` were taken by hand from the same demo data (made-up stump pictures, a code
+of a throwaway server). `settings-upload-*` and `settings-folders-tidy-*` come from the checks above.
 
 ## Requirements
 
@@ -261,11 +205,11 @@ Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT`
 ## Storage shots (Raspberry Pi)
 
 `tools/screenshots/storage.sh [OUT_DIR]` makes `settings-storage`, `settings-sftp-password`, `settings-sftp-connect`,
-`settings-sdcard`, `import-card-found`, `import-copying`, `import-done` and `setup-storage` at phone size, and checks
-each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
+`settings-sdcard`, `import-card-found`, `import-copying`, `import-done` and `setup-storage` (the wizard's drive step)
+at phone size, and checks each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
 tree (`CHF_HOST_ROOT`), and runs the real SD-card helper in its demo mode, where a folder of made-up files plays the
 card: no real drive, card or device is touched. The SFTP password and fingerprint in the pictures are replaced with
-made-up ones, and the address with `192.0.2.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
+made-up ones, and the address with `192.168.50.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
 `SHOTS_STORAGE_PORT` (8769), `SHOTS_STORAGE_SETUP_PORT` (8770), `SHOTS_STORAGE_SFTP_PORT` (8771).
 
 ## Layout check
@@ -310,13 +254,19 @@ tools are in [install/](install/):
 
 - **Terminal pictures** (`term.cjs`, `tmux.sh`): the commands are typed into a `tmux` session inside the VM over
   SSH, and `tmux capture-pane -e` saves what the screen shows, colors included. `term.cjs` draws that text in a
-  terminal window (QR codes as crisp squares). Nothing is retyped or invented.
+  terminal window (QR codes as crisp squares).
+  For v0.1.48 the words of `linux-03` to `linux-07` were brought up to the current installer by hand instead of a
+  new run (its questions, the version, the example address), with the real `setup-link` answer and QR code of a
+  throwaway server; in `pi-console` only the address was changed.
 - **Browser pictures** (`vmweb.cjs`): a headless Chromium with a fresh profile opens the server, Portainer or Nginx
   Proxy Manager in the VM through its forwarded port on `127.0.0.1`. The address bar shows the example address
-  `http://192.0.2.50`: every request to it is answered by Playwright from the forwarded port, so the browser
+  `http://192.168.50.50`: every request to it is answered by Playwright from the forwarded port, so the browser
   never contacts that address. Guards: the VM must be on `127.0.0.1`, any other request to a `192.168.x.x` address
   stops the run, the browser's proxy is a dead local port and no hostname resolves, and a navigation that wasn't
   intercepted stops the run.
+  The Portainer and Nginx Proxy Manager pictures are the earlier runs' pages with the address bar redrawn to that
+  address (and, in `portainer-09`, the address in two log lines). `VMWEB_FOR` makes the requests look like a
+  home-network visitor's, for the setup page without its code.
 - **Raspberry Pi Imager**: the official Imager AppImage (from Raspberry Pi's GitHub releases, checksum checked) in
   an Ubuntu VM under Xvfb, driven with `xdotool`, writing to a virtual USB card reader.
 - **The Pi itself** (`pi-emulator/`): `qemu-system-aarch64` from Debian, inside a container (no root needed on the
@@ -327,30 +277,6 @@ tools are in [install/](install/):
 - The VMs use Ubuntu 24.04 and Debian 12 cloud images with cloud-init, QEMU user-mode networking only, at most
   4 GB of memory and 4 CPUs each. Names (`hunter`, `trailcam`, `forecast-pc`), passwords and addresses are made
   up; setup codes and tokens belong to throwaway servers.
-
-`app-activity` was re-taken when the app's Recent activity screen became the Season log's **Last 14 days**: the
-CheapHunter app's `scripts/dev/guide-screenshots.mjs` (season group) at a 390 x 821 phone viewport (2x, 780 px wide),
-with a drawn 12:00 status bar, against this repo's local `--fake` demo server. For that shot the script pairs the app
-with its own address and answers its `/api/` and `/web/api/` paths from the demo server in the browser, so the cards
-show their (made-up, plain-color) photos as the Android app does; nothing goes to the network.
-
-`app-forecast-camera` was re-taken when the best sits lost the big % and their buttons started naming the day ("See
-tomorrow morning ›"): the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (forecast group, 390 x 821, 2x,
-780 px wide, drawn status bar) with one extra step that picks the Water hole camera, paired with this repo's `--fake`
-demo server on 127.0.0.1 (reached as the example home address, answered in the browser).
-
-`app-forecast-camera`, `app-forecast-dark` and `app-offline` were re-taken when the best sits got their % back as the
-headline number, with "2 times better than usual" right under it: the same script and extra step (forecast group,
-390 x 821, 2x, 780 px wide, drawn status bar, the Water hole camera picked; `app-forecast-dark` with the app's
-appearance set to dark in the script's prefs, `app-offline` the run's saved-copy shot), paired with this repo's
-`--fake` demo server on 127.0.0.1 (reached as the example home address, answered in the browser).
-
-They were re-taken the same way when each best-sit card became one button, with the % in its own column on the
-right and a › (no See … button).
-
-`app-forecast-camera`, `app-forecast-dark` and `app-forecast`, were re-taken when the last 4 weeks became the big number, the notes under the cards got short and
-Upload joined Server in the title bar: the browser build paired with the `--fake` demo server through a small Playwright
-script (`app-forecast-camera` and `app-forecast-dark` at 360 x 758, `app-forecast` at 390 x 844, 2x).
 
 `web-bucks`, `web-photos` and `web-patterns` were re-taken when the Bucks tab was folded into Photos (U3): `web-bucks`
 is now the top of Photos (the "When bucks show up" line and the first row of buck visits) and `web-photos` the less

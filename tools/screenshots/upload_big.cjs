@@ -46,6 +46,8 @@ const login = async (page) => {
 };
 
 // made-up photos no camera has yet: copies of the test ones, each made unique by a comment segment
+// with several cameras and no default one, the page starts on "Pick a camera…"
+const pickCamera = async (page) => { if (!(await page.locator("#upcam").inputValue())) await page.selectOption("#upcam", "creek"); };
 function fresh(from, n) {
   const where = path.join(path.dirname(dir), "stall-" + from);
   fs.mkdirSync(where, { recursive: true });
@@ -93,6 +95,7 @@ async function stalledRead(browser, look) {
     await card.screenshot({ path: path.join(process.env.SHOTS_OUT, `slow-${name}-${phone ? "phone" : "desktop"}-${look.dark ? "dark" : "light"}.png`),
       animations: "disabled", style: "nav.tabs,.setnav{position:static !important}#toasts{display:none !important}" }); } };
   await page.setInputFiles("#upfiles", list);
+  await pickCamera(page);
   await page.click("#upgo");
   const dlg = page.locator("dialog.photowarn");
   if (await dlg.waitFor({ timeout: 1500 }).then(() => true).catch(() => false)) {
@@ -147,6 +150,7 @@ async function stalledRead(browser, look) {
     await page.reload();
     await page.locator("#upfiles").waitFor({ state: "attached", timeout: 30000 });
     await page.setInputFiles("#upfiles", again);
+    await pickCamera(page);
     await page.click("#upgo");
     let waited = false, back = "";
     for (let i = 0; i < 600 && !(await page.locator(".upsum").count()); i++) {
@@ -181,6 +185,7 @@ async function guideShots(browser) {
       style: "nav.tabs,.setnav{position:static !important}#toasts{display:none !important}" });
   };
   await page.setInputFiles("#upfiles", fresh(200, 40));
+  await pickCamera(page);
   await page.click("#upgo");
   const dlg = page.locator("dialog.photowarn");
   if (await dlg.waitFor({ timeout: 1500 }).then(() => true).catch(() => false)) {
@@ -189,7 +194,7 @@ async function guideShots(browser) {
   }
   await page.waitForFunction(() => /: (1[2-9]|2\d) of 40/.test((document.querySelector("#upstat") || {}).textContent || "")
       && /left/.test((document.querySelector("#upspeed") || {}).textContent || ""), null, { timeout: 120000, polling: 100 })
-    .catch(() => fail("no progress with time left for the guide shot"));
+    .catch(async () => fail("no progress with time left for the guide shot; the card says: " + (await card.innerText())));
   await shot("progress");
   await page.locator(".upsum").waitFor({ timeout: 180000 }).catch(() => fail("no summary for the guide shot"));
   await shot("summary");
@@ -236,6 +241,7 @@ async function main() {
     const said = await page.locator("#uppick p").innerText({ timeout: 2000 });
     if (!said.includes(list.length.toLocaleString("en-US") + " photos picked")) fail("no feedback when picked: " + said);
     const ms = Date.now() - t0;
+    await pickCamera(page);
     await page.click("#upgo");
     const dlg = page.locator("dialog.photowarn");
     if (await dlg.waitFor({ timeout: 1500 }).then(() => true).catch(() => false)) {

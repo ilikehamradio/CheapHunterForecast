@@ -138,6 +138,21 @@ console.log(JSON.stringify(out));""" % (rule, json.dumps(hosts)))
     assert "waitFor({ timeout: 60000 })" not in cjs
 
 
+@needs_node
+def test_setup_shots_offer_the_example_home_address_never_this_computers():
+    """The setup's info answer lists the computer's own network addresses: the shots show the guides' example one."""
+    got = node("""
+const s = require("./setup_steps.cjs");
+const info = { home_addresses: ["10.9.8.7"], public_url: "", hardware: { is_pi: false } };
+const own = s.withExampleAddress(info), set = s.withExampleAddress({ ...info, public_url: "https://forecast.example.com" });
+console.log(JSON.stringify({ home: s.HOME, own, set: set.public_url, untouched: info.home_addresses[0] }));""")
+    assert got["home"] == "192.168.50.50"
+    assert got["own"]["home_addresses"] == ["192.168.50.50"] and got["own"]["public_url"] == "http://192.168.50.50"
+    assert got["own"]["hardware"] == {"is_pi": False}
+    assert got["set"] == "https://forecast.example.com" and got["untouched"] == "10.9.8.7"
+    assert "steps.withExampleAddress(info)" in (SHOTS / "setup.cjs").read_text()
+
+
 def test_phone_shots_find_the_key_box_by_type_not_label():
     """The app's key box was renamed ("Access key" to "Access key or pairing code"), which stopped phone.cjs: the
     script finds the Type the address boxes by their input type. The app isn't in this repo, so this only keeps the
@@ -151,7 +166,7 @@ def test_phone_shots_find_the_key_box_by_type_not_label():
 @pytest.mark.skipif(not (shutil.which("node") and (TOOLS / "node_modules" / "playwright").is_dir()),
                     reason="browser check: needs node and Playwright (tools/screenshots/shoot.sh installs it)")
 def test_phone_shots_browser_cannot_send_anything_off_this_computer():
-    """phone.cjs shows the example home address 192.0.2.50 and answers it from the local demo server. A request
+    """phone.cjs shows the example home address 192.168.50.50 and answers it from the local demo server. A request
     its route missed must not leave the computer: with the script's own launch options and NO route, a request to a
     non-local address fails at the dead local proxy. (Asked for: 192.0.2.1, the documentation range, never the
     example address itself, so a broken guard here still reaches nobody's network.)"""
@@ -177,7 +192,7 @@ const { LAUNCH, SHOWN } = require("./phone.cjs");
     r = subprocess.run(["node", "-e", script], env=env, capture_output=True, text=True, timeout=120, cwd=SHOTS)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
     got = json.loads(r.stdout)
-    assert got["proxy"] == "http://127.0.0.1:9" and got["shown"] == "http://192.0.2.50"
+    assert got["proxy"] == "http://127.0.0.1:9" and got["shown"] == "http://192.168.50.50"
     for k in ("http", "https"):
         assert "ERR_PROXY_CONNECTION_FAILED" in got[k] or "ERR_TUNNEL_CONNECTION_FAILED" in got[k], got
     # this computer itself is reached directly (the app and the demo server are on 127.0.0.1), not through the proxy

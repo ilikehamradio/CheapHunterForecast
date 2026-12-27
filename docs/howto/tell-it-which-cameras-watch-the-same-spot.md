@@ -29,7 +29,7 @@ example "Creek crossing and Meadow (from the map)".
   A camera that's in another group already brings that group along: a line says which cameras join too, before you
   save. Cameras on another property can be checked as well (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, one of them checked](../images/settings-camera-views.webp)
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, two of them checked](../images/settings-camera-views.webp)
 
 - A setting by hand always wins over the map. Under the box, a line says what's set now and why.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.

@@ -7,7 +7,7 @@
 It asks **Where will your phone use it?**
 
 - **Only at home, on my Wi-Fi** is picked for you, with your server's home address filled in (like
-  `http://192.168.1.50:8911`). Tap **Save and continue**.
+  `http://192.168.50.50`). Tap **Save and continue**.
 - Have a web address that starts with `https://`? Pick **Anywhere (I have a web address)** and type it.
 
 Not sure? Pick **Only at home**. You can change it later.

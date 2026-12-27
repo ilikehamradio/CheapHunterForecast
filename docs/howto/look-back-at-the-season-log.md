@@ -52,8 +52,8 @@ disclaimers: people
 - The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
   page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
   the calendar), so a bookmark or a link opens it.
-- **In the [new pages](open-the-new-pages.md)**, the calendar counts every animal; pick one under **Animals spotted**
-  in the day you opened. That day also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
+- **In the [new pages](open-the-new-pages.md)**, the animal buttons are above the calendar too, and the calendar follows
+  the one you pick. The day you open also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
   the visits by hour. A small walking figure marks a day when someone was at a camera.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 

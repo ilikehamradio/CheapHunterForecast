@@ -17,7 +17,7 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   setup page's home-network check can't read your proxy's headers.
 - **`PUBLIC_URL`** set to the **https://** address CheapHunter will use, e.g. `https://forecast.example.com`. Plain
   `http://` still pairs, with a warning (the token travels unencrypted; the app asks before using http). The warning
-  is stronger for anything but a private or local IP such as `http://192.168.1.5`. The pairing QR
+  is stronger for anything but a private or local IP such as `http://192.168.50.5`. The pairing QR
   code is built from it, not from what the container sees.
 - **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`, a
   `Content-Security-Policy` (scripts only from the server's own files, no other site may show the server inside its

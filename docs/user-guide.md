@@ -192,12 +192,17 @@ the CheapHunter app. Both show the same photos, cameras and forecast, and you ca
    **Detection and counting**.
 3. Turn on **Open the new pages first** and click **Save**.
 
-![This week in the new pages: the days ahead, with the main screens in the menu](images/new-pages.webp)
+![This week in the new pages on a computer: the menu on the left, When deer are moving, and Deer times, last 14 days](images/new-pages.webp)
 
 To go back:
 
-1. In the new pages, open **Settings → Advanced** and turn off **Open these pages first**. It saves by itself.
-2. To see the older pages just once, tap **Settings → Open the older pages**.
+- **Just now:** in the new pages, tap **Settings → Open the older pages**. On a phone it's near the bottom of the list.
+- **For good, if you turned the switch on:** in the new pages, open **Settings → Advanced** and turn off **Open these
+  pages first**. It saves by itself.
+
+![The new pages on a phone: the Forecast screen, with This week, Season log, Patterns and Settings along the bottom](images/new-pages-phone.webp)
+
+![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](images/new-pages-back.webp)
 
 - The switch is **off** until you turn it on. Only the owner can change it.
 - **What changes:** the address of your server, your bookmarks and **Server settings** in the CheapHunter app open the
@@ -221,7 +226,8 @@ To go back:
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures show the older pages, with a line about the new
+server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too;
+that setup doesn't ask about a photo drive or show the phone's code yet, so do those in Settings afterward. The how-tos and their pictures show the older pages, with a line about the new
 pages where the steps differ.
 
 </details>
@@ -410,11 +416,11 @@ The browser you set the server up with is signed in already. On another browser 
 1. Click **Sign out** at the top of the page, in the banner. That's it: it asks nothing first, so keep your access key
    somewhere safe to sign in again.
 
-![The banner at the top of the report: the title, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
+![The banner at the top of the report: the title, Open the new pages, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
 
 - **Settings → Status → Sign out of this browser** does the same.
 - It only forgets the access key in that one browser. To sign out **everywhere** (a lost phone, say), make a new admin
-  token instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
+  access key instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
 - In the shared view (a share key), **Sign out** is at the top of the page too.
 
 > **Good to know**
@@ -798,8 +804,8 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 - The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
   page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
   the calendar), so a bookmark or a link opens it.
-- **In the [new pages](#open-the-new-pages-first)**, the calendar counts every animal; pick one under **Animals spotted**
-  in the day you opened. That day also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
+- **In the [new pages](#open-the-new-pages-first)**, the animal buttons are above the calendar too, and the calendar follows
+  the one you pick. The day you open also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
   the visits by hour. A small walking figure marks a day when someone was at a camera.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
@@ -848,7 +854,7 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 6. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
    opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck at night, Photo 2 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, Photo 1 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
@@ -903,7 +909,7 @@ Every photo comes through your server: the browser never links to your photo sto
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, What to change with The whole visit picked and Only this photo beside it, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
@@ -1054,7 +1060,7 @@ Every visit of every animal is in the [season log](#look-back-at-what-your-camer
    it ([how](#check-that-the-server-is-reading-your-photos)). Photos show again as soon as the server can read them.
 4. Thumbnails look wrong? [Sync photos with storage](#make-the-servers-photos-match-your-storage-sync) empties the thumbnail cache.
 
-![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, a close button and a next button](images/web-photo-loading.webp)
+![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, the small pictures of the visit, a close button and a next button](images/web-photo-loading.webp)
 
 <details>
 <summary>More detail</summary>
@@ -1759,7 +1765,7 @@ All details: [SFTP inbox](setup-guide.md#sftp-inbox-copy-from-your-phone-or-comp
 1. Open **Settings → Photos** and unfold **Keep photos on this server**.
 2. The **Storage** card shows the drive's name and format, how much space is free, and whether it's healthy.
 3. Press **Read photos from the drive** (or **from here**, the server's own disk) to make it a storage and the
-   default for SD cards, the SFTP inbox and uploads.
+   default for SD cards, the SFTP inbox and uploads. In the new pages the button is **Keep photos on this server**.
 
 ![Settings, Storage: the drive, its free space and health](images/settings-storage.webp)
 
@@ -1850,9 +1856,10 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
 4. Click **Save**. The forecast is checked against your photos again with the new date; it says **Checking…**
    for a minute or so until that's done.
 
-![A property open for editing: the Rut peak line reads Typical for Tennessee, rough estimate, with Nov 24 on the right, and Month and Day pickers under it](images/settings-property-rut.webp)
+![A property open for editing: the Rut peak line reads Your own date, with Jan 15 on the right, and the Month and Day pickers under it](images/settings-property-rut.webp)
 
 - **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
+  Where there is no typical date the button says **Clear the date**.
 - **"Enter yours":** some places have no typical date. In the Deep South and Texas (Florida, Alabama, Georgia,
   Mississippi, Louisiana, Arkansas, North Carolina, Texas) the rut is months apart from one county to the next, so
   one state date would mislead: the note gives the range, and **Where to look** links to the state wildlife
@@ -1900,14 +1907,14 @@ server-wide **Peak of the rut** in Location & time is used only for a property w
    longitude starts with `-`).
 3. Copy them and paste into either box: both boxes fill.
 
-![The Properties card with latitude and longitude boxes for each property](images/settings-properties.webp)
+![The Properties card with one property open: the two Location boxes hold its latitude and longitude](images/settings-properties.webp)
 
 - Two decimals is plenty: weather is fetched for a point rounded to about 10 km anyway.
 - It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a `geo:` link or a
   map link with the spot in it.
 - Works for properties, camera locations, the default location and the setup wizard.
 - If the numbers look swapped (longitude first) or a minus sign is missing, the spot lands outside the United
-  States and Canada and the box asks **Did you mean 36.07, -84.87?** Tap **Use** to take it, or **Keep** if you
+  States and Canada and the box asks **Did you mean 33.30, -108.45?** Tap **Use** to take it, or **Keep** if you
   really hunt there. A paste that can't be read changes nothing and says so.
 
 > **Good to know**
@@ -2053,7 +2060,7 @@ example "Creek crossing and Meadow (from the map)".
   A camera that's in another group already brings that group along: a line says which cameras join too, before you
   save. Cameras on another property can be checked as well (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, one of them checked](images/settings-camera-views.webp)
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, two of them checked](images/settings-camera-views.webp)
 
 - A setting by hand always wins over the map. Under the box, a line says what's set now and why.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
@@ -2480,6 +2487,7 @@ What they get, and what they don't:
   Anything printed on the picture itself (date, temperature, camera name, and on some cameras the GPS position)
   stays visible: look at a few of your photos first.
 - **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
+  The number of photos on a visit's card counts only the ones they may see.
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 
@@ -2837,7 +2845,7 @@ Admin access key only.
    **Status**, just below. Tap it for the steps: the server's own [Update the server](#update-the-server-to-a-new-version) page opens in
    your browser. Tap its **✕** to hide it until the next version is out (the web banner's ✕ is separate).
 
-![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.33 is out (you have 0.1.32), tap for the steps, with its X to hide it](images/app-update-check.webp)
+![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.30 is out (you have 0.1.29), tap for the steps, with its X to hide it](images/app-update-check.webp)
 
 - The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
   ([more](#get-told-when-a-new-version-is-out)).
@@ -3251,7 +3259,7 @@ The labels from the old model are replaced when you relabel; a backup made befor
      Still see one? [Say so once](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal), and the server remembers it.
 3. Click **Save**.
 
-![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](images/settings-detection.webp)
+![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, open the new pages first, the folded expert settings, Save and Recount now](images/settings-detection.webp)
 
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.
@@ -3331,7 +3339,7 @@ From a terminal: `docker compose exec forecast chforecast status`.
    if your server's address changes.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
    page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
-   computer's address, like `http://192.168.1.50:8080`).
+   computer's address, like `http://192.168.50.50:8080`).
 4. Click **Save**, then [connect the app again](#connect-your-phone-the-cheaphunter-app).
 
 ![Change the server's address, opened: the public address and a Save button](images/settings-server-address.webp)
@@ -3506,6 +3514,9 @@ docker compose up -d
 
 Step by step: [Update on Windows or Mac](install/desktop/update.md).
 </details>
+
+After an update that changes how photos are counted, the server recounts every photo once by itself, on its first
+start. Nothing is downloaded or checked again, and the page says when it's working. Counts can change a little.
 
 Your settings, `.env` and the data volumes are kept, and database changes are applied by themselves. Not sure
 which one you used? Look at the server's folders: `~/cheaphunter` is the Raspberry Pi guide,

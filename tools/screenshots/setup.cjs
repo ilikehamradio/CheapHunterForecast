@@ -1,26 +1,25 @@
 // Screenshots of the first-run setup wizard, at phone size and desktop size. Run through shoot.sh, which starts a
 // second, unclaimed demo server for it:
-//   node setup.cjs BASE_URL SETUP_CODE OUT_DIR PROFILE_DIR WORK_DIR
+//   node setup.cjs BASE_URL SETUP_CODE OUT_DIR WORK_DIR
+// The older setup page is the one /setup opens while the new pages' switch is off (the default), so that's the one
+// shown.
 // Fresh, throwaway Chromium contexts that may only reach BASE_URL (a local demo server). Location: the docs' demo
 // spot on public land (tools/screenshots/README.md). Address: an example home-network address.
 const { chromium } = require("playwright");
 const steps = require("./setup_steps.cjs");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 
-const [base, code, out, profile, work] = process.argv.slice(2);
+const [base, code, out, work] = process.argv.slice(2);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 };
 
 async function context(browser, size, extra) {
   const ctx = await browser.newContext({ ...size, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US", ...extra });
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-  // the address step's "Only at home" address: an example home-network address on the Docker install's port, never
-  // this computer's own (the demo server runs on 127.0.0.1, so the wizard would show what it finds for itself)
+  // always the seven steps of the guides, and the guides' example home address
   await ctx.route("**/web/api/setup/info", async (r) => {
-    const res = await r.fetch(), j = steps.withoutDriveStep(await res.json());   // always the seven steps of the guides
-    j.home_addresses = ["192.168.50.50"];
-    if (!j.public_url) j.public_url = "http://192.168.50.50:8911";
-    await r.fulfill({ response: res, json: j });
+    const res = await r.fetch(), info = steps.withoutDriveStep(await res.json());
+    await r.fulfill({ response: res, json: steps.withExampleAddress(info) });
   });
   return ctx;
 }
@@ -63,6 +62,7 @@ async function main() {
   ctx = await context(browser, PHONE);
   page = await ctx.newPage();
   await page.goto(`${base}/setup?code=${code}`);
+  if (page.url().includes("/next/")) throw new Error("the setup link opened the new setup: is NEW_PAGES on?");
   await page.locator("#scode").waitFor();
   await settle(page);
   await shot(page, "setup-code");
@@ -121,26 +121,35 @@ async function main() {
   await scrub(page);
   await shot(page, "setup-models");
   let done = 170e6;
-  const det = 80240969, emb = 344948909;
-  await page.route("**/web/api/admin/models", (r) => {
+  const det = 80240969, emb = 309322239;
+  const row = (name, size, what, state) => ({ name, size, sha256: "0".repeat(64), what, state, partial: 0 });
+  const models = (ready) => (r) => {
     done = Math.min(det + emb - 1, done + 2e6);
     const files = { "megadetector.onnx": { done: det, total: det, state: "installed" },
-      "embedder.onnx": { done: done - det, total: emb, state: "downloading" } };
-    r.fulfill({ contentType: "application/json", body: JSON.stringify({
-      release: "models-v1", title: "Detection models v1", total_size: det + emb, installed: false,
-      source: "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v1",
+      "embedder-bioclip2.onnx": { done: done - det, total: emb, state: "downloading" } };
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      release: "models-v2", title: "Detection models v2", total_size: det + emb, installed: ready,
+      source: "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v2",
       hosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
-      files: [{ name: "megadetector.onnx", size: det, sha256: "0".repeat(64), what: "MegaDetector v6", state: "missing", partial: 0 },
-        { name: "embedder.onnx", size: emb, sha256: "0".repeat(64), what: "BioCLIP image encoder", state: "missing", partial: 0 }],
-      job: { state: "running", files, error: null }, detector_installed: false, classifier: "Unclassified",
-      models_dir: "/data/models" }) });
-  });
+      files: [row("megadetector.onnx", det, "MegaDetector v6", ready ? "ok" : "missing"),
+        row("embedder-bioclip2.onnx", emb, "BioCLIP 2 image encoder", ready ? "ok" : "missing")],
+      job: ready ? { state: "done", files: {}, error: null } : { state: "running", files, error: null },
+      detector_installed: ready, classifier: ready ? "BioCLIP" : "Unclassified", models_dir: "/data/models" }) });
+  };
+  await page.route("**/web/api/admin/models", models(false));
   await page.click("#sback");
   await page.click("#snext");
   await page.locator("#setup progress").waitFor();
   await page.waitForFunction(() => /about .* left/.test(document.querySelector("#setup").innerText), null, { timeout: 20000 });
   await scrub(page);
   await shot(page, "setup-models-progress");
+  await page.unroute("**/web/api/admin/models");
+  await page.route("**/web/api/admin/models", models(true));   // and what "Ready" looks like
+  await page.click("#sback");
+  await page.click("#snext");
+  await page.locator("#smodels").filter({ hasText: "can spot animals" }).waitFor();
+  await scrub(page);
+  await shot(page, "setup-models-ready");
   await page.unroute("**/web/api/admin/models");
   await page.click("#snext");
   await page.locator("#stok").waitFor();

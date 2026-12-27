@@ -103,11 +103,10 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50, "range_m": null}], "note": "", "lat": 36.07, "lon": -84.87, "rut_peak": "11-24",
-  "rut": {"peak": "11-24", "peak_text": "Nov 24", "source": "preset", "preset": "11-24", "preset_text": "Nov 24",
-          "region": "TN", "region_name": "Tennessee", "from": "University of Tennessee study",
-          "from_url": "https://...", "confidence": "rough", "varies": null, "note": "...", "label": "typical for Tennessee, rough estimate",
-          "advice": "...", "problem": null, "fallback": ""},
+  "lon": null, "facing": 135, "fov": 50, "range_m": null}], "note": "", "lat": 33.32, "lon": -108.42, "rut_peak": "01-15",
+  "rut": {"peak": "01-15", "peak_text": "Jan 15", "source": "manual", "preset": null, "preset_text": null,
+          "region": "NM-SW", "region_name": "southwestern New Mexico", "from": null, "from_url": null, "confidence": null,
+          "varies": null, "note": "...", "label": "your own date", "advice": null, "problem": null, "fallback": ""},
   "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
 
@@ -726,7 +725,7 @@ A new server is **closed until it's set up**. Until the first setup step is done
 | Route | |
 |---|---|
 | `GET /api/v1/health` | as always |
-| `GET /setup` | the setup page (the web app); `GET /` redirects here, keeping the query string |
+| `GET /setup` | the setup page; `GET /` redirects here, keeping the query string. While the `new_pages` setting is on: 307 to `/next/setup`, also with the query string (`/setup?old=1` keeps the older setup page) |
 | `GET /web/api/setup/status` | `{"claimed": false, "home_network": bool, "why": str|null, "locked_seconds": int, "version"}`; once claimed: `{"claimed": true, "signed_in": bool, "owner": bool, "finished": bool|null}` (`owner`: this browser opens the owner's page, with the admin key or the CheapHunter app's session; the web app goes straight to sign-in when it's false) |
 | `POST /web/api/setup/claim` | `{"code": "XXX-XXX-XXX"}`, or `{}` from the home network. 200 `{"ok": true, "how": "code"|"home network"}` makes the admin token, sets the web app's sign-in cookie and opens the server. 403 wrong code (with tries left) or not the home network; 429 locked out (`Retry-After`); 409 already set up |
 | `GET /static/...`, `GET /favicon.ico` | the page's files |
@@ -777,7 +776,7 @@ photos with this server's head too (409 without the embedder).
 ```
 
 - `<server address>` is the server's base URL, `PUBLIC_URL` when it's set (`https://forecast.example.com`, or
-  `http://192.168.1.50:8080`), with no trailing slash and possibly a port. The path is always `/setup` at the root.
+  `http://192.168.50.50:8080`), with no trailing slash and possibly a port. The path is always `/setup` at the root.
 - `<CODE>` is 9 characters in three groups of 3, joined by `-`, from Crockford's base32 alphabet
   `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U): 45 bits. The server ignores case, dashes and spaces, and reads
   `O` as `0` and `I`/`L` as `1`. Regex for a link: `^(https?://[^/?#]+)/setup\?code=([0-9A-Za-z]{3}-?[0-9A-Za-z]{3}-?[0-9A-Za-z]{3})$`.

@@ -1,4 +1,4 @@
-// The setup shots' two rules about the wizard's steps (setup.cjs), kept apart from the browser so that
+// The setup shots' rules about the wizard's steps and address (setup.cjs), kept apart from the browser so that
 // tests/test_screenshot_tools.py can run them with a made-up page.
 "use strict";
 
@@ -30,4 +30,12 @@ async function toPhotos(page, ready, { timeout = PHOTOS_WAIT } = {}) {
     throw new Error(`the wizard asked "${DRIVE_TITLE}": the setup shots must not have that step. On screen:\n${await onScreen()}`);
 }
 
-module.exports = { DRIVE_TITLE, PHOTOS_WAIT, withoutDriveStep, toPhotos };
+const HOME = "192.168.50.50";   // the example home-network address every guide uses
+
+// The wizard's info answer, changed inside the browser: "Only at home" offers the example home address, never this
+// computer's own (the demo server runs on 127.0.0.1 and would offer what it finds for itself).
+function withExampleAddress(info) {
+  return { ...info, home_addresses: [HOME], public_url: info.public_url || `http://${HOME}` };
+}
+
+module.exports = { DRIVE_TITLE, PHOTOS_WAIT, HOME, withoutDriveStep, withExampleAddress, toPhotos };

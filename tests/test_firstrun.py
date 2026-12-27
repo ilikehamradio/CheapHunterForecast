@@ -70,7 +70,7 @@ def test_unclaimed_server_answers_only_setup(svc):
     assert c.get("/api/v1/status", headers={"X-API-Token": "anything"}).status_code == 503
     assert c.get("/api/openapi.json").status_code == 503
     assert c.get("/api/v1/health").status_code == 200
-    assert c.get("/setup?old=1").status_code == 200 and "static/setup.js" in c.get("/setup?old=1").text
+    assert c.get("/setup").status_code == 200 and "static/setup.js" in c.get("/setup").text
     assert c.get("/static/setup.js").status_code == 200
     assert c.get("/?code=ABC-DEF-GHJ", follow_redirects=False).headers["location"] == "/setup?code=ABC-DEF-GHJ"
     assert not pairing.token_path(svc.settings.data_dir).exists()

@@ -6,14 +6,14 @@
 
 Pick **one**:
 
-- **The setup link** from the installer or the server's log, like `http://192.168.1.50/setup?code=VT1-FVK-8RG`.
+- **The setup link** from the installer or the server's log, like `http://192.168.50.50/setup?code=VT1-FVK-8RG`.
   Open it, or scan its QR code with your phone's camera. The code is filled in: click **Continue**.
-- **From your home network:** open the server's address (e.g. `http://192.168.1.50`) on a phone or computer on
+- **From your home network:** open the server's address (e.g. `http://192.168.50.50`) on a phone or computer on
   the same Wi-Fi, and click **Set up this server**. No code needed.
 
-![A browser at http://192.168.1.50/setup?code=VT1-FVK-8RG: Welcome to CheapHunter Forecast, the setup code filled in, and Continue](../images/browser-setup-code.webp)
+![A browser at http://192.168.50.50/setup?code=VT1-FVK-8RG: Welcome to CheapHunter Forecast, the setup code filled in, and Continue](../images/browser-setup-code.webp)
 
-![The same page opened from the home network at http://192.168.1.50/setup: no code needed, just a Set up this server button](../images/browser-home-network.webp)
+![The same page opened from the home network at http://192.168.50.50/setup: no code needed, just a Set up this server button](../images/browser-home-network.webp)
 
 **What you'll see:** "Welcome to CheapHunter Forecast", with the code filled in or a **Set up this server**
 button.

@@ -2215,7 +2215,7 @@ function drawProps(focus) {
   filter();
   // optional: a property from before locations were required can still save its other fields (the red line stays)
   const latlon = (f, msg, optional) => { let lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
-    // both numbers typed into one box ("36.07, -84.87"): split them, as a paste does
+    // both numbers typed into one box ("33.30, -108.45"): split them, as a paste does
     const one = (lat === null) !== (lon === null) && window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim());
     if (one && one.typed) { f.elements.lat.value = lat = one.typed.lat; f.elements.lon.value = lon = one.typed.lon; }
     if (one && one.lat != null) { f.elements.lat.value = lat = one.lat; f.elements.lon.value = lon = one.lon; }
