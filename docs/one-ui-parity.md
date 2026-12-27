@@ -38,7 +38,7 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 1 | Sign in (access key, pairing code, share message) | login form | **Done** | One box; the server says which kind it was; plain errors (wrong key, too many tries, offline) |
 | 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; Season log and Patterns only with the activity scope; Sign out |
 | 3 | This week: best sits, week grid, cameras picker, log a visit | report top | **Done** | The app's Forecast screen; best sits are the app's BestSitCard in the chosen look (whole card one button, ›, the % in the right column) |
-| 4 | Season log: calendar, day card, ranges, photos, Wrong animal? | `#log` | **Done** | The app's Season log screen; photos same-origin |
+| 4 | Season log: calendar, day card, ranges, photos, Wrong animal? | `#log` | **Done** | The app's Season log screen; photos same-origin. The animal buttons are above the calendar and change its numbers, a plain 0 is a day a camera was on without that animal, **Whole season** starts July 1, and a card opens all of its visit's photos |
 | 5 | Patterns: totals, when to expect what, time of day, what moves the odds | `#patterns` | **Done** | New screen, one card per animal; each card's number (visits, busiest hour) in a right-hand column |
 | 6 | Share keys (create, edit, revoke, photos opt-in warning) | Settings › Sharing | **Done** | The app's Share screen (reached from Settings › Sharing & access for now) |
 | 7 | Upload photos | upload dialog | **Done** | The app's Upload screen |
@@ -54,12 +54,13 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 17 | Settings: Backup & restore, merge | Settings | **Done** | A password is on by default, typed twice, sent in the request body only; restore asks first and says why a file was refused. Bring in results: check the other server's backup (nothing changes), read what would come in, then bring it in, with a progress bar |
 | 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change, and "Open these pages first" |
 | 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer, as on the older pages |
-| 20 | Photos tab (gallery) | `#photos` | **Done** | The app's own photo card, viewer, correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
+| 20 | Photos tab (gallery) | `#photos` | **Done** | The app's own photo card, viewer (all of a visit's photos, one at a time), correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
 | 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | The setup link from the installer or the log (`/setup?code=…`) opens the new setup at `/next/setup` with its code when the build has the new pages; `/setup?old=1` is the older page |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
 | 23 | How to | `/howto` | **Done** | A screen in the new pages: the server's own how-tos, searched and shown there, pictures zoom. The words and pictures still describe the older pages: see "Before the older pages are retired" |
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
+| 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen of the new pages with demo data |
 
 ## The switch
 
@@ -100,8 +101,9 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Pick a month and a day and see what the cameras saw
 - [x] See that day's camera hours, weather, sun, moon, visits by hour, feeder drops, and when someone was at a camera
 - [x] Pick a range of days (last 7, 30, a custom range)
-- [x] Open a photo full screen and move to the next one
-- [x] Fix a wrong animal ("Wrong animal?"), also for look-alike photos the server offers
+- [x] Pick an animal above the calendar: the calendar, the line above it and the cards follow it
+- [x] Open a photo full screen and go through all the photos of that visit, or on to the next visit
+- [x] Fix a wrong animal ("Wrong animal?"), a whole visit or one photo of it, also for look-alike photos the server offers
 - [x] Jump from a photo in the viewer to its day ("Show this day")
 - [x] Download a photo from the viewer (the owner only; never in the phone app)
 
@@ -111,7 +113,7 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 
 ### Photos
 
-- [x] See the buck visits and the less common visitors
+- [x] See the buck visits and the less common visitors, and open all the photos of a visit
 - [x] Upload photos and pick their camera
 - [x] See where photos are kept and what was imported
 
@@ -199,9 +201,9 @@ Found side by side on demo data at 1280 and 360 px. The numbers are the same on 
 
 - Photos: the older cards also show the camera's temperature.
 - Patterns: the older strip of hours says the visits of each hour when pointed at; the new one shows the colors only.
-- Season log calendar: the older one follows the picked animal; the new one counts every animal, as in the app.
 - This week: the older page has a bar for today (sunrise, moon, next feeder drop); the new one shows a day's when it's
   opened.
+- Season log calendar: days before the first photo are striped gray on the older page and plain on the new one.
 - The older pages remember the picked cameras after a reload; the new ones go back to everything.
 - Some words are the phone's ("tap", "pinch to zoom", "kept on your phone").
 
