@@ -9,7 +9,7 @@ Click **Logs**. Near the top is the setup link: `http://YOUR-SERVER-ADDRESS/setu
 ![Container logs: This server isn't set up yet, the link http://YOUR-SERVER-ADDRESS/setup?code=RBQ-VCJ-KYZ, and the setup code](../images/portainer-09-logs.webp)
 
 **What you'll see:** the link with `YOUR-SERVER-ADDRESS` in it. Put your address there:
-`https://forecast.example.com/setup?code=...` behind Nginx Proxy Manager, or `http://192.168.1.50/setup?code=...`
+`https://forecast.example.com/setup?code=...` behind Nginx Proxy Manager, or `http://192.168.50.50/setup?code=...`
 without a proxy.
 
 <details>

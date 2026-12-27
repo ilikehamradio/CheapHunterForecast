@@ -220,7 +220,7 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
 - **Who:** GitHub, Inc., as above. The files are this project's own releases
   [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) (the detector) and
   [`models-v2`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) (BioCLIP 2).
-- **When:** only when the admin asks: the **Download models** button in the setup page's Animal detection step or
+- **When:** only when the admin asks: the **Download models** button during setup, in the setup page's Find the animals in your photos step, or
   in **Settings → Advanced → Detection models** (admin only: share keys get 403, and an unclaimed server answers nothing but
   its setup page until someone has claimed it), `chforecast models download`, or "yes" to the installer's question
   (`CHF_MODELS=download`). Never on its own, never in the background, never on a schedule.

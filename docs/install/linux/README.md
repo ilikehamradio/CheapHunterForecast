@@ -19,8 +19,9 @@ Already set up? [Update it to a new version](update.md).
 <details>
 <summary>About the screenshots</summary>
 
-They come from a real run of the installer in a throwaway Ubuntu 24.04 virtual machine. The computer's name
-(`forecast-pc`), user (`hunter`) and address (`192.168.1.50`) are made up, and they show an older version: use the newest.
+They come from a real run of the installer in a throwaway Ubuntu 24.04 virtual machine, with the installer's words
+brought up to date since. The computer's name (`forecast-pc`), user (`hunter`) and address (`192.168.50.50`) are made
+up, and the version you see will be newer.
 </details>
 
 ---

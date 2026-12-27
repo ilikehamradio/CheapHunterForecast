@@ -21,7 +21,7 @@
 <details>
 <summary>If it doesn't work</summary>
 
-- **"Could not resolve hostname trailcam.local":** use the Pi's address instead: `ssh hunter@192.168.1.50`.
+- **"Could not resolve hostname trailcam.local":** use the Pi's address instead: `ssh hunter@192.168.50.50`.
   Some Windows versions and routers don't find `.local` names.
 - **"Connection refused" or it waits:** the Pi is still starting. Wait 2 minutes and try again.
 - **"REMOTE HOST IDENTIFICATION HAS CHANGED":** you wrote the card again. Run

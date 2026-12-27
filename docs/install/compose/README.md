@@ -18,7 +18,7 @@ Already set up? [Update it to a new version](update.md).
 <summary>About the screenshots</summary>
 
 They come from a real run in a throwaway Debian 12 virtual machine. The computer's name (`forecast-box`), user
-(`hunter`) and address (`192.168.1.50`) are made up, and they show an older version: use the newest.
+(`hunter`) and address (`192.168.50.50`) are made up, and they show an older version: use the newest.
 </details>
 
 ---

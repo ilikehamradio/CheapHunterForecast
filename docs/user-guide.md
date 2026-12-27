@@ -192,13 +192,20 @@ the CheapHunter app. Both show the same photos, cameras and forecast, and you ca
    **Detection and counting**.
 3. Turn on **Open the new pages first** and click **Save**.
 
-![This week in the new pages: the days ahead, with the main screens in the menu](images/new-pages.webp)
+![This week in the new pages on a computer: the menu on the left, When deer are moving, and Deer times, last 14 days](images/new-pages.webp)
 
 To go back:
 
-1. In the new pages, open **Settings → Advanced** and turn off **Open these pages first**. It saves by itself.
-2. To see the older pages just once, tap **Settings → Open the older pages**.
+- **Just now:** in the new pages, tap **Settings → Open the older pages**. On a phone it's near the bottom of the list.
+- **For good, if you turned the switch on:** in the new pages, open **Settings → Advanced** and turn off **Open these
+  pages first**. It saves by itself.
 
+![The new pages on a phone: the Forecast screen, with This week, Season log, Patterns and Settings along the bottom](images/new-pages-phone.webp)
+
+![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](images/new-pages-back.webp)
+
+- **Just set up a new server?** Setup ends in the new pages, even with the switch off. Your server's own address opens
+  the older ones.
 - The switch is **off** until you turn it on. Only the owner can change it.
 - **What changes:** the address of your server, your bookmarks and **Server settings** in the CheapHunter app open the
   new pages. A bookmark to one part, like Settings or the Season log, opens the same part there.
@@ -262,34 +269,35 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 
 1. Open the setup link in a browser. The setup code is filled in for you: click **Continue**. On the same home
    network as the server you don't need the code: click **Set up this server**.
-2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
-   **Save and continue**. This step can't be skipped: sunrise, sunset, the weather and the typical rut date all
-   come from it. It's saved for your first property too.
-3. **Your time zone:** type a city and pick it.
+2. **Where are your cameras?** Click **Use my location**, or paste the two numbers your map app shows for the spot.
+   Click **Continue**. This step can't be skipped: sunrise, sunset, the weather and the usual rut date all come
+   from it. It's saved for your first property too.
+3. **What time zone are the cameras in?** It's picked from your device. Change it in the list if it's wrong.
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
-   address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
-   **Only at home**: you can change it later.
-5. **Your photos:** check that the camera folders it found look right and click **Looks right**. No photos yet? Pick how you'll add
-   them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
-   your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
-6. **Which animals live where your cameras are?** Uncheck the ones that don't, then click **Save and continue**.
-7. **Animal detection:** click **Download models** (about 390 MB, once), or do it later.
-8. **You're all set:** click **Save key as a file** or **Print it** ([how](#save-your-admin-access-key)), then click
-   **Open my forecast**.
+   address) or **Anywhere** and type your `https://` address. Not sure? Pick **Only at home**: you can change it
+   later.
+5. **Are these your cameras?** Check the camera folders it found and click **Looks right**. No photos yet? It asks
+   **How will you add your photos?** Pick one, or **Decide later**. When setup is done, the place for it opens.
+6. **Which animals live where your cameras are?** Uncheck the ones that don't, then click **Continue**.
+7. **Find the animals in your photos?** Click **Download models** (about 390 MB, once), or **Do it later**.
+8. **Save your key:** click **Save it as a file** ([more](#save-your-admin-access-key)), then **Open my forecast**.
 
-![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](images/setup-code.webp)
+![The setup page on a phone: Welcome, the setup code filled in from the link, and a Continue button](images/setup-code.webp)
 
+- **Setup ends in the server's new pages**, which look like the CheapHunter app. These guides and their pictures show
+  the older pages: to follow along, open **Settings → Open the older pages**
+  ([more](#open-the-new-pages-first)).
 - Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
   ([how](#move-to-a-new-server)).
 - On a keyboard, **Enter** in a box moves on to the next step.
-- A Raspberry Pi, or a server with a USB drive plugged in, gets one more question: **Use an external drive for
-  photos**.
+- A USB drive for the photos, on a Raspberry Pi say? Setup doesn't ask about it. Right after setup,
+  [tell the server to use the drive](#keep-photos-on-a-usb-drive-plugged-into-the-server).
 
 <details>
 <summary>More detail</summary>
 
 Each step has its own page in the [setup steps](install/setup/README.md). **Use my location** asks your
-browser (which may use its maker's location service), rounds the position to 2 decimals (about 1 km) on your
+browser (which may use its maker's location service), rounds the position to 2 decimals (about half a mile) on your
 device, and sends it only to your own server. First-run setup contacts nothing outside your server, except the
 model download if you choose it.
 
@@ -310,19 +318,19 @@ home](setup-guide.md#how-the-server-knows-youre-at-home)).
 
 ### Save your admin access key
 
-*At the end of setup, press Save key as a file, Print it or Copy, and keep the admin access key somewhere safe.*
+*At the end of setup, press Save it as a file or Copy, and keep the admin access key somewhere safe.*
 
 The admin access key is the owner's key to your server. You need it to sign in on another browser or device.
 
-1. On the last setup page, **You're all set**, click **Save key as a file** (a small text file with the key, your
-   server's address and a reminder to keep it safe), **Print it**, or **Copy**. **Show** shows the key.
-2. Keep the file or the printout somewhere safe, or paste the key into a password manager.
-3. **Open my forecast** stays faded until the key is saved: a save or print button does it, or check
+1. On the last setup page, **Save your key**, click **Save it as a file** (a small text file with the key), or click
+   **Copy** and paste it into a password manager. **Show** shows the key.
+2. Keep the file somewhere safe.
+3. **Open my forecast** stays faded until the key is saved. Saving the file does it. If you copied the key, check
    **I saved my key somewhere safe**. Then click **Open my forecast**. This browser stays signed in.
 
-![The last setup page: the pairing QR code, the admin access key hidden with Show and Copy, Save key as a file, Print it, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast](images/setup-done.webp)
+![The last setup page, Save your key: the admin access key hidden, Save it as a file, Copy and Show, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast](images/setup-done.webp)
 
-- The file and the printout are made on your device: nothing is sent anywhere.
+- The file is made on your device: nothing is sent anywhere.
 - Never give the admin access key to other people. Make them a [share key](#share-the-forecast-with-a-hunting-buddy-share-key) instead.
 - Lost it later? See [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 
@@ -336,7 +344,9 @@ The admin access key is the owner's key to your server. You need it to sign in o
 
 *Right after setup the report is mostly empty; download the models and let the photos be processed.*
 
-That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and checks
+That's normal: nothing has been counted yet. Setup ends in the server's new pages, where the forecast says **The
+server hasn't processed any photos yet**. The older pages (**Settings → Open the older pages**) show what's left to
+do: a **Getting started** card at the top lists the steps and checks
 them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:
@@ -410,11 +420,11 @@ The browser you set the server up with is signed in already. On another browser 
 1. Click **Sign out** at the top of the page, in the banner. That's it: it asks nothing first, so keep your access key
    somewhere safe to sign in again.
 
-![The banner at the top of the report: the title, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
+![The banner at the top of the report: the title, Open the new pages, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
 
 - **Settings → Status → Sign out of this browser** does the same.
 - It only forgets the access key in that one browser. To sign out **everywhere** (a lost phone, say), make a new admin
-  token instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
+  access key instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
 - In the shared view (a share key), **Sign out** is at the top of the page too.
 
 > **Good to know**
@@ -798,8 +808,8 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 - The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
   page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
   the calendar), so a bookmark or a link opens it.
-- **In the [new pages](#open-the-new-pages-first)**, the calendar counts every animal; pick one under **Animals spotted**
-  in the day you opened. That day also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
+- **In the [new pages](#open-the-new-pages-first)**, the animal buttons are above the calendar too, and the calendar follows
+  the one you pick. The day you open also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
   the visits by hour. A small walking figure marks a day when someone was at a camera.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
@@ -848,7 +858,7 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 6. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
    opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck at night, Photo 2 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, Photo 1 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
@@ -903,7 +913,7 @@ Every photo comes through your server: the browser never links to your photo sto
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, What to change with The whole visit picked and Only this photo beside it, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
@@ -1054,7 +1064,7 @@ Every visit of every animal is in the [season log](#look-back-at-what-your-camer
    it ([how](#check-that-the-server-is-reading-your-photos)). Photos show again as soon as the server can read them.
 4. Thumbnails look wrong? [Sync photos with storage](#make-the-servers-photos-match-your-storage-sync) empties the thumbnail cache.
 
-![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, a close button and a next button](images/web-photo-loading.webp)
+![The photo viewer while a photo loads: a spinner, Loading photo…, the caption, the small pictures of the visit, a close button and a next button](images/web-photo-loading.webp)
 
 <details>
 <summary>More detail</summary>
@@ -1756,10 +1766,12 @@ All details: [SFTP inbox](setup-guide.md#sftp-inbox-copy-from-your-phone-or-comp
 
 *Settings → Photos → Keep photos on this server → Storage shows the drive; press Read photos from the drive to use it.*
 
+On a new Raspberry Pi with a photo drive, do this right after setup: setup doesn't ask about the drive.
+
 1. Open **Settings → Photos** and unfold **Keep photos on this server**.
 2. The **Storage** card shows the drive's name and format, how much space is free, and whether it's healthy.
 3. Press **Read photos from the drive** (or **from here**, the server's own disk) to make it a storage and the
-   default for SD cards, the SFTP inbox and uploads.
+   default for SD cards, the SFTP inbox and uploads. In the new pages the button is **Keep photos on this server**.
 
 ![Settings, Storage: the drive, its free space and health](images/settings-storage.webp)
 
@@ -1850,9 +1862,10 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
 4. Click **Save**. The forecast is checked against your photos again with the new date; it says **Checking…**
    for a minute or so until that's done.
 
-![A property open for editing: the Rut peak line reads Typical for Tennessee, rough estimate, with Nov 24 on the right, and Month and Day pickers under it](images/settings-property-rut.webp)
+![A property open for editing: the Rut peak line reads Your own date, with Jan 15 on the right, and the Month and Day pickers under it](images/settings-property-rut.webp)
 
 - **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
+  Where there is no typical date the button says **Clear the date**.
 - **"Enter yours":** some places have no typical date. In the Deep South and Texas (Florida, Alabama, Georgia,
   Mississippi, Louisiana, Arkansas, North Carolina, Texas) the rut is months apart from one county to the next, so
   one state date would mislead: the note gives the range, and **Where to look** links to the state wildlife
@@ -1900,14 +1913,14 @@ server-wide **Peak of the rut** in Location & time is used only for a property w
    longitude starts with `-`).
 3. Copy them and paste into either box: both boxes fill.
 
-![The Properties card with latitude and longitude boxes for each property](images/settings-properties.webp)
+![The Properties card with one property open: the two Location boxes hold its latitude and longitude](images/settings-properties.webp)
 
 - Two decimals is plenty: weather is fetched for a point rounded to about 10 km anyway.
 - It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a `geo:` link or a
   map link with the spot in it.
-- Works for properties, camera locations, the default location and the setup wizard.
+- Works for properties, camera locations, the default location and the setup page (one box there).
 - If the numbers look swapped (longitude first) or a minus sign is missing, the spot lands outside the United
-  States and Canada and the box asks **Did you mean 36.07, -84.87?** Tap **Use** to take it, or **Keep** if you
+  States and Canada and the box asks **Did you mean 33.30, -108.45?** Tap **Use** to take it, or **Keep** if you
   really hunt there. A paste that can't be read changes nothing and says so.
 
 > **Good to know**
@@ -2053,7 +2066,7 @@ example "Creek crossing and Meadow (from the map)".
   A camera that's in another group already brings that group along: a line says which cameras join too, before you
   save. Cameras on another property can be checked as well (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, one of them checked](images/settings-camera-views.webp)
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, two of them checked](images/settings-camera-views.webp)
 
 - A setting by hand always wins over the map. Under the box, a line says what's set now and why.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
@@ -2480,6 +2493,7 @@ What they get, and what they don't:
   Anything printed on the picture itself (date, temperature, camera name, and on some cameras the GPS position)
   stays visible: look at a few of your photos first.
 - **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
+  The number of photos on a visit's card counts only the ones they may see.
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 
@@ -2594,8 +2608,7 @@ whole message and tap **Connect**.
 
 - **Can't scan?** (For example, you're reading this on the phone itself: a phone can't scan its own screen.) Open
   **Can't scan? Copy a message to send to your phone**, click **Copy the message** and send it to yourself. In the
-  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
-  button.
+  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message.
 - **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
   **Copy**). In the app tap **Forecast**, then **Type the address**: type the address, put the key in **Access key or
   pairing code** and tap **Connect**.
@@ -2837,7 +2850,7 @@ Admin access key only.
    **Status**, just below. Tap it for the steps: the server's own [Update the server](#update-the-server-to-a-new-version) page opens in
    your browser. Tap its **✕** to hide it until the next version is out (the web banner's ✕ is separate).
 
-![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.33 is out (you have 0.1.32), tap for the steps, with its X to hide it](images/app-update-check.webp)
+![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.30 is out (you have 0.1.29), tap for the steps, with its X to hide it](images/app-update-check.webp)
 
 - The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
   ([more](#get-told-when-a-new-version-is-out)).
@@ -2858,8 +2871,8 @@ Admin access key only.
    was saved. Check your signal and the address; it picks up again once the server answers.
 2. **The server didn't accept this key** with **Pair again**: the key was changed or revoked. Ask the owner for a
    new one, or (as the owner) [pair again](#connect-your-phone-the-cheaphunter-app).
-3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first, then scan the
-   pairing code it shows.
+3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first. Then, in the
+   server's web page, click **Connect your phone** and scan that code ([how](#connect-your-phone-the-cheaphunter-app)).
 
 ![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Cheap Hunter keeps trying; then the Cameras: picker and the saved morning and evening counts](images/app-offline.webp)
 
@@ -2868,7 +2881,7 @@ Admin access key only.
 
 ![The app after its share key was revoked: The server didn't accept this key, with a Pair again button](images/app-revoked.webp)
 
-![The app before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows](images/app-setup-required.webp)
+![The app before setup: This server isn't set up yet. Finish setup in your browser. Open the setup link from the server's log or the installer](images/app-setup-required.webp)
 
 </details>
 
@@ -3037,10 +3050,11 @@ From a terminal: `chforecast restore FILE` (stop the server first). Details: [Re
 2. Install the new server ([step-by-step setup](install/start.md)), with your saved `.env` if you had one.
 3. Open the new server's setup link and continue past the first page.
 4. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
-5. Choose the backup file, type its password, click **Restore from a backup…**, then **Replace everything**.
+5. Under **Restore a backup**, choose the backup file, type its password, click **Restore**, then **Replace
+   everything**.
 6. Sign in with the old server's admin access key, then [download the models](#download-the-animal-spotting-models).
 
-![The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, the Restore from a backup button, and Back to setup](images/setup-restore.webp)
+![The Backup & restore page a new server opens from setup, on a phone: under Restore a backup, Choose File, the backup password and the Restore button](images/setup-restore.webp)
 
 - The app stays paired, and share keys keep working.
 - The new server must reach your photos at the same place. If not, [sync photos with storage](#make-the-servers-photos-match-your-storage-sync).
@@ -3106,7 +3120,7 @@ terminal: `chforecast merge-results FILE`.
 
 *Settings → Advanced → Detection models → Download models (about 390 MB, once); photos start being processed by themselves.*
 
-The server needs two AI models to find animals in photos. If you did this in the setup wizard, there's nothing to
+The server needs two AI models to find animals in photos. If you did this during setup, there's nothing to
 do here.
 
 1. Press **Download models** on the notice at the top of the page (or in the **Getting started** card), or open
@@ -3251,7 +3265,7 @@ The labels from the old model are replaced when you relabel; a backup made befor
      Still see one? [Say so once](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal), and the server remembers it.
 3. Click **Save**.
 
-![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](images/settings-detection.webp)
+![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, open the new pages first, the folded expert settings, Save and Recount now](images/settings-detection.webp)
 
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.
@@ -3331,7 +3345,7 @@ From a terminal: `docker compose exec forecast chforecast status`.
    if your server's address changes.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
    page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
-   computer's address, like `http://192.168.1.50:8080`).
+   computer's address, like `http://192.168.50.50:8080`).
 4. Click **Save**, then [connect the app again](#connect-your-phone-the-cheaphunter-app).
 
 ![Change the server's address, opened: the public address and a Save button](images/settings-server-address.webp)
@@ -3506,6 +3520,9 @@ docker compose up -d
 
 Step by step: [Update on Windows or Mac](install/desktop/update.md).
 </details>
+
+After an update that changes how photos are counted, the server recounts every photo once by itself, on its first
+start. Nothing is downloaded or checked again, and the page says when it's working. Counts can change a little.
 
 Your settings, `.env` and the data volumes are kept, and database changes are applied by themselves. Not sure
 which one you used? Look at the server's folders: `~/cheaphunter` is the Raspberry Pi guide,

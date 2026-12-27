@@ -19,8 +19,7 @@ disclaimers: http, secrets
 
 - **Can't scan?** (For example, you're reading this on the phone itself: a phone can't scan its own screen.) Open
   **Can't scan? Copy a message to send to your phone**, click **Copy the message** and send it to yourself. In the
-  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
-  button.
+  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message.
 - **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
   **Copy**). In the app tap **Forecast**, then **Type the address**: type the address, put the key in **Access key or
   pairing code** and tap **Connect**.

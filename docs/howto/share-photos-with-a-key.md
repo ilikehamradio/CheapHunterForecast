@@ -30,6 +30,7 @@ What they get, and what they don't:
   Anything printed on the picture itself (date, temperature, camera name, and on some cameras the GPS position)
   stays visible: look at a few of your photos first.
 - **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
+  The number of photos on a visit's card counts only the ones they may see.
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 

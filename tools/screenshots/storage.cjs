@@ -1,6 +1,6 @@
 // Screenshots of the drive, SFTP inbox and SD-card import, at phone size. Run through storage.sh:
-//   node storage.cjs BASE_URL ADMIN_TOKEN OUT_DIR WORK_DIR SETUP_URL SETUP_CODE
-// Fresh, throwaway browser contexts that may only reach the local demo servers. The SFTP password and host-key
+//   node storage.cjs BASE_URL ADMIN_TOKEN OUT_DIR WORK_DIR
+// Fresh, throwaway browser contexts that may only reach the local demo server. The SFTP password and host-key
 // fingerprint of the throwaway server are replaced by obviously made-up ones before any shot.
 const { chromium } = require("playwright");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const [base, token, out, work, setupBase, setupCode] = process.argv.slice(2);
+const [base, token, out, work] = process.argv.slice(2);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const FAKE_PW = "abcd-efgh-jkmn-pqrs-tuvw";
 const FAKE_FP = "SHA256:EXAMPLEmadeUpFingerprintForTheDocs0000000000";
@@ -16,7 +16,7 @@ const FAKE_FP = "SHA256:EXAMPLEmadeUpFingerprintForTheDocs0000000000";
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ ...PHONE, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US" });
-  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) || r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
   const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   // the throwaway secrets, and the temporary folder shown as the Docker paths (/drive, /data)
@@ -25,7 +25,7 @@ async function main() {
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) {
       if (/SHA256:[A-Za-z0-9+/]{20,}/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/SHA256:[A-Za-z0-9+/=]+/g, fp);
-      if (n.nodeValue.includes("127.0.0.1")) n.nodeValue = n.nodeValue.split("127.0.0.1").join("192.0.2.50");   // an example home address
+      if (n.nodeValue.includes("127.0.0.1")) n.nodeValue = n.nodeValue.split("127.0.0.1").join("192.168.50.50");   // an example home address
       if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/drive").join("/drive").split(w).join("/data");
     }
     document.querySelectorAll("input").forEach((i) => { if (i.value.includes(w)) i.value = i.value.split(w + "/drive").join("/drive").split(w).join("/data"); });
@@ -98,27 +98,6 @@ async function main() {
   await page.locator("#impcard .imp.big .ok").waitFor({ timeout: 120000 });
   await shot(page, "import-done", card("Import"));
   await ctx.close();
-
-  // the setup wizard on a Raspberry Pi without a drive yet
-  const sctx = await browser.newContext({ ...PHONE, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US" });
-  await sctx.route("**/*", (r) => (r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
-  const sp = await sctx.newPage();
-  sp.on("dialog", (d) => d.accept());
-  await sp.goto(`${setupBase}/setup?code=${setupCode}`);
-  await sp.click("#sclaim");
-  await sp.locator("#slat").waitFor();
-  await sp.fill("#slat", "33.30");
-  await sp.fill("#slon", "-108.45");
-  await sp.click("#snext");
-  await sp.locator("#stz").waitFor();
-  await sp.click("#snext");
-  await sp.locator("#swhere").waitFor();
-  await sp.click("#sskip");
-  await sp.locator("#sdrive").waitFor();
-  await sp.locator("#sdrive details summary").click();
-  await sp.waitForTimeout(300);
-  await shot(sp, "setup-storage", sp.locator("#setup"));
-  await sctx.close();
   await browser.close();
 }
 

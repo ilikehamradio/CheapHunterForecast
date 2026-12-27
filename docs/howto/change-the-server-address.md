@@ -14,7 +14,7 @@ disclaimers: http
    if your server's address changes.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
    page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
-   computer's address, like `http://192.168.1.50:8080`).
+   computer's address, like `http://192.168.50.50:8080`).
 4. Click **Save**, then [connect the app again](pair-your-phone.md).
 
 ![Change the server's address, opened: the public address and a Save button](../images/settings-server-address.webp)

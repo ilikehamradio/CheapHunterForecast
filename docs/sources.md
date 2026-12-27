@@ -520,7 +520,7 @@ or **Read and Write** on that bucket only for Upload photos and moving loose pho
 Pick **Google Drive** and sign in. The server asks Google only for **read-only** access to your files
 (`drive.readonly`): it can list and read, never change or delete. So **Upload photos** can't save there. Your Google password never reaches the server.
 
-![The Google Drive sign-in form: read-only, how to cancel the access in your Google Account, and the recommended own Google sign-in app with client ID and secret boxes](images/settings-cloud-drive-start.webp)
+![The Google Drive sign-in form: read-only, how to cancel the access in your Google Account, and a folded Advanced section for your own Google sign-in app](images/settings-cloud-drive-start.webp)
 
 **To cancel the access** at any time: open your [Google Account](https://myaccount.google.com/) → **Security** →
 **Your connections to third-party apps & services** (called "third-party access" in places), pick **rclone** (or

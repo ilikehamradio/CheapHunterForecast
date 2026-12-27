@@ -19,7 +19,7 @@ disclaimers: forecast-limits
      Still see one? [Say so once](leave-out-a-stump-or-salt-block.md), and the server remembers it.
 3. Click **Save**.
 
-![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](../images/settings-detection.webp)
+![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, open the new pages first, the folded expert settings, Save and Recount now](../images/settings-detection.webp)
 
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.

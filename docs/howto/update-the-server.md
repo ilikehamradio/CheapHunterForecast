@@ -85,6 +85,9 @@ docker compose up -d
 Step by step: [Update on Windows or Mac](../install/desktop/update.md).
 </details>
 
+After an update that changes how photos are counted, the server recounts every photo once by itself, on its first
+start. Nothing is downloaded or checked again, and the page says when it's working. Counts can change a little.
+
 Your settings, `.env` and the data volumes are kept, and database changes are applied by themselves. Not sure
 which one you used? Look at the server's folders: `~/cheaphunter` is the Raspberry Pi guide,
 `/opt/cheaphunter-forecast` the installer or Docker Compose (both ways of updating work there). All the details:

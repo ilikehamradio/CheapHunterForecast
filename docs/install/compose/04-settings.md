@@ -11,10 +11,10 @@ your server's address, set `PUBLIC_URL`:
 sudo nano .env
 ```
 
-Find `PUBLIC_URL=` (Ctrl+W searches), add the address, e.g. `http://192.168.1.50`, then save with **Ctrl+O**,
+Find `PUBLIC_URL=` (Ctrl+W searches), add the address, e.g. `http://192.168.50.50`, then save with **Ctrl+O**,
 **Enter**, and leave with **Ctrl+X**.
 
-![The nano editor with .env open: comments explaining each setting, and PUBLIC_URL=http://192.168.1.50 filled in](../images/compose-04-env.webp)
+![The nano editor with .env open: comments explaining each setting, and PUBLIC_URL=http://192.168.50.50 filled in](../images/compose-04-env.webp)
 
 **What you'll see:** the settings file, with a comment above each setting.
 

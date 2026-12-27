@@ -18,7 +18,7 @@ then do the rest in order.
   [location](#step-1-of-7-where-are-your-cameras), [time zone](#step-2-of-7-your-time-zone),
   [address](#step-3-of-7-your-servers-address), [photos](#step-4-of-7-your-photos),
   [animals](#step-5-of-7-which-animals-live-where-your-cameras-are),
-  [models](#step-6-of-7-animal-detection-download-the-models), [admin access key](#step-7-of-7-save-your-admin-access-key)
+  [models](#step-6-of-7-find-the-animals-in-your-photos), [admin access key](#step-7-of-7-save-your-admin-access-key)
 - [2. Connect your photos](#2-connect-your-photos)
   - [A folder on the machine, or a NAS share](#a-folder-on-the-machine-or-a-nas-share)
   - [Photos from cloud storage (your NAS, Nextcloud, S3, Google Drive, OneDrive)](#photos-from-cloud-storage)
@@ -91,8 +91,8 @@ behind the server's back), and the card. When it asks to apply OS customization,
 a user name and password, your Wi-Fi (or use a network cable), your time zone, and under **Services** turn on
 **SSH**. Write it, put the card in the Pi, and power it on. A 32-bit OS doesn't work.
 
-**2. Give the Pi a fixed address** in your router (a "DHCP reservation"), e.g. `192.168.1.50`, so the phone app
-and SFTP apps always find it. Then connect from your computer: `ssh you@trailcam.local` (or `ssh you@192.168.1.50`).
+**2. Give the Pi a fixed address** in your router (a "DHCP reservation"), e.g. `192.168.50.50`, so the phone app
+and SFTP apps always find it. Then connect from your computer: `ssh you@trailcam.local` (or `ssh you@192.168.50.50`).
 
 **3. Install Docker**, the official way, with Docker's own install script (it sets up Docker's package repository;
 see [Docker's Debian instructions](https://docs.docker.com/engine/install/debian/), which Raspberry Pi OS 64-bit
@@ -137,14 +137,16 @@ also starts the small SD-card add-on ([SD-card import](#sd-card-import) explains
 **Stacks → Add stack**, paste `docker-compose.yml`, add the environment variables `DRIVE=photo-drive` and
 `DRIVE_FS=exfat`, and to include SD-card import, also add `COMPOSE_PROFILES=sdcard`.
 
-**6. First run.** Open `http://192.168.1.50/` from a phone or computer on the same Wi-Fi and follow the
-[setup page](#first-run-set-it-up-in-the-browser). On a Pi it has one more step, **Use an external drive for
-photos**: with the drive found, press **Read photos from the drive**. Then [pair the app](#5-pair-the-cheaphunter-app),
-and turn on the [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or [SD-card import](#sd-card-import) in
+**6. First run.** Open `http://192.168.50.50/` from a phone or computer on the same Wi-Fi and follow the
+[setup page](#first-run-set-it-up-in-the-browser). Setup doesn't ask about the drive, so do that right after it:
+open **Settings → Photos → Keep photos on this server → Storage** (in the server's
+[older pages](howto/open-the-new-pages.md)) and press **Read photos from the drive**. Then
+[pair the app](#5-pair-the-cheaphunter-app), and turn on the
+[SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or [SD-card import](#sd-card-import) in
 Settings if you want them. Everything about plain `http://` at home in [Route C](#route-c-a-box-on-your-home-network)
 applies here too.
 
-![The setup page on a Raspberry Pi, offering an external drive for photos](images/setup-storage.webp)
+![Settings, Storage: the drive, its free space and health](images/settings-storage.webp)
 
 ### Route A: a fresh cloud VM, with built-in HTTPS
 
@@ -264,17 +266,17 @@ A Raspberry Pi 5 (64-bit Raspberry Pi OS), an old PC or a NAS at home, reached o
 Wi-Fi. Simplest to set up; the app can reach it only when your phone is on your home network (or over a VPN such
 as Tailscale).
 
-1. **Give the box a fixed address** on your network (a DHCP reservation in your router), e.g. `192.168.1.50`.
+1. **Give the box a fixed address** on your network (a DHCP reservation in your router), e.g. `192.168.50.50`.
 2. **Install** with the installer and answer **`none`** at the HTTPS question, then give
-   `http://192.168.1.50` as the address (or leave it blank: the setup page fills it in):
+   `http://192.168.50.50` as the address (or leave it blank: the setup page fills it in):
 
    ```sh
    curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
    Or by hand, as in [Route D](#route-d-just-docker-no-settings). If port 80 is taken on the box, the installer asks
-   for another port (say 8080); the address is then `http://192.168.1.50:8080`.
-3. **What you should see:** the setup link. Open `http://192.168.1.50/` from a phone or computer on the same
+   for another port (say 8080); the address is then `http://192.168.50.50:8080`.
+3. **What you should see:** the setup link. Open `http://192.168.50.50/` from a phone or computer on the same
    Wi-Fi: on your home network the setup page works without the code. Later you'll see a warning that
    `PUBLIC_URL is plain http:// on your home network`. That warning is expected here: on plain http your token
    travels unencrypted on your own network, which is a small risk at home. Don't forward the server's port on your
@@ -326,7 +328,7 @@ docker compose logs forecast
 ```
 
 The log shows a link like `http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD`: put your server's address in it
-(e.g. `http://192.168.1.50/setup?code=7KQ-M3X-9TD`). Every setting from `.env.example` still works as an
+(e.g. `http://192.168.50.50/setup?code=7KQ-M3X-9TD`). Every setting from `.env.example` still works as an
 `environment:` entry if you want one, but none is needed. Set `PUBLIC_URL` and the log shows the whole link and a
 QR code.
 
@@ -357,7 +359,7 @@ photos are.)
 |---|---|
 | Photos in cloud storage (your NAS, Nextcloud, S3, Google Drive, OneDrive), and a reverse proxy in Docker (Nginx Proxy Manager, Traefik...) | [Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy) |
 | Photos in a folder on this machine or a NAS share, and a reverse proxy in Docker | [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy) |
-| No reverse proxy: reach it at `http://192.168.1.50` on your home network | [Stack 3](#stack-3-no-reverse-proxy-port-80) |
+| No reverse proxy: reach it at `http://192.168.50.50` on your home network | [Stack 3](#stack-3-no-reverse-proxy-port-80) |
 
 <a id="portainer-step-1-the-image"></a>
 
@@ -477,7 +479,7 @@ to the service to run the server as that user, and use the same numbers in the m
 
 For a server on your home network, reached over plain `http://` at its address (see
 [Route C](#route-c-a-box-on-your-home-network) for what that means). Port 80 on the server is published; use
-`"8080:80"` if something else already has port 80, and the address becomes `http://192.168.1.50:8080`.
+`"8080:80"` if something else already has port 80, and the address becomes `http://192.168.50.50:8080`.
 
 ```yaml
 services:
@@ -532,10 +534,10 @@ http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD
 ```
 
 Put your server's address in place of `YOUR-SERVER-ADDRESS`: `https://forecast.example.com/setup?code=7KQ-M3X-9TD`
-behind NPM, or `http://192.168.1.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
+behind NPM, or `http://192.168.50.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
 [First run](#first-run-set-it-up-in-the-browser). From a device on your home network the setup page may not even
-ask for the code. In the photos step, a cloud user sees "No photos here yet": that's the empty
-placeholder, and it's expected. Click **Continue**, finish setup, then connect the cloud storage:
+ask for the code. In the photos step, a cloud user is asked **How will you add your photos?**: the placeholder
+folder is empty, and that's expected. Click **They're on a NAS or in the cloud**, finish setup, then connect the storage:
 [Photos from cloud storage](#photos-from-cloud-storage).
 
 <a id="portainer-commands"></a>
@@ -556,7 +558,7 @@ docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups
 
 #### The models, into the data volume
 
-Press **Download models** in the setup page's **Animal detection** step (or **Settings → Advanced → Detection models**). That's
+Press **Download models** in the setup page's **Find the animals in your photos?** step (or **Settings → Advanced → Detection models**). That's
 all: the server downloads them (about 390 MB, from this project's GitHub release), checks them and puts them in
 `/data/models`, inside the data volume, so nothing is kept on the host. No terminal, no restart. Portainer's
 console (**Containers → cheaphunter-forecast → Console → Connect**) works too: `chforecast models download`.
@@ -564,7 +566,7 @@ console (**Containers → cheaphunter-forecast → Console → Connect**) works 
 For a server without internet access, see
 [Instead: build or copy them yourself](#instead-build-or-copy-them-yourself-offline-servers).
 
-**What you should see:** the step says "Ready: your server can spot animals and tell species apart", and
+**What you should see:** the step says "Your server can spot animals and tell species apart", and
 **Settings → Status** says **Animal spotting: ready**. Since the models are in the data volume,
 `chforecast backup --models` (in the console) includes them in a backup ([Backups](#backups)).
 
@@ -601,13 +603,12 @@ admin access key, cloud sign-ins and models) or `cheaphunter-internal-storage` (
 
 A new server has no owner: until someone sets it up, it answers only the setup page, `/api/v1/health` and its own
 page files, and every other request gets "setup not finished". The first person who proves it's theirs becomes the
-admin. The whole setup happens in your browser, on a phone or a computer, in about five minutes.
+admin. The whole setup happens in your browser, on a phone or a computer, in a few minutes.
 
 **What you need:** the setup link (from the installer, or from the server's log: in Portainer, **Containers →
 cheaphunter-forecast → Logs**), or a phone or computer on the same home network as the server.
 
-On a keyboard, **Enter** in a box saves the step and moves on (like **Save and continue**), and each new step starts
-at its heading, so a screen reader reads the question first.
+On a keyboard, **Enter** in a box saves the step and moves on, like **Continue**.
 
 ### Open the setup page
 
@@ -616,9 +617,9 @@ Pick **one** way in:
 - **The setup link** from the installer or the server's log, `https://your-server/setup?code=XXX-XXX-XXX`. Open it
   (or scan the installer's QR code with your phone's camera). The code is filled in already: click **Continue**.
 
-  <img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button">
+  <img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome, the setup code filled in from the link, where to find it, and a Continue button">
 
-- **From your home network, no code:** open the server's address (for example `http://192.168.1.50/`) from a phone
+- **From your home network, no code:** open the server's address (for example `http://192.168.50.50/`) from a phone
   or computer on the same network as the server. The page offers **Set up this server** straight away: click it.
 
   <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
@@ -636,7 +637,7 @@ you try to connect before setup is finished, the app says the server isn't set u
 
 <img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to connect before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
 
-Then seven short steps, made for a phone as much as a computer. A bar at the top shows how far you are; **Back**
+Then seven short steps, made for a phone as much as a computer. The top of the page says which step you're on; **Back**
 goes to the previous step.
 
 ### Step 1 of 7: where are your cameras?
@@ -644,15 +645,14 @@ goes to the previous step.
 **Needed for the forecast, and it can't be skipped:** sunrise, sunset, shooting light, the weather and the typical
 rut date for your area all come from this location. Without it there's no forecast for the coming week.
 
-<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue">
+<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, one box with 33.30, -108.45 pasted, Continue, and a link to restore a backup instead">
 
 1. Tap **Use my location** if you're near your cameras. Your browser asks for permission: allow it. (The button
-   only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about 1 km)
-   on your device and sent only to your own server.
-2. Or type the **latitude** and **longitude**. To find them, press and hold on the spot in your phone's map app: it
-   shows two numbers like `33.30, -108.45` (the second is negative everywhere in the US). Copy them and paste
-   into either box: both fill.
-3. Tap **Save and continue**.
+   only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about half a
+   mile) on your device and sent only to your own server.
+2. Or paste the spot. To find it, press and hold it in your phone's map app: it shows two numbers like
+   `33.30, -108.45` (the second is negative everywhere in the US). Copy both and paste them into the box.
+3. Tap **Continue**.
 
 Not sure of the exact spot? A rough one is fine (the town nearest your cameras will do), and you can change it later
 in **Settings → Location & time**. It's saved for your first property too, and the last step shows that property's
@@ -665,10 +665,10 @@ rounded to about 10 km, the time zone and a date range ([weather data by Open-Me
 
 ### Step 2 of 7: your time zone
 
-<img src="images/setup-timezone.webp" width="300" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list">
+<img src="images/setup-timezone.webp" width="300" alt="Step 2 of 7, What time zone are the cameras in? A drop-down list with Mountain (Denver) picked, Continue and Back">
 
-It's guessed from your device. If it's wrong, type a city in the search box (`denver`, `chicago`, `new york`) and
-pick it from the list. Tap **Save and continue**.
+It's picked from your device. If the cameras are somewhere else, choose their time zone from the list (the US ones
+come first). Tap **Continue**. When `TZ` is set in `.env`, the step only shows it.
 
 You can change it later in **Settings → Location & time**. Changing it fetches the weather again, re-works
 dawn/day/dusk/night and updates the times of cameras whose clock is set to always-DST or always-standard time:
@@ -677,34 +677,35 @@ only gives the starting value.)
 
 ### Step 3 of 7: your server's address
 
-<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Where will your phone use it? Only at home, on my Wi-Fi is picked, with the address your phone will use and a Change link; below it Anywhere (I have a web address) and Not sure? Pick Only at home. You can change it later."> <img src="images/setup-address-anywhere.webp" width="300" alt="The same step with Anywhere (I have a web address) picked: the Your web address box, a warning about plain http:// off the home network, and the link to use the app away from home">
+<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Where will your phone use it? Only at home, on my Wi-Fi is picked, with the address your phone will use and a Change link; the other choice is Anywhere, and Set it later is at the bottom"> <img src="images/setup-address-anywhere.webp" width="300" alt="The same step with Anywhere picked: the Your web address box with an http:// address, and a red warning that it isn't encrypted: set up https before you use it">
 
 It asks **Where will your phone use it?** This is the address the CheapHunter app will use (`PUBLIC_URL`), and it
 goes into the pairing QR code.
 
-- **Only at home, on my Wi-Fi** (picked for you): it fills in your server's home address, like
-  `http://192.168.1.50:8911`. Tap **Save and continue**. Wrong address? Tap **Change** and type the one your phone
+- **Only at home, on my Wi-Fi** (picked for you): it shows your server's home address, like
+  `http://192.168.50.50`. Tap **Continue**. Wrong address? Tap **Change** and type the one your phone
   uses on your Wi-Fi (your router's list of devices shows it). The connection at home isn't encrypted, so the app
   asks you to OK it once.
-- **Anywhere (I have a web address):** type your `https://` address, like `https://forecast.example.com`. The page
+- **Anywhere:** type your `https://` address, like `https://forecast.example.com`. The page
   warns about `http://` off your home network, and about `localhost` or `127.0.0.1` (they only work on the server
   itself). No web address yet? Set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https),
   [a reverse proxy](reverse-proxy.md) or Tailscale), or pick **Only at home** for now.
 
-Not sure? Pick **Only at home**. You can change it later in **Connect your phone → Change the server's
-address → Public address**, or tap **Set it later**.
+Not sure? Pick **Only at home**, or tap **Set it later**. You can change it in **Connect your phone → Change the
+server's address → Public address**.
 
 ### Step 4 of 7: your photos
 
-<img src="images/setup-photos.webp" width="300" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
+<img src="images/setup-photos.webp" width="300" alt="Step 4 of 7, Are these your cameras? The server found photos in water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-photos-empty.webp" width="300" alt="The same step on a server with no photos, How will you add your photos? Four choices: upload, SD cards, copy over the home network, a NAS or the cloud; Decide later and Back below">
 
 It lists the camera folders in `/photos` and how many photos each holds. If they look right, tap **Looks right**.
 
-- **No photos yet?** It says "No photos here yet" and asks how you'll add them (upload them, SD cards in the server,
-  copy them over your home network, or a NAS or the cloud): pick one and finish setup, and the page opens where you
-  do it. How to add a folder to Docker is folded under **Advanced**; tap **Check again** once it's there.
+- **No photos yet?** It asks **How will you add your photos?** (upload them, SD cards in the server, copy them over
+  your home network, or a NAS or the cloud). Pick one: when setup is done, the place for it opens. Or tap
+  **Decide later**. To add a folder to Docker, see
+  [A folder on the machine](#a-folder-on-the-machine-or-a-nas-share).
 - **Photos elsewhere** (your NAS, Nextcloud, S3, Google Drive, OneDrive)? This step finds nothing, which is
-  expected: tap **Continue** (or the **They're on a NAS or in the cloud** tile), finish setup, then connect your storage: see
+  expected: tap **They're on a NAS or in the cloud**, finish setup, then connect your storage: see
   [Photos from cloud storage](#photos-from-cloud-storage) and [sources.md](sources.md).
 
 Each top folder becomes one camera; you can give
@@ -713,46 +714,46 @@ one faces and how wide it sees ([camera facing](howto/set-camera-facing-and-fiel
 
 ### Step 5 of 7: which animals live where your cameras are?
 
-<img src="images/setup-species.webp" width="300" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest checked, black bear and elk unchecked, and a note that you can change it later in Settings">
+<img src="images/setup-species.webp" width="300" alt="Step 5 of 7, Which animals live where your cameras are? A checklist with turkey, coyote, raccoon and the rest checked, black bear and elk unchecked">
 
 A checklist of the species the classifier knows, all checked. **Uncheck** the ones that don't live there (no bears,
 say, or no armadillos): the classifier then never picks them, so a raccoon at night isn't counted as a bear. Deer
-and "not an animal" are always on. Not sure? Leave it checked. Tap **Save and continue**. You can change it later in
-**Settings → Animals**.
+aren't on the list, because they always count. Not sure? Leave it checked. Tap **Continue**. You can change it later
+in **Settings → Animals**.
 
-### Step 6 of 7: animal detection (download the models)
+### Step 6 of 7: find the animals in your photos?
 
-<img src="images/setup-models.webp" width="300" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 390 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="300" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
+<img src="images/setup-models.webp" width="300" alt="Step 6 of 7, Find the animals in your photos? A one-time download of about 390 MB, with Download models, Do it later and Back"> <img src="images/setup-models-progress.webp" width="300" alt="Step 6 of 7 while downloading: a progress bar and Downloading, with the percent done. It keeps going while you finish setup.">
 
-1. Tap the big **Download models** button. It's a one-time download of about 390 MB.
-2. Watch the progress bar: it shows the percentage and about how much time is left (a few minutes on a fast
-   connection). You can go on to the next step, or close the page: the server keeps downloading.
+1. Tap **Download models**. It's a one-time download of about 390 MB.
+2. A bar shows how far along it is (a few minutes on a fast connection). You don't have to wait: the server keeps
+   downloading while you finish setup, or if you close the page.
 3. Tap **Continue**.
 
 Photos wait in the queue until the models are in; the server starts using them by itself, with no restart
-([step 3](#3-install-the-models)). You can also **Skip for now** and do it later in **Settings → Advanced → Detection models**.
-**Download stopped?** Tap **Try again**: it carries on where it stopped.
+([step 3](#3-install-the-models)). You can also tap **Do it later** and find it in **Settings → Advanced → Detection models**.
+**Download stopped?** Start it again: it carries on where it stopped.
 
 ### Step 7 of 7: save your admin access key
 
-<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the pairing QR code, the admin access key hidden with Show and Copy, Save key as a file, Print it, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast">
+<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, Save your key: the admin access key hidden, Save it as a file, Copy and Show, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast"> <img src="images/setup-finished.webp" width="300" alt="The new pages right after setup: the Forecast screen with The server hasn't processed any photos yet, and This week, Season log, Patterns and Settings along the bottom">
 
-1. **Save your admin access key now.** Tap **Save key as a file** (a small text file with the key, your server's address
-   and a reminder to keep it safe), **Print it**, or **Copy** it into a password manager. It's the key to everything
-   on your server: you need it to sign in from another browser. The file and the printout are made on your device:
-   nothing is sent anywhere.
-2. **Open my forecast** stays faded until you've saved the key: a save or print button does it, or check
+1. **Save your admin access key now.** Tap **Save it as a file** (a small text file with the key), or **Copy** it into
+   a password manager. It's the key to everything on your server: you need it to sign in from another browser. The
+   file is made on your device: nothing is sent anywhere.
+2. **Open my forecast** stays faded until you've saved the key. Saving the file does it. If you copied the key, check
    **I saved my key somewhere safe**.
-3. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
-   later from **Connect your phone** at the top of the web app.
-4. Tap **Open my forecast**. This browser is signed in already.
+3. Tap **Open my forecast**. This browser is signed in already.
 
 The page also reminds you: forecasts are a guide, not a promise, and not legal advice. Check your state's regulations
 on seasons, legal shooting hours, baiting and trail cameras.
 
-On a computer it's the same page, centered.
+**Setup ends in the server's new pages**, which look like the CheapHunter app. The rest of this guide, and its
+pictures, show the **older pages**, which your server's own address opens. To follow along, tap **Settings → Open the
+older pages**. Both show the same photos and settings, and you can use either one:
+[open the new pages, and get back](howto/open-the-new-pages.md).
 
-**What you'll see next:** a mostly empty report with a notice about the models or the photos waiting. That's
+**What you'll see next:** a mostly empty forecast, and in the older pages a Getting started card. That's
 normal for a new server: see [your first look at a new server](howto/first-look-at-a-new-server.md).
 
 Nothing is contacted during setup but your own server (and GitHub, for the model download): the location stays
@@ -785,7 +786,7 @@ or an IPv6 `fd..` address). Some connections look private without being from you
   `TRUSTED_PROXIES`.
 - **Carrier-grade NAT and Tailscale addresses** (`100.64.0.0/10`), loopback and link-local addresses.
 
-So a phone on your Wi-Fi opening `http://192.168.1.50/`, or a home-network visitor through Nginx Proxy Manager in
+So a phone on your Wi-Fi opening `http://192.168.50.50/`, or a home-network visitor through Nginx Proxy Manager in
 Docker, gets in without the code; the internet, a tunnel's visitors and Docker's IPv6 forwarding don't. Behind a
 cloud load balancer that hides the visitor's address (one that connects from a private address without
 `X-Forwarded-For`), set `SETUP_ALLOW_LAN=false`.
@@ -845,10 +846,10 @@ ends with copying an address from the browser's address bar back into the page, 
 **1. Start without a photo folder.** Install with no photo folder: leave `PHOTO_DIR` in `.env` empty (or answer
 the installer's photo question with the default), or use the `no-photos` volume in Portainer
 ([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). Then `/photos` is an empty placeholder. In the setup
-page's **Your photos** step that shows as "No photos here yet". That's expected: click
-**Continue** and finish setup.
+page's photos step it asks **How will you add your photos?** That's expected: click
+**They're on a NAS or in the cloud** and finish setup: the page to connect it opens.
 
-**2. Open Settings → Photos → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
+**2. Open Settings → Photos → Photo source.** (These steps show the [older pages](howto/open-the-new-pages.md).) The
 first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and asks **Where are
 your trail-camera photos?**: big tiles for **Google Drive**, **OneDrive** and **On this computer**, and every other
 service (Paste a share link, Your own server or NAS, Nextcloud or ownCloud, Bucket storage (S3)) under **More choices
@@ -959,7 +960,7 @@ server ships a small starter classifier (zero-shot, built from BioCLIP 2) that n
 the other common visitors. You can then teach it bucks and does for your own cameras on the web app's **Teach**
 page ([user guide](howto/teach-it-bucks-and-does.md)).
 
-**The easy way: one tap.** You may have done this already in the setup page's **Animal detection** step. If not:
+**The easy way: one tap.** You may have done this already in the setup page's **Find the animals in your photos?** step. If not:
 
 1. In the web app, open **Settings**, then find the **Detection models** card.
 
@@ -969,8 +970,6 @@ page ([user guide](howto/teach-it-bucks-and-does.md)).
 3. Wait. A progress bar shows how far along it is and about how long is left (a few minutes on a fast connection).
    You can close the page meanwhile: the server keeps downloading, and starts using the models by itself as soon as
    they're in place. **No restart.**
-
-   <img src="images/setup-models-progress.webp" width="300" alt="The download in progress: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
 
 4. **If the connection drops** (or you pressed **Stop**), click **Try again**: it carries on where it stopped.
 
@@ -1004,7 +1003,7 @@ location or your photos is sent ([data sources](data-sources.md#github-model-dow
 | `embedder.onnx` (345 MB) | The older BioCLIP image encoder | No longer downloaded. A server updated from an older version keeps using it until BioCLIP 2 is in, then moves over by itself ([how-to](howto/see-photos-checked-again.md)). |
 | `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. It's never downloaded or published. |
 
-**What you should see:** the **Animal detection** step says "Ready: your server can spot animals and tell species
+**What you should see:** the **Detection models** card says "Ready: your server can spot animals and tell species
 apart", **Settings → Status** says **Animal spotting: ready**, and the "animal-spotting models aren’t installed yet" banner is gone.
 Photos start being processed; the page updates as they finish, with species names (deer, turkey, raccoon...).
 Photos processed before the embedder was installed get their species in the background, a few at a time. The
@@ -1056,7 +1055,7 @@ The server notices new files within a minute and loads them, **no restart needed
 log says why (a file it can't read: run the `chown` again).
 
 A local mirror works too: put both releases' files in one folder on any web server you run and set `CHF_MODELS_URL`
-(e.g. `CHF_MODELS_URL: http://192.168.1.10/models` under the service's `environment:`). **Download models** then
+(e.g. `CHF_MODELS_URL: http://192.168.50.10/models` under the service's `environment:`). **Download models** then
 fetches from there only, and still checks every file's SHA-256.
 
 <a id="models-in-a-folder-on-the-host"></a>
@@ -1077,7 +1076,7 @@ The browser you set the server up with is signed in already. To sign in from ano
 1. Open the server's address:
    - Route A: `https://203-0-113-5.sslip.io/` (or your domain)
    - Route B: `https://forecast.example.com/`
-   - Route C: `http://192.168.1.50/`
+   - Route C: `http://192.168.50.50/`
 2. Pick **This is my server** (it's picked already). The key it asks for is the **admin access key** you saved at the end of setup.
 
    ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
@@ -1157,7 +1156,7 @@ Using the forecast in the app (cameras, the season log, share keys, offline) is 
 
 - *The app says the server isn't set up yet:* finish [First run](#first-run-set-it-up-in-the-browser) in a
   browser first.
-- *It can't reach the server:* is the phone on the same network (for a home address like `192.168.1.50`), or on
+- *It can't reach the server:* is the phone on the same network (for a home address like `192.168.50.50`), or on
   mobile data for an internet address? Open the same address in the phone's browser to check.
 - *The key isn't accepted:* someone pressed **New access key** since the code was shown. Reload the pairing card and
   scan again.
@@ -1206,7 +1205,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
    properties or cameras they may see. A whole property covers every camera on it, including cameras you add later.
 5. Click **Make a key to send**.
 
-   ![The share card: + Share with a buddy, the form with Cousin typed in, Best times to hunt and Which days animals came checked with the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
+   ![The share card: + Share with a buddy, the form with Cousin typed in, Best times to hunt and Which days animals came checked with the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send; below it the Hunting buddy, Neighbor and Photo buddy rows, each with what it can see and never used](images/settings-share-keys.webp)
 
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
@@ -1247,7 +1246,7 @@ key don't see these screens.
      choose. **Copy** puts the same message on the clipboard.
 8. Tap **Done** when they have it.
 
-   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Forecast, all cameras), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons"> <img src="images/app-share-sheet.webp" width="320" alt="The phone's share sheet with the message: Here's a read-only key for my CheapHunter Forecast server, how to paste it in the app, and the start of the pairing text; the apps to send it with are below">
+   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Best times to hunt, all my places), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons">
 
 ### For the person you're sharing with: pair with the key
 
@@ -1363,7 +1362,7 @@ system card; it's small, and keeping it there means the server still starts if t
 
 | | |
 |---|---|
-| Server | the server's address on your home network, e.g. `192.168.1.50` |
+| Server | the server's address on your home network, e.g. `192.168.50.50` |
 | Port | `2222` (`SFTP_PORT` in `.env` changes it) |
 | User name | `upload` |
 | Password | the one shown when you turned it on |
@@ -1379,7 +1378,7 @@ skipped), and the Import card and the phone app show the upload as it happens.
 server**; or Solid Explorer), then copy photos from the camera's card reader or your gallery into a camera folder.
 iPhone: the Files app can't do SFTP; a file manager such as FE File Explorer or Secure ShellFish can. **From a
 computer:** WinSCP or FileZilla (Windows), FileZilla or Cyberduck (Mac), or the Linux file manager with the address
-`sftp://upload@192.168.1.50:2222`. These are examples of free apps, in no order; none is endorsed, and any SFTP app
+`sftp://upload@192.168.50.50:2222`. These are examples of free apps, in no order; none is endorsed, and any SFTP app
 works.
 
 ![The SFTP inbox's connection details](images/settings-sftp-connect.webp)
@@ -1499,18 +1498,18 @@ web app win over `.env`, as always.
 
 ### Move to a new server
 
-A new server's setup wizard offers the restore right after you've proved it's yours (the setup code, or your home
+A new server's setup offers the restore right after you've proved it's yours (the setup code, or your home
 network):
 
 1. Open the setup link of the new server and continue past the first page.
 2. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
-3. Choose the backup file, type its password, click **Restore from a backup…** and then **Replace everything**.
+3. Under **Restore a backup**, choose the backup file, type its password, click **Restore** and then **Replace everything**.
 4. The server restarts with the old server's settings, and setup counts as done. Sign in with the **old** server's
    admin access key. The CheapHunter app keeps working once the new server is at the same address; if the address
    changed, set it as **Public address** in **Connect your phone → Change the server's address** and pair again
    from the same card.
 
-<img src="images/setup-restore.webp" width="300" alt="The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, and the Restore from a backup button, with Back to setup">
+<img src="images/setup-restore.webp" width="300" alt="The Backup & restore page a new server opens from setup, on a phone: under Restore a backup, Choose File, the backup password and the Restore button">
 
 <details>
 <summary><b>Advanced: from the terminal</b> (nightly backups, scripts, a server without a browser)</summary>

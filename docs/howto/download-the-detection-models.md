@@ -8,7 +8,7 @@ order: 10
 image: settings-models-download.webp
 disclaimers: privacy
 ---
-The server needs two AI models to find animals in photos. If you did this in the setup wizard, there's nothing to
+The server needs two AI models to find animals in photos. If you did this during setup, there's nothing to
 do here.
 
 1. Press **Download models** on the notice at the top of the page (or in the **Getting started** card), or open

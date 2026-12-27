@@ -3,6 +3,9 @@
 #
 #   tools/screenshots/shoot.sh [OUT_DIR]          (default: docs/images)
 #
+# SHOTS_ONLY="setup phone" runs only these parts (web, howto, guest, new, setup, phone), without the layout check.
+# The setup and new-pages shots need the new pages: tools/build_next_ui.sh /path/to/cheapHunter first.
+#
 # Optional phone shots: CHEAPHUNTER_APP=/path/to/cheapHunter (a checkout with a built web app in dist/, from
 # `npm run build:web`) also serves that build locally with `vite preview` and pairs it with the demo server.
 #
@@ -19,6 +22,10 @@ PORT=${SHOTS_PORT:-8765}
 WIDTH=${SHOTS_WIDTH:-1280}
 QUALITY=${SHOTS_QUALITY:-80}
 
+ONLY=" ${SHOTS_ONLY:-} "
+want() { [[ $ONLY == "  " || $ONLY == *" $1 "* ]]; }
+[[ -n ${SHOTS_LAYOUT_ONLY:-} || -f $ROOT/src/chforecast/webui/index.html ]] || {
+    echo "the new pages aren't built: run tools/build_next_ui.sh /path/to/cheapHunter first" >&2; exit 1; }
 command -v node >/dev/null || { echo "needs node and npm" >&2; exit 1; }
 command -v magick >/dev/null || { echo "needs ImageMagick 7 (magick) for the WebP conversion" >&2; exit 1; }
 [[ -x $PY ]] || { echo "no Python venv at $PY: set PYTHON=/path/to/python (with this repo installed)" >&2; exit 1; }
@@ -118,6 +125,7 @@ start_demo() {
 }
 start_demo
 
+if [[ $ONLY == "  " ]]; then
 # Layout check first (layout.cjs): nothing may stick out of a Settings card or the setup wizard at 360 to 1280 px.
 # It claims its own new, unclaimed server (empty data folder, like the setup server below), so the setup shots
 # still start from an unclaimed one. SHOTS_LAYOUT_ONLY=1 stops after the check.
@@ -141,17 +149,22 @@ rm -rf "$WORK/data"
 mv "$WORK/data-clean" "$WORK/data"
 start_demo
 
+fi
+
 echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"
-NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
+export NODE_PATH="$TOOLS/node_modules"
+want web && node "$ROOT/tools/screenshots/shoot.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
 # the How to page (/howto): searched, and one how-to opened
-NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/howto.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
+want howto && node "$ROOT/tools/screenshots/howto.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
 # the shared view: what a share key opens on the web page
 # (SHOTS_COMPARE=DIR also saves the owner's page next to the shared view's, full page, to look at side by side)
 [[ -z ${SHOTS_COMPARE:-} ]] || mkdir -p "$SHOTS_COMPARE"
-COMPARE_DIR=${SHOTS_COMPARE:-} ADMIN_TOKEN=$API_TOKEN \
-    NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
+want guest && COMPARE_DIR=${SHOTS_COMPARE:-} ADMIN_TOKEN=$API_TOKEN \
+    node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
+# the new pages (/next/): This week on a computer and a phone, and the way back
+want new && node "$ROOT/tools/screenshots/newpages.cjs" "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK"
 if [[ -n ${SHOTS_COMPARE:-} ]]; then
     for f in "$SHOTS_COMPARE"/*-owner.png; do
         b=${f%-owner.png}
@@ -171,19 +184,18 @@ for _ in $(seq 60); do
     curl -fs "http://127.0.0.1:$SETUP_PORT/api/v1/health" >/dev/null 2>&1 && [[ -s $WORK/setup-data/setup_code ]] && break
     sleep 0.5
 done
-NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/setup.cjs" \
-    "http://127.0.0.1:$SETUP_PORT" "$(cat "$WORK/setup-data/setup_code")" "$WORK/png" "$WORK/setup-profile" "$WORK"
-
-if [[ -n ${CHEAPHUNTER_APP:-} ]]; then
+# (the phone comes first: one of its pictures is of a server that isn't set up yet, and setup.cjs sets it up)
+if [[ -n ${CHEAPHUNTER_APP:-} ]] && want phone; then
     [[ -f $CHEAPHUNTER_APP/dist/index.html ]] || { echo "no $CHEAPHUNTER_APP/dist: run npm run build:web there first" >&2; exit 1; }
     echo "==> Phone app from $CHEAPHUNTER_APP/dist on 127.0.0.1:$APP_PORT"
     # vite preview only serves dist/ (with the single-page-app fallback); it writes nothing
     (cd "$CHEAPHUNTER_APP" && exec npx vite preview --host 127.0.0.1 --port "$APP_PORT" --strictPort) >"$WORK/app.log" 2>&1 &
     APP=$!
     for _ in $(seq 60); do curl -fs "http://127.0.0.1:$APP_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
-    NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/phone.cjs" \
-        "http://127.0.0.1:$APP_PORT" "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/phone-profile"
+    node "$ROOT/tools/screenshots/phone.cjs" "http://127.0.0.1:$APP_PORT" "http://127.0.0.1:$PORT" "$API_TOKEN" \
+        "$WORK/png" "$WORK/phone-profile" "http://127.0.0.1:$SETUP_PORT"
 fi
+want setup && node "$ROOT/tools/screenshots/setup.cjs" "http://127.0.0.1:$SETUP_PORT" "$(cat "$WORK/setup-data/setup_code")" "$WORK/png" "$WORK"
 
 echo "==> Converting to WebP in $OUT"
 for f in "$WORK"/png/*.png; do

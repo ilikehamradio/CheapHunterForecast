@@ -73,7 +73,6 @@ setup/01-open.md
 setup/02-location.md
 setup/03-time-zone.md
 setup/04-address.md
-setup/05-drive.md
 setup/06-photos.md
 setup/07-animals.md
 setup/08-models.md
@@ -92,7 +91,7 @@ upload/03-pick.md
 upload/04-warning.md
 upload/05-done.md
 
-== tidy | Loose photos at the top | ../../user-guide.md#folders--cameras
+== tidy | Loose photos at the top | ../../howto/pick-the-camera-for-each-folder.md
 tidy/01-offer.md
 tidy/02-warning.md
 tidy/03-progress.md

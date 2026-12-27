@@ -9,6 +9,9 @@ under **More choices for tech folks**.
 
 <img src="../../images/settings-storage-picker.webp" width="560" alt="Where are your trail-camera photos? Three big tiles: Google Drive, OneDrive and On this computer, and More choices for tech folks (NAS, Nextcloud, SFTP, S3…) folded below">
 
+> These steps and pictures show the server's **older pages**. If your screen looks like the CheapHunter app instead,
+> tap **Settings → Open the older pages** first.
+
 ## At home
 
 - [A USB drive on the server (Raspberry Pi) →](drive.md)

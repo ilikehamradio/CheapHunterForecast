@@ -17,7 +17,7 @@ Admin access key only.
    **Status**, just below. Tap it for the steps: the server's own [Update the server](update-the-server.md) page opens in
    your browser. Tap its **✕** to hide it until the next version is out (the web banner's ✕ is separate).
 
-![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.33 is out (you have 0.1.32), tap for the steps, with its X to hide it](../images/app-update-check.webp)
+![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.30 is out (you have 0.1.29), tap for the steps, with its X to hide it](../images/app-update-check.webp)
 
 - The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
   ([more](get-told-when-a-new-version-is-out.md)).

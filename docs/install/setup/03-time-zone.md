@@ -1,15 +1,15 @@
 <!-- nav -->
-[Start](../start.md) › [Set it up in the browser](README.md) › **Step 3 of 9**
+[Start](../start.md) › [Set it up in the browser](README.md) › **Step 3 of 8**
 <!-- /nav -->
 
 # Your time zone
 
-It's guessed from your device. If it's wrong, type a city (`denver`, `chicago`, `new york`) and pick it. Tap
-**Save and continue**.
+It's picked from your device. If your cameras are somewhere else, choose their time zone from the list. Tap
+**Continue**.
 
-<img src="../../images/setup-timezone.webp" width="320" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list">
+<img src="../../images/setup-timezone.webp" width="320" alt="Step 2 of 7, What time zone are the cameras in? A drop-down list with Mountain (Denver) picked, Continue and Back">
 
-**What you'll see:** your time zone highlighted.
+**What you'll see:** your time zone in the box, with the US ones at the top of the list.
 
 <details>
 <summary>Change it later?</summary>

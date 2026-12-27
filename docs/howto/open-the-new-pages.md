@@ -16,13 +16,20 @@ the CheapHunter app. Both show the same photos, cameras and forecast, and you ca
    **Detection and counting**.
 3. Turn on **Open the new pages first** and click **Save**.
 
-![This week in the new pages: the days ahead, with the main screens in the menu](../images/new-pages.webp)
+![This week in the new pages on a computer: the menu on the left, When deer are moving, and Deer times, last 14 days](../images/new-pages.webp)
 
 To go back:
 
-1. In the new pages, open **Settings → Advanced** and turn off **Open these pages first**. It saves by itself.
-2. To see the older pages just once, tap **Settings → Open the older pages**.
+- **Just now:** in the new pages, tap **Settings → Open the older pages**. On a phone it's near the bottom of the list.
+- **For good, if you turned the switch on:** in the new pages, open **Settings → Advanced** and turn off **Open these
+  pages first**. It saves by itself.
 
+![The new pages on a phone: the Forecast screen, with This week, Season log, Patterns and Settings along the bottom](../images/new-pages-phone.webp)
+
+![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](../images/new-pages-back.webp)
+
+- **Just set up a new server?** Setup ends in the new pages, even with the switch off. Your server's own address opens
+  the older ones.
 - The switch is **off** until you turn it on. Only the owner can change it.
 - **What changes:** the address of your server, your bookmarks and **Server settings** in the CheapHunter app open the
   new pages. A bookmark to one part, like Settings or the Season log, opens the same part there.

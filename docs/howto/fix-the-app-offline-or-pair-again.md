@@ -12,8 +12,8 @@ disclaimers: none
    was saved. Check your signal and the address; it picks up again once the server answers.
 2. **The server didn't accept this key** with **Pair again**: the key was changed or revoked. Ask the owner for a
    new one, or (as the owner) [pair again](pair-your-phone.md).
-3. **This server isn't set up yet**: finish [setup in the browser](set-up-a-new-server.md) first, then scan the
-   pairing code it shows.
+3. **This server isn't set up yet**: finish [setup in the browser](set-up-a-new-server.md) first. Then, in the
+   server's web page, click **Connect your phone** and scan that code ([how](pair-your-phone.md)).
 
 ![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Cheap Hunter keeps trying; then the Cameras: picker and the saved morning and evening counts](../images/app-offline.webp)
 
@@ -22,6 +22,6 @@ disclaimers: none
 
 ![The app after its share key was revoked: The server didn't accept this key, with a Pair again button](../images/app-revoked.webp)
 
-![The app before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows](../images/app-setup-required.webp)
+![The app before setup: This server isn't set up yet. Finish setup in your browser. Open the setup link from the server's log or the installer](../images/app-setup-required.webp)
 
 </details>
