@@ -19,6 +19,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 ![The Cameras card with one camera open: name, note, location and facing, and Photo times wrong? open with its Clock setting and Offset](../images/settings-cameras.webp)
 
+- **In the [new pages](open-the-new-pages.md)**, click the camera in **Settings → Cameras & properties**. The offset is
+  a list there, named **Photo times wrong?**: pick how many hours to add or take off.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
   until the date is right, and named in the forecast's notes in the Cheap Hunter app.

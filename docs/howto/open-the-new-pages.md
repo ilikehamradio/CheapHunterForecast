@@ -30,11 +30,22 @@ To go back:
 - A friend with a share key sees the new pages too, with only what you shared.
 - The older pages are always at your server's address with `/old` at the end.
 
+**Where things are in the new pages** (Settings has the same sections in both):
+
+- **This week**, **Season log**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
+- **Photos** and **Teach** are in **Settings**, and so are **How to** and **How it works**.
+- The **Cameras** list is at the top of **This week**, **Season log** and **Patterns**. The mix of cameras called
+  **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
+- Each camera's photo count and newest photo are in **Settings → Cameras & properties**.
+- Today's sunrise, sunset and moon: tap today under **Next 7 days**.
+- **Photo source** is **Where your photos are**, at the top of **Settings → Photos**. **Detection and counting** is
+  **Checking and counting**, in **Settings → Advanced**.
+
 <details>
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures still show the older pages; the settings have
-the same names in both.
+server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures show the older pages, with a line about the new
+pages where the steps differ.
 
 </details>

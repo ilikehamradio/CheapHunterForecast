@@ -206,12 +206,23 @@ To go back:
 - A friend with a share key sees the new pages too, with only what you shared.
 - The older pages are always at your server's address with `/old` at the end.
 
+**Where things are in the new pages** (Settings has the same sections in both):
+
+- **This week**, **Season log**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
+- **Photos** and **Teach** are in **Settings**, and so are **How to** and **How it works**.
+- The **Cameras** list is at the top of **This week**, **Season log** and **Patterns**. The mix of cameras called
+  **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
+- Each camera's photo count and newest photo are in **Settings → Cameras & properties**.
+- Today's sunrise, sunset and moon: tap today under **Next 7 days**.
+- **Photo source** is **Where your photos are**, at the top of **Settings → Photos**. **Detection and counting** is
+  **Checking and counting**, in **Settings → Advanced**.
+
 <details>
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures still show the older pages; the settings have
-the same names in both.
+server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures show the older pages, with a line about the new
+pages where the steps differ.
 
 </details>
 
@@ -470,6 +481,9 @@ the counts, the next 7 days, the season log, the patterns and the photos.
 - A pick that hasn't sent any photos yet says **No photos from** its name **yet**, with a **Show all properties**
   (or **Show all cameras**) button to go back to everything.
 - The browser remembers your choice.
+- **In the [new pages](#open-the-new-pages-first)** the list is at the top of **This week**, **Season log** and
+  **Patterns**. For a mix, pick **Pick cameras…**, check the ones you want and tap **Show**; the button by the
+  list opens it again. Your choice stays while the page is open; a reload goes back to everything.
 - Settings and Teach cover every camera, so the list isn't shown there.
 
 <details>
@@ -726,6 +740,8 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 - **Show copies** instead of **Delete copies**: the server can only read there (a shared link, Google Drive, OneDrive,
   a folder or login that's read-only), or nothing there is safe to delete. The list names the files, so you can
   delete them yourself.
+- **In the [new pages](#open-the-new-pages-first)**, each camera's photo count and newest photo are on its row in
+  **Settings → Cameras & properties**.
 - To rename a camera or fix its clock, see [rename a camera](#give-a-camera-a-friendly-name) and
   [fix a camera's clock](#fix-a-cameras-clock-daylight-saving-or-wrong-time).
 - No new photos from any camera? [Check that photos are being read](#check-that-the-server-is-reading-your-photos).
@@ -780,6 +796,9 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 - The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
   page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
   the calendar), so a bookmark or a link opens it.
+- **In the [new pages](#open-the-new-pages-first)**, the calendar counts every animal; pick one under **Animals spotted**
+  in the day you opened. That day also shows how long the cameras ran, the weather, sunrise and sunset, the moon and
+  the visits by hour. A small walking figure marks a day when someone was at a camera.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
 <details>
@@ -1940,6 +1959,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 ![The Cameras card with one camera open: name, note, location and facing, and Photo times wrong? open with its Clock setting and Offset](images/settings-cameras.webp)
 
+- **In the [new pages](#open-the-new-pages-first)**, click the camera in **Settings → Cameras & properties**. The offset is
+  a list there, named **Photo times wrong?**: pick how many hours to add or take off.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
   until the date is right, and named in the forecast's notes in the Cheap Hunter app.
@@ -1974,6 +1995,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 ![The Cameras card with a camera open: Location, the Facing and Field of view sliders with the small compass, Sees up to and Same spot as](images/settings-cameras.webp)
 
+- **In the [new pages](#open-the-new-pages-first)**, the direction, the width and **How far it sees** are lists to pick
+  from: click the camera in **Settings → Cameras & properties**.
 - The small compass shows a cone as wide as the field of view, pointing the way the camera faces (north is up).
 - Facing and field of view start as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - With a location and a facing, the server works out which cameras look at the same ground, so a deer that walks

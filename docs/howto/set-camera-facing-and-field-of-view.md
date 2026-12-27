@@ -21,6 +21,8 @@ disclaimers: none
 
 ![The Cameras card with a camera open: Location, the Facing and Field of view sliders with the small compass, Sees up to and Same spot as](../images/settings-cameras.webp)
 
+- **In the [new pages](open-the-new-pages.md)**, the direction, the width and **How far it sees** are lists to pick
+  from: click the camera in **Settings → Cameras & properties**.
 - The small compass shows a cone as wide as the field of view, pointing the way the camera faces (north is up).
 - Facing and field of view start as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - With a location and a facing, the server works out which cameras look at the same ground, so a deer that walks

@@ -23,6 +23,9 @@ the counts, the next 7 days, the season log, the patterns and the photos.
 - A pick that hasn't sent any photos yet says **No photos from** its name **yet**, with a **Show all properties**
   (or **Show all cameras**) button to go back to everything.
 - The browser remembers your choice.
+- **In the [new pages](open-the-new-pages.md)** the list is at the top of **This week**, **Season log** and
+  **Patterns**. For a mix, pick **Pick cameras…**, check the ones you want and tap **Show**; the button by the
+  list opens it again. Your choice stays while the page is open; a reload goes back to everything.
 - Settings and Teach cover every camera, so the list isn't shown there.
 
 <details>

@@ -1717,6 +1717,10 @@ docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # .env o
 docker compose exec forecast chforecast setup-link                       # then finish setup in the browser
 ```
 
+Building needs Docker's `buildx` part. Docker from docker.com has it; some Linux distributions have it as its own
+package (often `docker-buildx`). Without it the build stops with *"BuildKit is enabled but the buildx component is
+missing"* or a message about an invalid platform. Running a published image doesn't need it.
+
 `compose.dev.yml` only adds `build: .` to the published `docker-compose.yml`, so everything else (volumes, ports,
 the `https` profile) is identical. The image it builds gets the same `ghcr.io/...` name, so later plain
 `docker compose` commands use it, until a `docker compose pull` replaces it. Note that the volumes have fixed names:

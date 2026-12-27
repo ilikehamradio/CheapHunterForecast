@@ -28,6 +28,8 @@ disclaimers: none
 - **Show copies** instead of **Delete copies**: the server can only read there (a shared link, Google Drive, OneDrive,
   a folder or login that's read-only), or nothing there is safe to delete. The list names the files, so you can
   delete them yourself.
+- **In the [new pages](open-the-new-pages.md)**, each camera's photo count and newest photo are on its row in
+  **Settings → Cameras & properties**.
 - To rename a camera or fix its clock, see [rename a camera](rename-a-camera.md) and
   [fix a camera's clock](fix-a-camera-clock.md).
 - No new photos from any camera? [Check that photos are being read](check-that-photos-are-being-read.md).

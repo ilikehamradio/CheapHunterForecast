@@ -91,13 +91,14 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 
 - [x] See what the cameras saw: counts by part of the day, the last 14 days, the last daylight visit
 - [x] See the coming days, By day or Best first, and open one for its weather, moon and hours
-- [x] Pick which cameras or property count
+- [x] Pick which cameras or property count: all, one property, one camera, or a mix ("Pick cameras…")
 - [x] Log a visit to the stand
 - [x] See what needs a look (no location, photos waiting for a camera, a new version) and open the fix
 
 ### Season log
 
 - [x] Pick a month and a day and see what the cameras saw
+- [x] See that day's camera hours, weather, sun, moon, visits by hour, feeder drops, and when someone was at a camera
 - [x] Pick a range of days (last 7, 30, a custom range)
 - [x] Open a photo full screen and move to the next one
 - [x] Fix a wrong animal ("Wrong animal?"), also for look-alike photos the server offers
@@ -152,7 +153,9 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Add, rename and remove a property; set its location and rut date
 - [x] Rename a camera, write a note, pick its property and clock
 - [x] Make a camera the default camera
-- [x] Place a camera, set which way it faces and how wide it sees
+- [x] Place a camera, set which way it faces, how wide and how far it sees
+- [x] Fix a camera whose clock is some hours off ("Photo times wrong?")
+- [x] See how many photos each camera has and its newest one
 - [x] Say cameras watch the same spot (one, several, or let the server decide)
 - [x] Delete exact copies of photos after seeing what goes and what stays
 - [x] See the things that aren't animals (a stump, a bucket), remove one, say the camera was moved
@@ -190,15 +193,31 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Set up a new server from the setup link: the code, location, time zone, the phone's address, photos, animals,
       models, saving the key; or restore a backup instead
 
+## Small differences left on purpose or for later
+
+Found side by side on demo data at 1280 and 360 px. The numbers are the same on both; these are not:
+
+- Photos: the older cards also show the camera's temperature.
+- Patterns: the older strip of hours says the visits of each hour when pointed at; the new one shows the colors only.
+- Season log calendar: the older one follows the picked animal; the new one counts every animal, as in the app.
+- This week: the older page has a bar for today (sunrise, moon, next feeder drop); the new one shows a day's when it's
+  opened.
+- The older pages remember the picked cameras after a reload; the new ones go back to everything.
+- Some words are the phone's ("tap", "pinch to zoom", "kept on your phone").
+
 ## Before the older pages are retired
 
 - [ ] Every box above ticked, each checked side by side with the older pages on demo data and on a copy that
       matches a real first-time setup (no location, default time zone, nothing set).
+      Done on demo data, on an empty and a new server, and with 41 cameras: signing in, This week, Season log,
+      Patterns, Photos, Teach, share keys, upload, cameras, feeder, backup and restore, bringing in results, setup and
+      the switch. Still to do by hand with the real parts: cloud sign-in, a USB drive, the SD-card add-on, and the
+      offers that need the animal models (same-thing photos, things that aren't animals).
 - [x] The look of the new pages approved, the side menu included.
 - [x] The image builds the new pages itself: a Node build stage in the `Dockerfile`, pinned to one app commit
       (`APP_COMMIT`), and `/api/v1/health` says which app build it serves (`ui_build`). Before a release, the pin
       must name a commit that is in the app's public repository.
-- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they still show the
-      older ones; the new How to screen shows them as they are).
+- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they show the older ones,
+      with a line for the new pages where the steps differ; the new How to screen shows them as they are).
 - [x] The new day list (the counts, the week, By day | Best first) merged into the new pages.
 - [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).
