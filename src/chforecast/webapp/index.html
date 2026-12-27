@@ -111,10 +111,14 @@
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo">
   <button class="x" type="button" aria-label="Close">×</button>
+  <div class="lbvisit" id="lbvisit" role="group" aria-label="Visits" hidden><button class="pv" type="button" aria-label="Previous visit in the list">‹</button><span></span><button class="nv" type="button" aria-label="Next visit in the list">›</button></div>
   <button class="prev" type="button" aria-label="Previous photo">‹</button>
   <div class="stage"><img alt="">
     <div class="lbwait" hidden><i class="spinner" aria-hidden="true"></i><span class="msg">Loading photo…</span><span class="slow" hidden>Still fetching from your photo source…</span></div></div>
   <div class="cap"></div>
+  <div class="lbstrip" id="lbstrip" role="group" aria-label="The visit’s photos" hidden></div>
+  <p class="lbmore" id="lbmore" role="status" hidden></p>
+  <p class="lbonly ownonly" id="lbonly" hidden>Wrong animal? changes only this photo.</p>
   <div class="lbacts">
     <button class="btn ownonly" type="button" id="lbwrong">Wrong animal?</button>
     <button class="btn ownonly" type="button" id="lbday">Show this day</button>

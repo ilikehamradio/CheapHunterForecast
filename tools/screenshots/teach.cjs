@@ -66,13 +66,16 @@ async function main() {
   if (await d.locator('#photos [data-gal="buck"]').count()) await clipShot("web-bucks", "#photos", d.locator('#photos [data-gal="buck"] .shotbox').nth(5));
   const rare = '#photos [data-gal]:not([data-gal="buck"])';
   await clipShot("web-photos", rare, d.locator(rare + " [data-more]").first());
-  // the photo viewer: a busy day in the season log, then its first photo
+  // the photo viewer: a busy day in the season log, then a visit's photos
   await d.locator('#logview [data-view="calendar"]').click();        // the season log opens on the last 14 days
   await d.locator("#cal td.cd .cn").last().click();
   await d.locator("#daycard img").first().waitFor();
-  await d.locator("#daycard img").first().click();
-  await d.locator("#lightbox:not([hidden]) img").waitFor();
-  await d.waitForFunction(() => document.querySelector("#lightbox img").complete);
+  // a visit of several photos if the day has one: its small pictures are under the photo
+  const many = d.locator("#daycard a.shot:has(.nphotos)");
+  await ((await many.count()) ? many.first() : d.locator("#daycard a.shot").first()).click();
+  await d.locator("#lightbox:not([hidden]) .stage img").waitFor();
+  await d.waitForFunction(() => document.querySelector("#lightbox .stage img").complete && document.getElementById("lbmore").hidden
+    && [...document.querySelectorAll("#lbstrip img")].every((i) => i.naturalWidth));
   await d.waitForTimeout(300);
   await d.screenshot({ path: `${out}/web-lightbox.png`, animations: "disabled" });
   // Wrong animal? on a season-log day card: the picker opens right under the card (no pop-up). A tap on an animal

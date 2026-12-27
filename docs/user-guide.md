@@ -769,27 +769,34 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 ### Look at a photo full size
 
-*Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
+*Click any photo once; go through all of that visit's photos with ‹ and ›, a swipe or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
 
 1. Click any photo: in a season-log day or in **Photos**. One click is enough.
-2. It opens large, with its time and camera underneath.
-3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
-   you step on.
-4. Under the caption are three buttons:
+2. It opens large, with its own time, its camera and what the server took it for underneath.
+3. A card that says **5 photos** stands for a visit of 5: photos taken close together. It opens on the best one. Go
+   through all 5, oldest first, with **‹** and **›** beside the photo, a swipe, the left and right arrow keys, or a tap
+   on one of the small pictures. The line under the photo says where you are: **Photo 2 of 5**. You don't have to wait
+   for one to load before you step on.
+4. For the next card, use **‹ Visit 3 of 24 ›** at the top left (or the up and down arrow keys).
+5. Under the caption are three buttons:
    - **Wrong animal?** opens a picker under the photo: tap what it really is, and it counts as that right away
-     ([fix a wrong animal](#fix-a-wrong-animal)). **✕ Close** or Escape closes the picker and keeps the photo open.
+     ([fix a wrong animal](#fix-a-wrong-animal)). It changes only the photo you're looking at, never the rest of
+     the visit. **✕ Close** or Escape closes the picker and keeps the photo open.
    - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
    - **Download** saves the photo to your computer or phone.
-5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
+6. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
    opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, Photo 2 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](#teach-it-bucks-and-does) page.
 - A fix from **Wrong animal?** counts at once, and the server learns from it; the viewer stays on the photo and
   says what it counts as now. Picked the wrong one? Click **Wrong animal?** again.
+- A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
+  among them.
+- The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
@@ -835,12 +842,15 @@ Every photo comes through your server: the browser never links to your photo sto
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+- **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
+  go to the buck's photo ([look at a photo full size](#look-at-a-photo-full-size)), click **Wrong animal?** and tap
+  **Buck**. The card becomes **Buck + Doe**, and the does stay does.
 - **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
   for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
   **Turkey**, and that bird counts with the others.
@@ -2650,7 +2660,10 @@ this is the way to add a device from your phone).
   while the screen is open and never saved on the phone.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
   page in Safari for the photos.
-- **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from.
+- **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from. On
+  a photo opened full size it changes only that photo.
+- In the Android app, a card that says **5 photos** opens on its best one: swipe, tap **‹** or **›**, or tap a small
+  picture to see the others. **‹ Visit 3 of 24 ›** goes to the next card.
 - The app used to have a separate **Recent activity** screen; it's the Season log's **Last 14 days** now.
 
 > **Good to know**

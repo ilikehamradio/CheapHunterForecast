@@ -26,12 +26,15 @@ disclaimers: privacy, forecast-limits
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](../images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](../images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+- **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
+  go to the buck's photo ([look at a photo full size](look-at-a-photo-full-size.md)), click **Wrong animal?** and tap
+  **Buck**. The card becomes **Buck + Doe**, and the does stay does.
 - **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
   for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
   **Turkey**, and that bird counts with the others.

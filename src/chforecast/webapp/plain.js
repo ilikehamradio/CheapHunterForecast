@@ -170,6 +170,40 @@ function dayIndex(log) {
   DAYIX.set(log, {lists: keys.map(g => [g, own(log, g), (own(log, g) || []).length]), days});
   return days;
 }
+// ------------------------------------------------------------------ every photo of one visit (the photo viewer; the app's
+// visitPhotos.ts has the same rules). A card stands for a visit: v, its season log row, and g, its group. Its photos are
+// those counted in it: a sighting of one of the group's animals, in its time, at one of its cameras.
+const groupLabels = (g, DEER_KINDS) => g === "deer_all" ? DEER_KINDS : [g.startsWith("label:") ? g.slice(6) : g];
+// the second after a time as the server writes them ("2026-11-14T00:24:00", no zone): its lists end before their "to"
+const nextSecond = ts => new Date(Date.parse(ts + "Z") + 1000).toISOString().slice(0, 19);
+const visitQuery = v => "from=" + encodeURIComponent(v[0]) + "&to=" + encodeURIComponent(nextSecond(v[1])) + "&cameras=" + encodeURIComponent(v[3]) + "&limit=10000";
+const GUESSES = ["model", "zero-shot"];
+// the server's sightings (GET /api/v1/sightings) as photos, oldest first: [{id, t, cam, labels: [{label, count, conf,
+// checked}]}]. labels: only these animals (null: any). A row without a photo this viewer may open, or without a time,
+// is left out
+function visitPhotos(rows, labels) {
+  const by = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || !Number.isInteger(r.photo_id) || r.photo_id <= 0 || typeof r.ts !== "string" || isNaN(Date.parse(r.ts)) || typeof r.label !== "string" || !r.label) continue;
+    if (labels && !labels.includes(r.label)) continue;
+    let p = by.get(r.photo_id); if (!p) by.set(r.photo_id, p = {id: r.photo_id, t: r.ts, cam: String(r.camera || ""), labels: []});
+    if (p.labels.some(x => x.label === r.label)) continue;
+    p.labels.push({label: r.label, count: Number.isInteger(r.count) && r.count > 0 ? r.count : 1, conf: Number.isFinite(r.confidence) ? r.confidence : 0, checked: typeof r.id_source === "string" && !GUESSES.includes(r.id_source)});
+  }
+  return [...by.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : a.id - b.id);
+}
+// one photo's animals after a fix: kind (one of them; null: all of them) is label now; count: how many, if said. "Not an
+// animal", a person or a vehicle: that animal goes
+function fixedLabels(had, kind, label, count) {
+  const gone = had.filter(x => !kind || x.label === kind), left = had.filter(x => kind && x.label !== kind);
+  if (["none", "person", "vehicle"].includes(label)) return left;
+  const n = count || gone.reduce((s, x) => s + x.count, 0) || 1, same = left.find(x => x.label === label);
+  return left.filter(x => x !== same).concat({label, count: n + (same ? same.count : 0), conf: 1, checked: true});
+}
+// the kinds of deer in a visit's photos, in their usual order: ["buck", "doe"]
+const kindsIn = (photos, DEER_KINDS) => DEER_KINDS.filter(k => photos.some(p => p.labels.some(x => x.label === k)));
+// the part of a long strip of small pictures that's in view, with a few beside it: [first, one past the last]
+const inView = (left, width, step, n, extra) => [Math.max(0, Math.floor(left / step) - extra), Math.min(n, Math.ceil((left + width) / step) + extra)];
 // a group's visits starting on day d, oldest first
 const onDay = (log, g, d) => { const r = dayIndex(log).get(d); return (r && r.get(g)) || []; };
 // The Season log's ranges next to its calendar (the app's the same). It always opens on "14" (Last 14 days); the
@@ -358,6 +392,6 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
-root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, groupLabels, visitQuery, visitPhotos, fixedLabels, kindsIn, inView, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort, own, bare};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -980,7 +980,9 @@ function shotHtml(v, cap, list, g, ks) {
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
   list.push({pid: v[4], cap: textOf(cap), t: v[0], g, k: key});
-  return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
+  // how many photos the visit has, on the picture: opening the card goes through all of them
+  const many = v[8] > 1 ? '<em class="nphotos">' + esc(v[8].toLocaleString()) + " photos</em>" : "";
+  return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-k="' + esc(key) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])).replace(/<\/div>$/, many + "</div>") + badge + "<span>" + cap + "</span></a>");
 }
 // "Wrong animal?" on a card: the picker under it, for this animal's boxes in the whole visit or only the photo shown
 // (fixanimal.js asks the server what that covers). A tap on an animal closes it, and the card (each copy of it: the day
@@ -1001,7 +1003,14 @@ function bindFix(root) {
       const kind = o.kind, before = FIXV[b.dataset.fix], most = count || (o.look ? o.look.most : v[2]);
       FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: most}),
         g: kind ? g : label, ks: kind && ks ? ks.map(k => k === kind ? label : k) : null};
-      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name, kind ? null : [most, label, name]);
+      const sel = '.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]';
+      if (o.only && v[8] > 1) {        // one photo of a longer visit: the rest of it stays what it was
+        FIXV[b.dataset.fix] = before;
+        const one = pickedOnVisit([b.closest(".shotbox")], deerNames(ks && ks.length ? ks : [g], g, label, name));
+        o.onSaved = r => { one.done(); afterPhotoFix().then(() => sameOffer(r, visitCards(x)[0])); };   // under its card as drawn again
+        return one.back;
+      }
+      const card = pickedOnCards(sel, kind ? null : name, kind ? null : [most, label, name]);
       o.onSaved = r => { if (!kind && r && r.correction_id) FIXV[b.dataset.fix].cid = r.correction_id; card.done(); refreshQuiet(); sameOffer(r, b.closest(".shotbox")); };
       return () => { FIXV[b.dataset.fix] = before; card.back(); };
     };
@@ -1034,16 +1043,54 @@ function pickedOnCards(sel, name, many) {
     const btn = box.querySelector(".fixbtn"); if (btn) btn.disabled = false; });
   return {done, back: () => { done(); undo.forEach(f => f()); }};
 }
+// One photo of a visit was fixed: its cards say what the visit is now ("Buck + Doe"; names null: as it was) with a
+// spinner; the badge and the counts come with the server's own (afterPhotoFix). The same {done, back} as above.
+function pickedOnVisit(boxes, names) {
+  const undo = [];
+  boxes = boxes.filter(Boolean);
+  boxes.forEach(box => {
+    const bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot"), btn = box.querySelector(".fixbtn"), was = bold && bold.textContent;
+    if (bold && names) { bold.textContent = names; undo.push(() => { bold.textContent = was; }); }
+    box.classList.add("saving"); box.setAttribute("aria-busy", "true"); if (btn) btn.disabled = true;
+    if (shot) { const sp = document.createElement("i"); sp.className = "spinner fixspin"; sp.setAttribute("aria-hidden", "true"); shot.appendChild(sp); }
+  });
+  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove());
+    const btn = box.querySelector(".fixbtn"); if (btn) btn.disabled = false; });
+  return {done, back: () => { done(); undo.forEach(f => f()); }};
+}
+// what a deer card is called with these kinds in it, label added when it's a deer too: "Buck + Doe"; null: not a deer card
+const deerNames = (kinds, g, label, name) => g !== "deer_all" && !DEER_KINDS.includes(g) ? null
+  : DEER_KINDS.filter(k => kinds.includes(k) || k === label).map(k => S.names[k] || (k === label ? name : nameOf(k))).join(" + ") || null;   // the season's first buck has no name in S yet
+// after a fix of one photo in a visit: the server's log, then the cards and counts from it (only the cards that changed
+// are drawn again, setKeeping). Not while a picker or an offer is open under a card or another fix is on its way (it waits
+// for them), and never from a log older than the last fix. A card drawn again keeps the keyboard, and what it says about
+// a fix that wasn't saved.
+let drawDue = false, drawWait = 0;
+const afterPhotoFix = () => { drawDue = true; return refreshQuiet(); };
+function drawIfDue() {
+  clearTimeout(drawWait);
+  if (!drawDue || quietBusy || quietOld) return;                     // the newest refresh draws it
+  if (document.querySelector(".gallery .fixpanel, .gallery .samepanel, .shotbox.saving")) { drawWait = setTimeout(drawIfDue, 500); return; }
+  drawDue = false;
+  const again = el => { const box = el && el.closest(".shotbox[data-fixkey]"), f = box && FIXV[box.dataset.fixkey], part = box && box.parentElement.closest("[id]");
+    return () => { if (!f) return null; const cards = visitCards(f); return cards.find(b => part && part.contains(b)) || cards[0]; }; };
+  const act = document.activeElement, onCard = again(act), fails = [...document.querySelectorAll(".shotbox .fixfail")].map(d => [d, again(d)]);
+  renderLog(); renderGalleries();
+  fails.forEach(([d, card]) => { const c = d.isConnected ? null : card(); if (c) c.appendChild(d); });
+  if (document.activeElement === act) return;
+  const c = onCard(), to = act.isConnected ? act : c && c.querySelector(act.matches(".fixbtn") ? ".fixbtn" : "a.shot");
+  if (to && c) to.focus({preventScroll: true});
+}
 // the page's data again, without drawing anything: a later redraw (another day, animal or month, new photos) shows
 // the fixed counts. The newest call wins.
-let quietSeq = 0;
+let quietSeq = 0, quietBusy = 0, quietOld = false;     // calls on their way; S is older than the last fix
 async function refreshQuiet() {
-  const seq = ++quietSeq, q = selQuery();
+  const seq = ++quietSeq, q = selQuery(); quietBusy++; quietOld = true;
   try {
     const [s, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/status")]);
     if (seq !== quietSeq || GUEST) return;
-    S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st;
-  } catch (e) { /* the next load gets it */ }
+    S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st; quietOld = false;
+  } catch (e) { /* the next load gets it */ } finally { quietBusy--; drawIfDue(); }
 }
 // A redraw of a gallery keeps the cards that didn't change (the same node, its photo already there: no "Loading…"
 // flash, no second request), found by their HTML with the frame's loading state left out
@@ -1278,7 +1325,7 @@ function gallery(g, title, minProb, step) {
 const galleryLists = chfPlain.bare();
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g, k: (a.closest("[data-fixkey]") || {dataset: {}}).dataset.fixkey}); });
+    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g, k: a.dataset.k}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
   guestFrames(root); bindFix(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
@@ -1380,7 +1427,115 @@ function boxBusy(on, seq) {
 window.chfOpenBox = (list, i) => openBox(list, i);   // the photo viewer, for the models card's "See what changed"
 function openBox(list, i) {
   if (BOX && BOX.list[BOX.i].pid === list[i].pid) return;          // a second click on the same photo: it's coming
-  boxFrom = document.activeElement; BOX = {list, i, at: Date.now()}; $("lightbox").hidden = false; showBox(); $("lightbox").querySelector(".x").focus();
+  boxFrom = document.activeElement; BOX = {list, i, at: Date.now(), vis: null, seen: new Map()}; $("lightbox").hidden = false; enterVisit(); showBox(); $("lightbox").querySelector(".x").focus();
+}
+// Every photo of a visit. A card (an entry with a key, k) stands for a visit of FIXV[k].v[8] photos: it opens on its best
+// photo, and ‹ › , the arrow keys and the strip of small pictures go through that visit's photos only, oldest first
+// ("Photo 2 of 5"). Another visit is its own pair of buttons at the top ("Visit 3 of 24", or the up and down keys), so
+// it's always clear which of the two a step is. Entries without a key (more photos of the same stump, what a new model
+// changed) are single photos: ‹ › go through the list. BOX.vis: {f: the card, photos (null until they're in), j: the one
+// shown, partial: they couldn't be loaded, only the card's own photo is there}. The list is asked for only when the
+// visit is opened; the server leaves out what this viewer may not open. BOX.seen: the visits opened so far, so one gone
+// back to is as it was left, with the photos fixed in it (they aren't of the card's animal any more). A visit marked as no
+// animal has no photos to list: only the card's own.
+const visitN = x => { const f = x && x.k && FIXV[x.k]; return f && Number.isInteger(f.v[8]) ? (["none", "person", "vehicle"].includes(f.g) ? 1 : f.v[8]) : 0; };
+const boxPhoto = () => BOX && BOX.vis && BOX.vis.photos ? BOX.vis.photos[BOX.vis.j] : null;
+const boxPid = () => { const P = boxPhoto(); return P ? P.id : BOX.list[BOX.i].pid; };
+function enterVisit() {
+  const x = BOX.list[BOX.i], had = BOX.seen.get(x); BOX.vis = null;
+  if (had && !(had.partial && !had.photos[0].fixed)) { BOX.vis = had; had.j = had.photos ? Math.max(0, had.photos.findIndex(p => p.id === x.pid)) : 0; return; }
+  if (visitN(x) > 1) { BOX.vis = {x, f: FIXV[x.k], photos: null, j: 0, partial: false}; BOX.seen.set(x, BOX.vis); loadVisit(BOX.vis); }
+}
+async function loadVisit(V) {
+  const {v, g, ks} = V.f;
+  let photos = null;
+  try { photos = chfPlain.visitPhotos(await api("api/v1/sightings?" + chfPlain.visitQuery(v)), chfPlain.groupLabels(g, DEER_KINDS)); } catch (e) { /* said below */ }
+  if (!BOX || BOX.seen.get(V.x) !== V) return;                     // closed meanwhile
+  const pid = V.photos ? V.photos[V.j].id : V.x.pid, j = photos ? photos.findIndex(p => p.id === pid) : -1;
+  V.partial = j < 0;
+  if (j >= 0) { V.photos = photos; V.j = j; }
+  else if (!V.photos) V.photos = [{id: V.x.pid, t: "", cam: "", labels: (g === "deer_all" && ks && ks.length ? ks : [g]).map(label => ({label, count: 1, conf: v[5], checked: checked(v[6])}))}];
+  if (BOX.vis !== V) return;                                       // on to another visit: it's there when it's gone back to
+  boxCap(); boxNav(); drawStrip();
+}
+// what the server took a photo for: "Probably doe", "Buck + Doe", "Checked by you: buck"
+const labName = x => x.name || nameOf(x.label);
+function photoWords(P) {
+  if (!P.labels.length) return P.now ? "Checked by you: " + P.now.toLowerCase() : "Not counted any more";
+  if (P.labels.length > 1) return P.labels.map(labName).join(" + ");
+  const x = P.labels[0], w = chfPlain.animalNoun(labName(x));
+  return (x.checked ? "Checked by you: " + w : sureText(x.conf, w)) + (x.count > 1 ? " · " + x.count + " " + nouns(w) + " at once" : "");
+}
+// the visit's cards on the page (the day's, the range's, a gallery's), whatever they were drawn as last
+const visitCards = f => { const deer = g => g === "deer_all" || DEER_KINDS.includes(g);
+  return [...document.querySelectorAll(".shotbox[data-fixkey]")].filter(b => { const o = FIXV[b.dataset.fixkey];
+    return o && (o.g === f.g || (deer(o.g) && deer(f.g))) && o.v[0] <= f.v[1] && o.v[1] >= f.v[0] && o.v[3].split(",").some(c => f.v[3].split(",").includes(c)); }); };
+// The strip of small pictures: only the ones in view (and a few beside them) are in the page, whatever the visit's size,
+// and a picture is asked for once the strip has stopped there
+const THUMB_STEP = 62;
+function drawStrip() {
+  const el = $("lbstrip"), V = BOX && BOX.vis, more = !!(V && V.photos && !V.partial), msg = $("lbmore");
+  msg.hidden = !(V && !more); msg.innerHTML = !V || more ? "" : V.partial ? 'The visit’s other photos couldn’t be loaded. <button type="button" class="btn">Try again</button>'
+    : '<i class="spinner" aria-hidden="true"></i> Loading the visit’s ' + V.f.v[8].toLocaleString() + " photos…";
+  if (V && V.partial) msg.querySelector("button").onclick = () => { V.partial = false; drawStrip(); loadVisit(V); };
+  $("lightbox").classList.toggle("many", !!V);
+  el.hidden = !more;
+  if (!more) { el.innerHTML = ""; el._V = null; return; }
+  if (el._V !== V.photos) { el._V = V.photos; el.innerHTML = '<div style="width:' + V.photos.length * THUMB_STEP + 'px"></div>'; }
+  el.scrollLeft = V.j * THUMB_STEP - (el.clientWidth - THUMB_STEP) / 2;
+  fillStrip();
+}
+function fillStrip() {
+  const el = $("lbstrip"), V = BOX && BOX.vis; if (el.hidden || !V) return;
+  const row = el.firstChild, [a, b] = chfPlain.inView(el.scrollLeft, el.clientWidth || 600, THUMB_STEP, V.photos.length, 3), have = new Map();
+  [...row.children].forEach(x => { const j = +x.dataset.j; if (j < a || j >= b) x.remove(); else have.set(j, x); });
+  for (let j = a; j < b; j++) {
+    const P = V.photos[j], src = thumb(P.id); let x = have.get(j);
+    if (!x) { x = document.createElement("button"); x.type = "button"; x.dataset.j = j; x.style.left = j * THUMB_STEP + "px";
+      x.innerHTML = '<div class="frame busy"><img alt=""><div class="ph"></div></div>'; x.onclick = () => { if (BOX && BOX.vis === V) { V.j = j; showBox(); } }; row.appendChild(x);
+      const im = x.querySelector("img"), go = () => { if (!im.isConnected) return; if (GUEST && !GSEEN.has(src)) { im.dataset.gsrc = src; im.dataset.gq = "1"; GQ.unshift(im); gPump(); } else im.src = GUEST ? GSEEN.get(src) : src; };
+      if (SEEN.has(src) || GSEEN.has(src)) go(); else setTimeout(go, 120); }
+    x.setAttribute("aria-label", "Photo " + (j + 1) + " of " + V.photos.length + ", " + clock(pt(P.t))); x.tabIndex = j === V.j ? 0 : -1;
+    if (j === V.j) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current");
+    x.classList.toggle("fixed", !!P.fixed);
+  }
+}
+$("lbstrip").onscroll = () => requestAnimationFrame(fillStrip);
+// which arrows there are, and the visit's own buttons at the top
+function boxNav() {
+  const V = BOX.vis, x = BOX.list[BOX.i], one = visitN(x) > 0, lb = $("lightbox"), j = V ? V.j : one ? 0 : BOX.i, n = V ? (V.photos || [0]).length : one ? 1 : BOX.list.length, bar = $("lbvisit");
+  lb.querySelector(".prev").hidden = j === 0; lb.querySelector(".next").hidden = j >= n - 1;
+  bar.hidden = !one || BOX.list.length < 2;
+  bar.querySelector("span").textContent = "Visit " + (BOX.i + 1).toLocaleString() + " of " + BOX.list.length.toLocaleString();
+  bar.querySelector(".pv").disabled = BOX.i === 0; bar.querySelector(".nv").disabled = BOX.i === BOX.list.length - 1;
+  if ($("lbwrong")) $("lbwrong").disabled = !!V && !V.photos;       // its other photos are on their way: a moment
+  if ($("lbonly")) $("lbonly").hidden = !V;
+}
+function stepVisit(d) { if (!BOX || !visitN(BOX.list[BOX.i])) return; const i = BOX.i + d; if (i >= 0 && i < BOX.list.length) { BOX.i = i; enterVisit(); showBox(); } }
+$("lbvisit").querySelector(".pv").onclick = () => stepVisit(-1); $("lbvisit").querySelector(".nv").onclick = () => stepVisit(1);
+// "Wrong animal?" on one photo of a visit: only that photo's animal changes, never the rest of the visit. Its cards say
+// what the visit is now, at once, the counts follow, and the viewer stays on the photo.
+function fixVisitPhoto() {
+  const V = BOX.vis, P = boxPhoto(); if (!P || P.saving) return;
+  const kinds = P.labels.map(l => l.label), here = () => BOX && BOX.vis === V && boxPhoto() === P;
+  $("lightbox").classList.add("fixing");
+  let saved = () => {};
+  const o = {target: P.cid ? {correction_id: P.cid} : {photo_id: P.id, from: kinds.length === 1 ? kinds[0] : kinds.length ? V.f.g : undefined},
+    from: kinds.length === 1 ? kinds[0] : null, was: photoWords(P), what: "This photo", most: Math.max(1, ...P.labels.map(l => l.count)), key: null,
+    kinds: !P.cid && kinds.length > 1 ? P.labels.map(l => ({label: l.label, name: labName(l)})) : null,
+    onClose: () => boxMsg(""), here, home: () => visitCards(V.f)[0] || null,
+    onPick: (label, name, count) => {
+      const old = {labels: P.labels, now: P.now, cid: P.cid, fixed: P.fixed}, kind = o.kind || null;
+      P.labels = chfPlain.fixedLabels(P.labels, kind, label, count); P.labels.forEach(l => { if (l.label === label) l.name = name; });
+      Object.assign(P, {now: name, cid: null, saving: true, fixed: true});
+      const left = V.partial ? (V.f.ks || [V.f.g]) : chfPlain.kindsIn(V.photos, DEER_KINDS);
+      const card = pickedOnVisit(visitCards(V.f), deerNames(left, V.f.g, label, name));
+      if (here()) { boxCap(); fillStrip(); boxNote("Saving: this photo counts as " + name.toLowerCase() + "…", true); }
+      saved = r => { P.saving = false; if (!kind && r && r.correction_id) P.cid = r.correction_id;
+        card.done(); if (here()) { boxNote("This photo counts as " + name.toLowerCase() + " now. The visit’s other photos stay as they were."); sameOffer(r, $("lbmsg"), here); } afterPhotoFix(); };
+      return () => { P.saving = false; Object.assign(P, old); card.back(); if (here()) { boxCap(); fillStrip(); boxMsg(""); } };
+    }, onSaved: r => saved(r)};
+  window.chfFix.inside($("lbmsg"), o);
 }
 // Under the caption: "Wrong animal?" (the Teach labeler, this photo's animals first), "Show this day" (the season
 // log on the photo's day) and Download, for the owner only: a shared view's viewer has none of them (they aren't in
@@ -1390,7 +1545,7 @@ function boxNote(text, busy) { const m = $("lbmsg"); m.innerHTML = '<p class="fi
 function boxMsg(html) { const m = $("lbmsg"); if (!html && window.chfFix && m.querySelector(".fixpanel")) window.chfFix.close();
   m.innerHTML = html || ""; m.hidden = !html; $("lightbox").classList.remove("fixing"); }
 function boxActs() {
-  const x = BOX.list[BOX.i], d = $("lbdown"), name = "photo-" + x.pid + (x.t ? "-" + x.t.slice(0, 16).replace(/[^0-9]/g, "") : "") + ".jpg";
+  const P = boxPhoto(), x = P ? {pid: P.id, t: P.t || BOX.list[BOX.i].t} : BOX.list[BOX.i], d = $("lbdown"), name = "photo-" + x.pid + (x.t ? "-" + x.t.slice(0, 16).replace(/[^0-9]/g, "") : "") + ".jpg";
   boxMsg("");
   if (d && !GUEST) { d.download = name; d.href = full(x.pid); }
   if ($("lbday")) $("lbday").hidden = !x.t;
@@ -1409,6 +1564,7 @@ if ($("lbwrong")) $("lbwrong").onclick = () => {
   const f = x.k && FIXV[x.k];                                     // its card, maybe fixed since the page was drawn
   if (f && f.cid && f.cid !== x.cid) { x.g = f.g; x.cid = f.cid; }
   if (window.chfFix.isOpen() && !$("lbmsg").hidden) { window.chfFix.close(); boxMsg(""); return; }
+  if (BOX.vis) { fixVisitPhoto(); return; }                       // a visit of several photos: this one only
   if (x.saving) return;                                           // the fix before is on its way
   $("lightbox").classList.add("fixing");
   let saved = () => {};
@@ -1427,14 +1583,17 @@ if ($("lbwrong")) $("lbwrong").onclick = () => {
     }, onSaved: r => saved(r)});
 };
 const AT_ONCE = / · \d+ [^·]*? at once/;     // the most in one photo of the visit: not about this photo
-const boxCap = () => { const x = BOX.list[BOX.i]; $("lightbox").querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")"; };
+function boxCap() {
+  const x = BOX.list[BOX.i], V = BOX.vis, P = boxPhoto(), el = $("lightbox").querySelector(".cap");
+  if (P && !V.partial) el.innerHTML = "<b>Photo " + (V.j + 1).toLocaleString() + " of " + V.photos.length.toLocaleString() + "</b> · " + esc(clock(pt(P.t))) + " · " + esc(photoWords(P)) + "<small>" + esc(fmtDay(pt(P.t))) + " · " + esc(camName(P.cam)) + "</small>";
+  else if (P && P.fixed) el.textContent = photoWords(P);
+  else el.textContent = x.cap + (visitN(x) ? "" : "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")");
+}
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
 function showBox() {
-  const x = BOX.list[BOX.i], lb = $("lightbox"), url = full(x.pid), seq = ++boxSeq;
-  boxCap();
-  lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1;
-  lb.classList.remove("bad"); boxActs();
+  const lb = $("lightbox"), url = full(boxPid()), seq = ++boxSeq;
+  lb.classList.remove("bad"); boxActs(); boxCap(); boxNav(); drawStrip();
   if (lbImg().dataset.url === url) { boxBusy(false); return; }
   const f = loadFull(url);
   boxBusy(true, seq);
@@ -1443,33 +1602,45 @@ function showBox() {
     boxBusy(false);
     if (!ok) { lb.classList.add("bad"); const none = document.createElement("img"); none.alt = ""; lbImg().replaceWith(none); return; }
     f.im.dataset.url = url; if (lbImg() !== f.im) lbImg().replaceWith(f.im);   // the very image that loaded: no second request
-    const ahead = BOX.list[BOX.i + 1], later = window.requestIdleCallback || (fn => setTimeout(fn, 300));
-    if (ahead) later(() => { if (seq === boxSeq && BOX) loadFull(full(ahead.pid)); });
+    const V = BOX.vis, ahead = V ? V.photos && V.photos[V.j + 1] : BOX.list[BOX.i + (visitN(BOX.list[BOX.i]) ? NaN : 1)], later = window.requestIdleCallback || (fn => setTimeout(fn, 300));
+    if (ahead) later(() => { if (seq === boxSeq && BOX) loadFull(full(ahead.id || ahead.pid)); });
   });
 }
 // closing puts the keyboard back on the thumbnail it came from (found again by photo if the gallery was redrawn);
 // "Show this day" and "Wrong animal?" go somewhere else, and take the focus there instead
 function closeBox(back) {
-  const pid = BOX && BOX.list[BOX.i].pid;
+  const x = BOX && BOX.list[BOX.i], pid = x && x.pid, f = x && x.k && FIXV[x.k];
   boxSeq++; boxBusy(false); boxMsg(""); const lb = $("lightbox"); lb.hidden = true; lb.classList.remove("bad"); BOX = null;
   let to = boxFrom; boxFrom = null;
   if (back === false) return;
-  if (to && !to.isConnected) to = document.querySelector('a.shot[data-pid="' + pid + '"]');
+  if (to && !to.isConnected) to = document.querySelector('a.shot[data-pid="' + pid + '"]') || (f && visitCards(f).map(b => b.querySelector("a.shot"))[0]);
   if (to && to.focus) to.focus();
 }
-function stepBox(d) { if (!BOX) return; const j = BOX.i + d; if (j >= 0 && j < BOX.list.length) { BOX.i = j; showBox(); } }
+function stepBox(d) {
+  if (!BOX) return; const V = BOX.vis;
+  if (V) { const j = V.j + d; if (V.photos && j >= 0 && j < V.photos.length) { V.j = j; showBox(); } return; }
+  if (visitN(BOX.list[BOX.i])) return;                              // a visit of one photo: the next visit has its own button
+  const j = BOX.i + d; if (j >= 0 && j < BOX.list.length) { BOX.i = j; showBox(); }
+}
 $("lightbox").querySelector(".x").onclick = () => closeBox(); $("lightbox").querySelector(".prev").onclick = () => stepBox(-1);
 $("lightbox").querySelector(".next").onclick = () => stepBox(1);
 // a click on the dark background closes it, but not the second click of a double-click that opened it
 $("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.target.classList.contains("stage")) && Date.now() - BOX.at > 500) closeBox(); };
 // the viewer is modal: Tab and Shift+Tab go round its own buttons (last to first), never onto the page behind it
-const boxStops = () => [...$("lightbox").querySelectorAll("button, a[href]")].filter(el => !el.hidden && !el.disabled && el.offsetParent !== null);
+const boxStops = () => [...$("lightbox").querySelectorAll("button, a[href]")].filter(el => !el.hidden && !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
 document.addEventListener("keydown", e => { if (!BOX) return;
   if (e.key === "Escape") { if ($("lightbox").classList.contains("fixing") && window.chfFix.isOpen()) { window.chfFix.close(); boxMsg(""); $("lbwrong").focus(); } else closeBox(); }
   else if (e.key === "Tab") { const f = boxStops(); if (!f.length) return; const i = f.indexOf(document.activeElement);
     if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
   else if (e.target.closest && e.target.closest("select, .fixpanel")) return;   // the picker's own keys stay its own
-  else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
+  else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1);
+  else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); stepVisit(e.key === "ArrowUp" ? -1 : 1); } });
+// a swipe on the photo is ‹ or ›, on a touch screen (one finger, not zoomed in)
+let swipe = null;
+const lbStage = $("lightbox").querySelector(".stage"), zoomed = () => window.visualViewport && visualViewport.scale > 1.05;
+lbStage.addEventListener("touchstart", e => { swipe = e.touches.length === 1 && !zoomed() ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null; }, {passive: true});
+lbStage.addEventListener("touchend", e => { const s = swipe, t = e.changedTouches[0]; swipe = null; if (!s || !t || e.touches.length || zoomed()) return;
+  const dx = t.clientX - s.x, dy = t.clientY - s.y; if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) stepBox(dx < 0 ? 1 : -1); }, {passive: true});
 // and if focus gets out anyway (a click on the page's edge, a screen reader's jump), it comes back to Close
 document.addEventListener("focusin", e => { if (BOX && !$("lightbox").contains(e.target)) $("lightbox").querySelector(".x").focus(); });
 
