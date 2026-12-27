@@ -108,4 +108,4 @@ def test_it_is_wired_in_and_older_servers_keep_the_cards():
     assert "if (window.chfTimes.has(facts)) { renderFacts(facts); return; }" in week and "Best sits for " in week
     # a share key without the season log gets no chart, whatever a server sends (CLAUDE.md, rule 7)
     assert 'const draw = can("activity") ? T.chart(m.recent, name) : null' in APP
-    assert ".mvnum{flex:none;max-width:50%;text-align:right}" in CSS and ".mvbody,.wabody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS
+    assert ".mvnum{flex:0 1 auto;max-width:50%;text-align:right}" in CSS and ".mvbody,.wabody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS

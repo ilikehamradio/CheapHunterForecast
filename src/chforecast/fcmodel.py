@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, places, views, weather
+from . import astro, clock, db, places, views, weather
 
 TEMP_BANDS = [(-99, 30, "Below 30°F"), (30, 40, "30s"), (40, 50, "40s"), (50, 60, "50s"),
               (60, 70, "60s"), (70, 80, "70s"), (80, 199, "80°F+")]
@@ -166,6 +166,9 @@ def active_hours(times: list[datetime]) -> list[datetime]:
         nxt = times[j] if j < len(times) else None
         if (prev and h - prev <= gap and nxt and nxt - h <= gap) or (nxt and nxt - h < timedelta(hours=1)):
             out.append(h)
+        elif nxt and nxt - h > gap + timedelta(hours=1):       # a long break (one photo dated 2099): straight to its end
+            h = (nxt - gap).replace(minute=0, second=0)
+            continue
         h += timedelta(hours=1)
     return out
 
@@ -320,14 +323,20 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         if t is not None:
             refills[pid].append(t)
     feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
+    # each property's photos and each camera's photo times, in one pass (not one pass per property and camera: a
+    # second or more a build with 300,000 photos and 30 cameras)
+    by_prop, cam_times = defaultdict(list), defaultdict(list)
+    for t, r in photos:
+        by_prop[cp[r["camera"]]].append((t, r))
+        cam_times[r["camera"]].append(t)
     out = []
     for pid in sorted({cp[c] for c in sel}):
         pl = pls[pid]
         dates = season_dates(s, pl)
-        Pp = [(t, r) for t, r in photos if cp[r["camera"]] == pid]
+        Pp = by_prop.get(pid, [])
         cams = sorted({r["camera"] for _, r in Pp})
         keys = sorted({vkey.get(c, c) for c in cams})
-        own = {c: set(active_hours([t for t, r in Pp if r["camera"] == c])) for c in cams}
+        own = {c: set(active_hours(cam_times[c])) for c in cams}
         # a spot watched by several cameras ran whenever one of them did, and counts once
         per_cam = {k: sorted(set().union(*(own[c] for c in cams if vkey.get(c, c) == k))) for k in keys}
         ncam = Counter(h for hs in per_cam.values() for h in hs)
@@ -380,6 +389,20 @@ def season_dates(s, pl=None) -> dict:
     counts as none: that property gets no rut stretch), and the server's season opener."""
     rut = month_day(getattr(pl, "rut_peak", None)) or month_day(getattr(s, "rut_peak", None))
     return {"rut": rut, "opener": month_day(getattr(s, "season_opener", None))}
+
+
+SEASON_FROM = (7, 1)       # a season runs from July 1 to June 30
+
+
+def season_start(s, newest: date) -> date:
+    """The first day of "this season": the season of the newest photo (one dated after today, the server's time zone,
+    counts as today's), so between two seasons it's still the last one. A season runs from July 1 to June 30. The one
+    thing of the owner's that moves it: a "Deer season opens" date in March through June (a spring opener) starts it
+    that day; an opener from July on lies inside it. Everything called "this season" goes by this."""
+    day, opener = min(newest, clock.now(s.zone).date()), month_day(getattr(s, "season_opener", None))
+    md = opener if opener and (3, 1) <= opener < SEASON_FROM else SEASON_FROM
+    first = date(day.year, *md)
+    return first if first <= day else date(day.year - 1, *md)
 
 
 def _temp(h: datetime, wx: dict):

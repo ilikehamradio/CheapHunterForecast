@@ -32,12 +32,12 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, a month calendar with each day colored by deer visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, the animals spotted that month with All picked, a month calendar with each day colored by its visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
 <td><img src="docs/images/web-bucks.webp" alt="The top of Photos: a line saying when bucks show up, with a link to compare with does in Patterns, and a row of buck photos with racks, by day and at night"><br><b>Photos.</b> Every buck visit first, with when bucks show up, then the less common visitors.</td>
-<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and cameras, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through a visit.</td>
+<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and camera, the small pictures of its visit, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through all of a visit's photos.</td>
 </tr>
 <tr>
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
@@ -75,8 +75,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   temperature and time of year.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
-  Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a
-  day for its photos, hours and weather.
+  Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick an
+  animal to count it alone, and a day for its photos, hours and weather.
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
   only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only
@@ -308,7 +308,9 @@ visit shown without a photo has nothing to judge from, so it has no button), **W
 big buttons (Not an animal, Buck, Doe, Deer, Turkey, Raccoon and the other usual ones; More animals has the rest, Something else, Person and Vehicle). The fix counts at once in the
 visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
-change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
+change or reprocessing never overwrite it. A card stands for a visit, and says how many photos it has when there's
+more than one; opening it goes through all of them, and a fix there changes only the photo on screen (one buck in a
+visit of does makes the card Buck + Doe). Fixes are also examples: boxes that look nearly the same (embedding
 similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out
 labels), and a low-priority job checks stored photos again in batches, with progress in the page's banner. A
 photo fixed to Person or Vehicle is never shown to a share key ([user guide](docs/howto/fix-a-wrong-animal.md),

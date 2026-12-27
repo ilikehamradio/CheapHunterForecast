@@ -28,6 +28,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import timedelta
+from itertools import accumulate
 
 import numpy as np
 
@@ -47,16 +48,45 @@ SAME_LOOK, SAME_LOOK_NIGHT = 0.93, 0.95      # dark, grainy photos all look more
 LOOK_SIZE = 512       # BioCLIP's embeddings only: BioCLIP 2's are all much closer together
 LOOK_IOU = 0.6
 LOOK_DAYS = 2
+BLOCK = 64            # boxes compared with the camera's others in one step
+READ_PHOTOS = 20000   # photos whose boxes are read in one step
+BOXES = "SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal' "
 
 
-def _iou(boxes: np.ndarray, ref: np.ndarray) -> np.ndarray:
-    """IoU of every box in boxes [k, 4] with every box in ref [m, 4] (x, y, w, h): [k, m]."""
-    bx, by, bw, bh = (boxes[:, i:i + 1] for i in range(4))
-    rx, ry, rw, rh = (ref[None, :, i] for i in range(4))
-    iw = np.clip(np.minimum(bx + bw, rx + rw) - np.maximum(bx, rx), 0, None)
-    ih = np.clip(np.minimum(by + bh, ry + rh) - np.maximum(by, ry), 0, None)
+def _grid(v: np.ndarray) -> np.ndarray:
+    """Edges as small whole numbers, in the same order: many times faster to compare. Junk ends up at the ends."""
+    return np.floor(np.nan_to_num(np.clip(v, -0.5, 1.5)) * 20000).astype(np.int16)
+
+
+def _same_place(part: list, cols: np.ndarray, corner: np.ndarray, first: list, owner, ir, burst) -> tuple:
+    """For the boxes of part (find's cands), the camera's boxes in the same place (IoU >= IOU) in the photos each is
+    compared with: (index into part, index of the box, IoU), in that order. Many at a time: one by one, a whole
+    recount took seconds, and minutes beside a busy thread (each step over many boxes waits for its turn again).
+    Boxes that overlap that much start near each other: the left edge between one width before and half a width
+    after, the top edge the same with the height. That (on _grid's numbers: corner) leaves few pairs to work out."""
+    lo, hi = min(c[1] for c in part), max(c[2] for c in part)
+    a, z = first[lo], first[hi]
+    x, y, w, h = cols[:, a:z]
+    bx, by, bw, bh = (np.array([c[4][k] for c in part], float)[:, None] for k in "xywh")
+    e = 1e-6
+    left, top = corner[:, a:z]
+    near = left >= _grid(bx - bw - e)
+    near &= left <= _grid(bx + bw / 2 + e)
+    near &= top >= _grid(by - bh - e)
+    near &= top <= _grid(by + bh / 2 + e)
+    k, j = np.divmod(np.flatnonzero(near), z - a)
+    of = owner[a:z][j]
+    at, frm, to = (np.array([c[n] for c in part])[k] for n in range(3))
+    ok = (of >= frm) & (of < to) & (ir[of] == ir[at]) & (burst[of] != burst[at])
+    k, j = k[ok], j[ok]
+    bx, by, bw, bh = (v[k, 0] for v in (bx, by, bw, bh))
+    x, y, w, h = x[j], y[j], w[j], h[j]
+    iw = np.clip(np.minimum(bx + bw, x + w) - np.maximum(bx, x), 0, None)
+    ih = np.clip(np.minimum(by + bh, y + h) - np.maximum(by, y), 0, None)
     inter = iw * ih
-    return inter / (bw * bh + rw * rh - inter + 1e-9)
+    iou = inter / (bw * bh + w * h - inter + 1e-9)
+    ok = iou >= IOU
+    return k[ok], j[ok] + a, iou[ok]
 
 
 def _near(con, want: set, window: float) -> list:
@@ -81,8 +111,9 @@ def _near(con, want: set, window: float) -> list:
         # a DST hour; the bisect there takes the exact window from what's read
         lo = (db.parse_ts(lo) - w - timedelta(hours=1, seconds=1)).isoformat()
         hi = (db.parse_ts(hi) + w + timedelta(hours=1, seconds=1)).isoformat()
-        out += con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
-                           "AND camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (cam, lo, hi)).fetchall()
+        out += sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK
+                                 + " AND camera IS ? AND ts BETWEEN ? AND ?", (cam, lo, hi)),
+                      key=lambda r: (r["ts"], r["photo_id"]))
     return out
 
 
@@ -92,10 +123,11 @@ def _same_look(con, cache: dict, det: int, others: list, sim: float) -> set[int]
     for i in range(0, len(need), 500):
         part = need[i:i + 500]
         cache.update(dict.fromkeys(part))
-        for r in con.execute(f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
-            v = np.frombuffer(r[1], np.float16).astype(np.float32) if len(r[1]) % 2 == 0 else np.zeros(0)
+        for r in db.at_once(con, f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
+            b = r["vec"]
+            v = np.frombuffer(b, np.float16).astype(np.float32) if len(b) % 2 == 0 else np.zeros(0)
             n = float(np.linalg.norm(v))
-            cache[r[0]] = v / n if np.isfinite(n) and n > 0 else None
+            cache[r["det_id"]] = v / n if np.isfinite(n) and n > 0 else None
     a = cache[det]
     if a is None or len(a) != LOOK_SIZE:
         return set()
@@ -110,18 +142,22 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
     window = WINDOW_HOURS * 3600
     boxes = defaultdict(list)
     if want is None:
-        photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
-                             "ORDER BY camera, ts, photo_id").fetchall()
-        for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal'"):
-            boxes[r[0]].append(r)
+        # read in one step each (db.at_once), so a whole recount doesn't wait for a busy thread after every row
+        photos = sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK),
+                        key=lambda r: (r["camera"] is not None, r["camera"] or "", r["ts"], r["photo_id"]))
+        last = con.execute("SELECT COALESCE(max(photo_id), 0) FROM photos").fetchone()[0]
+        for lo in range(0, last + 1, READ_PHOTOS):
+            for r in sorted(db.at_once(con, BOXES + "AND photo_id BETWEEN ? AND ?", (lo, lo + READ_PHOTOS - 1)),
+                            key=lambda r: r["det_id"]):
+                boxes[r["photo_id"]].append(r)
     else:
         photos = _near(con, want, window)
         ids = [p["photo_id"] for p in photos]
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
-            for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal' "
-                                 f"AND photo_id IN ({','.join('?' * len(part))})", part):
-                boxes[r[0]].append(r)
+            for r in sorted(db.at_once(con, BOXES + f"AND photo_id IN ({','.join('?' * len(part))})", part),
+                            key=lambda r: r["det_id"]):
+                boxes[r["photo_id"]].append(r)
     out: set[int] = set()
     by_cam = defaultdict(list)
     for p in photos:
@@ -130,11 +166,16 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
         if want is not None and not any(p["photo_id"] in want for p in ps):
             continue
         t = [db.parse_ts(p["ts"]).timestamp() for p in ps]
-        ir = np.array([int(p["ir"] or 0) for p in ps])
-        day = np.array([int(p["ts"][:10].replace("-", "")) for p in ps])
-        burst = np.zeros(len(ps), int)
+        ir = [int(p["ir"] or 0) for p in ps]
+        day = [int(p["ts"][:10].replace("-", "")) for p in ps]
+        burst, starts = [0] * len(ps), [0]          # the burst of each photo; where each burst begins
         for i in range(1, len(ps)):
-            burst[i] = burst[i - 1] + (t[i] - t[i - 1] > gap)
+            burst[i] = burst[i - 1]
+            if t[i] - t[i - 1] > gap:
+                burst[i] += 1
+                starts.append(i)
+        starts.append(len(ps))
+        upto = {v: list(accumulate((x == v for x in ir), initial=0)) for v in set(ir)}   # photos of a mode before i
         owner, xywh, conf, det, first, look = [], [], [], [], [0], {}
         for i, p in enumerate(ps):
             for b in boxes.get(p["photo_id"], []):
@@ -145,33 +186,40 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
             first.append(len(owner))           # boxes of photo i: first[i]:first[i+1]
         if not owner:
             continue
-        owner_a, xywh_a, conf_a, det_a = np.array(owner), np.array(xywh, float), np.array(conf, float), np.array(det)
+        cands = []                                  # (photo, its window, how many photos it is compared with, box)
         for i, p in enumerate(ps):
             if want is not None and p["photo_id"] not in want:
                 continue
-            cands = [b for b in boxes.get(p["photo_id"], []) if b["label"] is not None and b["conf"] < MAX_CONF]
-            if not cands:
+            mine = [b for b in boxes.get(p["photo_id"], []) if b["label"] is not None and b["conf"] < MAX_CONF]
+            if not mine:
                 continue
             lo, hi = bisect_left(t, t[i] - window), bisect_right(t, t[i] + window)
-            idx = np.arange(lo, hi)
-            ref = idx[(ir[lo:hi] == ir[i]) & (burst[lo:hi] != burst[i])]
-            if len(ref) < MIN_PHOTOS:
-                continue
-            ok = np.zeros(len(ps), bool)
-            ok[ref] = True
-            sl = slice(first[lo], first[hi])
-            near = _iou(np.array([(b["x"], b["y"], b["w"], b["h"]) for b in cands], float), xywh_a[sl])
-            own = owner_a[sl]
-            for b, row in zip(cands, near):
-                there = (row >= IOU) & ok[own]
-                hit = np.unique(own[there])
-                if len(set(day[hit].tolist())) < MIN_DAYS or len(hit) < WEAK_SHARE * len(ref):
+            n, own_lo, own_hi = upto[ir[i]], max(lo, starts[burst[i]]), min(hi, starts[burst[i] + 1])
+            refs = n[hi] - n[lo] - (n[own_hi] - n[own_lo])
+            if refs >= MIN_PHOTOS:
+                cands += [(i, lo, hi, refs, b) for b in mine]
+        if not cands:
+            continue
+        owner_a, conf_a, det_a = np.array(owner), np.array(conf, float), np.array(det)
+        cols = np.array(xywh, float).T.copy()
+        corner = _grid(cols[:2])
+        ir_a, day_a, burst_a = np.array(ir), np.array(day), np.array(burst)
+        for at in range(0, len(cands), BLOCK):
+            part = cands[at:at + BLOCK]
+            which, box, over = _same_place(part, cols, corner, first, owner_a, ir_a, burst_a)
+            ends = np.searchsorted(which, np.arange(len(part) + 1)).tolist()
+            for k, (i, _, _, refs, b) in enumerate(part):
+                if ends[k + 1] - ends[k] < WEAK_SHARE * refs:       # fewer boxes than photos needed
                     continue
-                if len(hit) >= SHARE * len(ref):
+                there, row = box[ends[k]:ends[k + 1]], over[ends[k]:ends[k + 1]]
+                hit = np.unique(owner_a[there])
+                if len(hit) < WEAK_SHARE * refs or len(set(day_a[hit].tolist())) < MIN_DAYS:
+                    continue
+                if len(hit) >= SHARE * refs:
                     out.add(b["det_id"])
-                elif np.median(conf_a[sl][there]) < WEAK_CONF:
-                    alike = there & (row >= LOOK_IOU) & (day[own] != day[i])
-                    who = {int(d): int(day[o]) for d, o in zip(det_a[sl][alike], own[alike])}
+                elif np.median(conf_a[there]) < WEAK_CONF:
+                    alike = there[(row >= LOOK_IOU) & (day_a[owner_a[there]] != day[i])]
+                    who = {int(d): int(day_a[o]) for d, o in zip(det_a[alike], owner_a[alike])}
                     same = _same_look(con, look, b["det_id"], list(who),
                                       SAME_LOOK_NIGHT if ir[i] else SAME_LOOK)
                     if len({who[d] for d in same}) >= LOOK_DAYS:

@@ -1,6 +1,6 @@
 /* The docs website (tools/docs/build.mjs). System fonts only: nothing is loaded from elsewhere. */
-:root { --bg: #fbfaf7; --fg: #1d1f1c; --muted: #5d625a; --line: #d9d6cc; --card: #fff; --accent: #3d6b35; --link: #2f5f8a; --note: #fff6dd; --noteline: #e2c36b; }
-@media (prefers-color-scheme: dark) { :root { --bg: #151714; --fg: #e9eae5; --muted: #a5aa9f; --line: #34382f; --card: #1d201b; --accent: #8fc27f; --link: #8ab8e6; --note: #2b2716; --noteline: #6e5d22; } }
+:root { --bg: #fbfaf7; --fg: #1d1f1c; --muted: #5d625a; --line: #d9d6cc; --field: #86897f; --card: #fff; --accent: #3d6b35; --link: #2f5f8a; --note: #fff6dd; --noteline: #e2c36b; }
+@media (prefers-color-scheme: dark) { :root { --bg: #151714; --fg: #e9eae5; --muted: #a5aa9f; --line: #34382f; --field: #737a6d; --card: #1d201b; --accent: #8fc27f; --link: #8ab8e6; --note: #2b2716; --noteline: #6e5d22; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 a { color: var(--link); }
@@ -11,7 +11,8 @@ header nav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; }
 header nav a { text-decoration: none; }
 header nav a[aria-current] { font-weight: 700; text-decoration: underline; }
 .find { flex: 1 1 220px; max-width: 360px; }
-input[type=search] { width: 100%; padding: 8px 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+input[type=search] { width: 100%; padding: 8px 12px; font: inherit; border: 1px solid var(--field); border-radius: 8px; background: var(--bg); color: var(--fg); }
+::placeholder { color: var(--muted); opacity: 1; }
 main { max-width: 860px; margin: 0 auto; padding: 16px 18px 40px; }
 h1 { font-size: 30px; line-height: 1.2; margin: 12px 0; }
 h2 { font-size: 22px; margin: 28px 0 8px; }

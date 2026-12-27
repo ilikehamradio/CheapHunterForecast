@@ -57,6 +57,7 @@ MAX_CLEAR = 500
 PENDING_META = "statics_pending"   # photos whose flags changed and that are still to be counted again
 BATCH = 25                 # photos per write transaction
 REMEMBER_BATCH = 500       # marks per write transaction
+NEARLY = 1e-3              # room for rounding when many are compared at once
 NOT_A_THING = ("none", "person", "vehicle", "extra")
 
 
@@ -202,11 +203,11 @@ def _looks(con, camera=None, object_id=None, live_only=False) -> dict:
     """{object id: [look]} (removed objects left out). A look the owner marked has its embedding from user_labels, which
     follows a change of the embedder (switch.py)."""
     out = defaultdict(list)
-    for r in con.execute(
-            "SELECT o.object_id, o.camera, o.ended_at, o.ended_photo, l.*, u.vec AS uvec FROM static_objects o "
+    for r in sorted(db.at_once(
+            con, "SELECT l.*, o.camera, o.ended_at, o.ended_photo, u.vec AS uvec FROM static_objects o "
             "JOIN static_looks l USING (object_id) LEFT JOIN user_labels u ON u.label_id = l.label_id "
-            "WHERE o.removed_at IS NULL AND (? IS NULL OR o.camera = ?) AND (? IS NULL OR o.object_id = ?) "
-            "ORDER BY l.look_id", (camera, camera, object_id, object_id)):
+            "WHERE o.removed_at IS NULL AND (? IS NULL OR o.camera = ?) AND (? IS NULL OR o.object_id = ?)",
+            (camera, camera, object_id, object_id)), key=lambda r: r["look_id"]):
         if live_only and r["ended_at"]:
             continue
         d = dict(r)
@@ -215,37 +216,43 @@ def _looks(con, camera=None, object_id=None, live_only=False) -> dict:
     return out
 
 
-def _near(con, camera: str, looks: list, after: int | None = None, ids=None, place: float = OFFER_PLACE):
-    """The classified animal boxes on this camera that lie where one of these looks does (after: only photos added
-    after that one; ids: only these photos). The place is checked before any embedding is read."""
-    x0, x1 = min(k["x"] for k in looks), max(k["x"] + k["w"] for k in looks)
-    y0, y1 = min(k["y"] for k in looks), max(k["y"] + k["h"] for k in looks)
-    small = min(k["w"] * k["h"] for k in looks) * place
-    big = max(k["w"] * k["h"] for k in looks) / place
-    q = ("SELECT d.*, p.ts, p.ir "
-         "FROM photos p JOIN detections d ON d.photo_id = p.photo_id WHERE p.camera = ? AND p.status = 'done' "
-         f"AND {db.TS_OK} AND d.cat = 'animal' AND d.label IS NOT NULL AND d.x < ? AND d.x + d.w > ? AND d.y < ? "
-         "AND d.y + d.h > ? AND d.w * d.h BETWEEN ? AND ?")
-    args = [camera, x1, x0, y1, y0, small, big]
-    if after is not None:
-        q += " AND p.photo_id > ?"
-        args.append(after)
-    if ids is None:
-        rows = con.execute(q, args)
-    else:
-        ids = sorted(ids)
-        rows = (r for i in range(0, len(ids), 500) for r in con.execute(
-            q + f" AND p.photo_id IN ({','.join('?' * len(ids[i:i + 500]))})", (*args, *ids[i:i + 500])))
-    rows, boxes = list(rows), sorted({(k["ir"], _box(k)) for k in looks})
+def _near(con, camera: str, things: list, place: float, flag: str | None = None) -> list[list]:
+    """For each of things (its looks, and the photo id only later photos are wanted from, or None): the classified
+    animal boxes on this camera that lie where one of its looks does (flag: only boxes with this flag). The camera's
+    boxes are read once for all of them: a long visit marked "Not an animal" leaves hundreds of things on one camera,
+    and reading the whole season again for each took minutes. No embedding is read here."""
+    spots = []                                   # each one's reach (left, top, right, bottom, smallest, biggest)
+    for looks, _ in things:
+        at = np.array([_box(k) for k in looks], float)
+        size = at[:, 2] * at[:, 3]
+        spots.append((at[:, 0].min(), at[:, 1].min(), (at[:, 0] + at[:, 2]).max(), (at[:, 1] + at[:, 3]).max(),
+                      size.min() * place, size.max() / place))
+    x0, y0, x1, y1, small, big = (float(f(v)) for f, v in zip((min, min, max, max, min, max), zip(*spots)))
+    afters = [a for _, a in things]
+    rows = db.at_once(
+        con, "SELECT d.det_id, d.photo_id, d.x, d.y, d.w, d.h, d.flag, p.ts, p.ir FROM photos p JOIN detections d ON "
+        f"d.photo_id = p.photo_id WHERE p.camera = ? AND p.status = 'done' AND {db.TS_OK} AND d.cat = 'animal' "
+        "AND d.label IS NOT NULL AND d.x < ? AND d.x + d.w > ? AND d.y < ? AND d.y + d.h > ? "
+        "AND d.w * d.h BETWEEN ? AND ? AND (? IS NULL OR d.flag = ?) AND p.photo_id > ?",
+        (camera, x1, x0, y1, y0, small, big, flag, flag, -1 if None in afters else min(afters)))
+    rows.sort(key=lambda r: r["det_id"])
     if not rows:
-        return []
-    night, at = np.array([b[0] for b in boxes]), np.array([b[1] for b in boxes], float)
+        return [[] for _ in things]
+    num = np.array([(r["photo_id"], int(r["ir"] or 0), *_box(r)) for r in rows], float)
+    pid, night, x, y, w, h = num.T
     out = []
-    for i in range(0, len(rows), 500):
-        part = rows[i:i + 500]
-        ok = _ious(np.array([_box(r) for r in part], float), at) >= place
-        ok &= np.array([int(r["ir"] or 0) for r in part])[:, None] == night
-        out += [r for r, hit in zip(part, ok.any(1)) if hit]
+    for (looks, after), (x0, y0, x1, y1, small, big) in zip(things, spots):
+        ok = (x < x1) & (x + w > x0) & (y < y1) & (y + h > y0) & (w * h >= small) & (w * h <= big)
+        if after is not None:
+            ok &= pid > after
+        idx = np.nonzero(ok)[0]
+        boxes = sorted({(k["ir"], _box(k)) for k in looks})
+        ir, at = np.array([b[0] for b in boxes]), np.array([b[1] for b in boxes], float)
+        mine = []
+        for i in range(0, len(idx), 500):
+            part = idx[i:i + 500]
+            mine += part[((_ious(num[part, 2:], at) >= place) & (night[part, None] == ir)).any(1)].tolist()
+        out.append([rows[i] for i in mine])
     return out
 
 
@@ -253,16 +260,16 @@ def _vecs(con, det_ids) -> dict:
     out, ids = {}, list(det_ids)
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
-        for r in con.execute(f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
-            out[r[0]] = _vec(r[1])
+        for r in db.at_once(con, f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
+            out[r["det_id"]] = _vec(r["vec"])
     return out
 
 
 def _animals(con, camera: str) -> list:
     """(box, by night, embedding) of the boxes on this camera the owner said are an animal."""
     q = ",".join("?" * len(NOT_A_THING))
-    return [(_box(r), int(r["ir"] or 0), _vec(r["vec"])) for r in con.execute(
-        "SELECT u.x, u.y, u.w, u.h, u.vec, p.ir FROM user_labels u JOIN photos p ON p.photo_id = u.photo_id "
+    return [(_box(r), int(r["ir"] or 0), _vec(r["vec"])) for r in db.at_once(
+        con, "SELECT u.x, u.y, u.w, u.h, u.vec, p.ir FROM user_labels u JOIN photos p ON p.photo_id = u.photo_id "
         f"WHERE p.camera = ? AND u.counted IS NOT NULL AND u.counted NOT IN ({q}) AND length(u.vec) > 0",
         (camera, *NOT_A_THING)) if _ok_box(_box(r))]
 
@@ -285,12 +292,11 @@ def hidden(con, photo_ids=None) -> set[int]:
     out: set[int] = set()
     if want is not None and not want:
         return out
-    animals: dict = {}
+    cams = defaultdict(list)                     # camera: (all looks, those with an embedding) of each object
     for looks in _looks(con).values():
         looks = [k for k in looks if _ok_box(_box(k))]
         if not looks:
             continue
-        cam, end = looks[0]["camera"], looks[0]["ended_photo"]
         # 1. the boxes the owner cleared: by photo and box, so a photo processed again keeps them
         cleared = defaultdict(list)
         for k in looks:
@@ -303,27 +309,56 @@ def hidden(con, photo_ids=None) -> set[int]:
                                  f"AND photo_id IN ({','.join('?' * len(part))})", part):
                 if any(_iou(b, _box(r)) >= SAME_BOX for b in cleared[r["photo_id"]]):
                     out.add(r["det_id"])
-        # 2. new photos
-        seen = [k for k in looks if k["vec"] is not None]
-        if not seen:
-            continue
-        first = min(k["after_photo"] for k in seen)
-        rows = _near(con, cam, seen, after=first, place=AUTO_PLACE)
-        rows = [r for r in rows if end is None or r["photo_id"] <= end]
-        if not rows:
-            continue
-        if cam not in animals:
-            animals[cam] = _animals(con, cam)
-        vecs, same = _vecs(con, [r["det_id"] for r in rows]), []
-        for r in rows:
-            v = vecs.get(r["det_id"])
-            if v is None:
+        if seen := [k for k in looks if k["vec"] is not None]:
+            cams[looks[0]["camera"]].append((looks, seen))
+    # 2. new photos
+    for cam, things in cams.items():
+        near = _near(con, cam, [(seen, min(k["after_photo"] for k in seen)) for _, seen in things], AUTO_PLACE)
+        animals = _animals(con, cam) if any(near) else []
+        for (looks, seen), rows in zip(things, near):
+            end = looks[0]["ended_photo"]
+            same = _same(con, [r for r in rows if end is None or r["photo_id"] <= end], seen, animals)
+            out |= {r["det_id"] for r in _not_stale(same, [k["ts"] for k in looks if db.usable_ts(k["ts"])])
+                    if want is None or r["photo_id"] in want}
+    return out
+
+
+def stamp(con) -> tuple:
+    """Changes whenever what hidden() goes by does: the objects, their photos and the owner's labels. Cheap to read, so
+    a long recount works hidden() out once, and again only if the owner changed something meanwhile."""
+    return tuple(tuple(con.execute(q).fetchone()) for q in (
+        "SELECT count(*), max(look_id) FROM static_looks",
+        "SELECT count(*), max(object_id), count(ended_at), count(removed_at) FROM static_objects",
+        "SELECT count(*), max(label_id), max(labeled_at), max(correction_id) FROM user_labels"))
+
+
+def _same(con, rows: list, seen: list, animals: list) -> list:
+    """The boxes that are this thing beyond doubt (LOOKS), and look more like it than like an animal the owner pointed
+    out there. Compared all at once first; _best and _like_animal have the last word on the few that come close."""
+    out = []
+    at, night = np.array([_box(k) for k in seen], float), np.array([k["ir"] for k in seen])
+    after = np.array([k["after_photo"] for k in seen])
+    for i in range(0, len(rows), 500):
+        vecs = _vecs(con, [r["det_id"] for r in rows[i:i + 500]])
+        for n in {len(k["vec"]) for k in seen}:      # embeddings of another model can't be compared
+            part = [r for r in rows[i:i + 500] if vecs.get(r["det_id"]) is not None and len(vecs[r["det_id"]]) == n]
+            if not part:
                 continue
-            c = _best(r, v, [k for k in seen if k["after_photo"] < r["photo_id"]], AUTO_PLACE)
-            if c >= _bars(v, r)[0] and c > _like_animal(r, v, animals[cam]):
-                same.append(r)
-        out |= {r["det_id"] for r in _not_stale(same, [k["ts"] for k in looks if db.usable_ts(k["ts"])])
-                if want is None or r["photo_id"] in want}
+            v = np.array([vecs[r["det_id"]] for r in part])
+            ir = np.array([int(r["ir"] or 0) for r in part])[:, None]
+            here = np.array([_box(r) for r in part], float)
+            looks = np.array([k["vec"] if len(k["vec"]) == n else np.zeros(n, np.float32) for k in seen])
+            ok = ((ir == night) & (_ious(here, at) >= AUTO_PLACE)
+                  & (after < np.array([r["photo_id"] for r in part])[:, None]))
+            cos = np.where(ok, v @ looks.T, 0.0)
+            top = cos.max(1)
+            for j, r in enumerate(part):
+                bar = _bars(v[j], r)[0]
+                if top[j] < bar - NEARLY:
+                    continue
+                c = _best(r, v[j], [seen[k] for k in np.nonzero(cos[j] >= top[j] - NEARLY)[0]], AUTO_PLACE)
+                if c >= bar and c > _like_animal(r, v[j], animals):
+                    out.append(r)
     return out
 
 
@@ -385,6 +420,14 @@ def _some(looks: list, n: int) -> list:
     return [looks[int(i)] for i in np.linspace(0, len(looks) - 1, n)]
 
 
+# the boxes a thing may be: classified, not left out already, not labeled by the owner, within reach of its looks
+OFFER_COLS = "d.det_id, d.photo_id, COALESCE(p.ir, 0) AS ir, d.x, d.y, d.w, d.h"
+OFFER_FROM = (
+    f"FROM photos p JOIN detections d ON d.photo_id = p.photo_id WHERE p.camera = ? AND p.status = 'done' AND {db.TS_OK} "
+    "AND d.cat = 'animal' AND d.label IS NOT NULL AND d.flag IS NULL AND d.label_source IS NOT 'user' "
+    "AND d.x < ? AND d.x + d.w > ? AND d.y < ? AND d.y + d.h > ? AND d.w * d.h BETWEEN ? AND ?")
+
+
 def _search(con, s: Settings, camera: str, things: list, late) -> list:
     """offer() on one camera: [(how alike, photo)]. things: the looks of each object there."""
     things = sorted(things, key=len, reverse=True)[:OFFER_LOOKS]
@@ -397,12 +440,8 @@ def _search(con, s: Settings, camera: str, things: list, late) -> list:
     # 1. the boxes at the same place, the newest photos first
     x0, y0, x1, y1 = at[:, 0].min(), at[:, 1].min(), (at[:, 0] + at[:, 2]).max(), (at[:, 1] + at[:, 3]).max()
     area = at[:, 2] * at[:, 3]
-    cur = con.execute(
-        "SELECT d.det_id, d.photo_id, COALESCE(p.ir, 0), d.x, d.y, d.w, d.h FROM photos p JOIN detections d ON "
-        f"d.photo_id = p.photo_id WHERE p.camera = ? AND p.status = 'done' AND {db.TS_OK} AND d.cat = 'animal' "
-        "AND d.label IS NOT NULL AND d.flag IS NULL AND d.label_source IS NOT 'user' AND d.x < ? AND d.x + d.w > ? "
-        "AND d.y < ? AND d.y + d.h > ? AND d.w * d.h BETWEEN ? AND ? ORDER BY p.ts DESC",
-        (camera, *map(float, (x1, x0, y1, y0, area.min() * OFFER_PLACE, area.max() / OFFER_PLACE))))
+    cur = con.execute(f"SELECT {OFFER_COLS} {OFFER_FROM} ORDER BY p.ts DESC", (camera, *map(float, (
+        x1, x0, y1, y0, area.min() * OFFER_PLACE, area.max() / OFFER_PLACE))))
     near = []                                    # (how much the same place, the box)
     while not late() and (rows := cur.fetchmany(500)):
         rows = [tuple(r) for r in rows]
@@ -629,25 +668,88 @@ def settle(con, s: Settings, stop=lambda: False) -> int:
 
 
 # --------------------------------------------------------------------------- the list in Settings
+def _more(con, s: Settings, camera: str, things: list, late) -> dict[int, int]:
+    """{object id: how many boxes offer() would find for it alone}, for the things (their looks) on one camera, from one
+    pass over the camera's boxes, the newest photos first. Bounded like offer()."""
+    looks = [k for t in things for k in _some(t, OFFER_LOOKS_EACH)]
+    thing = np.array([k["object_id"] for k in looks])
+    order = np.argsort(thing, kind="stable")     # each thing's looks beside each other
+    looks, thing = [looks[i] for i in order], thing[order]
+    oids, first = np.unique(thing, return_index=True)
+    at, night = np.array([_box(k) for k in looks], float), np.array([k["ir"] for k in looks])
+    ended = np.array([np.inf if k["ended_photo"] is None else k["ended_photo"] for k in looks])
+    sizes = {len(k["vec"]) for k in looks}
+    vecs = {n: np.array([k["vec"] if len(k["vec"]) == n else np.zeros(n, np.float32) for k in looks]) for n in sizes}
+    x0, y0, x1, y1 = at[:, 0].min(), at[:, 1].min(), (at[:, 0] + at[:, 2]).max(), (at[:, 1] + at[:, 3]).max()
+    area = at[:, 2] * at[:, 3]
+    boxes = db.at_once(con, f"SELECT {OFFER_COLS}, p.ts {OFFER_FROM}", (camera, *map(float, (
+        x1, x0, y1, y0, area.min() * OFFER_PLACE, area.max() / OFFER_PLACE))))
+    boxes = [tuple(r.values())[:7] for r in sorted(boxes, key=lambda r: r["ts"], reverse=True)]
+    found: list = [[] for _ in oids]             # each one's boxes at its place: (how much so, looks like it, the box)
+    for i in range(0, len(boxes), 500):
+        if late():
+            break
+        rows = boxes[i:i + 500]
+        a = np.array(rows, float)
+        place = np.where((a[:, 2, None] == night) & (a[:, 1, None] <= ended), _ious(a[:, 3:], at), 0.0)
+        near = np.maximum.reduceat(place, first, axis=1)
+        some = np.nonzero((near >= OFFER_PLACE).any(1))[0]
+        if not len(some):
+            continue
+        got, alike = _vecs(con, [rows[i][0] for i in some]), np.zeros((len(rows), len(oids)), bool)
+        for n in sizes:                          # embeddings of another model can't be compared
+            of = [i for i in some if got.get(rows[i][0]) is not None and len(got[rows[i][0]]) == n]
+            if of:
+                v = np.array([got[rows[i][0]] for i in of])
+                cos = np.maximum.reduceat(np.where(place[of] >= OFFER_PLACE, v @ vecs[n].T, 0.0), first, axis=1)
+                alike[of] = cos >= LOOKS.get(n, UNKNOWN_LOOKS)[1]
+        for k in np.nonzero((near >= OFFER_PLACE).any(0))[0]:
+            of = np.nonzero(near[:, k] >= OFFER_PLACE)[0]
+            found[k].append(np.column_stack((near[of, k], alike[of, k], a[of, 0])))
+    hits = {}
+    for oid, parts in zip(oids.tolist(), found):
+        if parts:
+            f = np.concatenate(parts)
+            f = f[np.argsort(-f[:, 0], kind="stable")][:OFFER_BOXES]
+            hits[oid] = f[f[:, 1] > 0, 2].astype(int).tolist()
+    # the ones that count as an animal now, and that the owner said nothing about
+    ids = sorted({d for v in hits.values() for d in v})
+    good, fixed = set(), _fixed(con, ids)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        good |= {r["det_id"] for r in db.at_once(
+            con, f"SELECT * FROM detections WHERE det_id IN ({','.join('?' * len(part))})", part)
+            if r["det_id"] not in fixed and _counts(r, s)}
+    return {oid: sum(d in good for d in v) for oid, v in hits.items()}
+
+
 def listing(con, s: Settings) -> list[dict]:
     """The remembered objects, by camera: [{"camera", "name", "objects": [{"object_id", "det_id" (a box to show; null:
     its photo is gone), "photo_id", "since", "last", "marked", "left_out" (photos), "more" (photos that may show it
     too), "night", "ended_at"}]}]."""
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
-    cams = defaultdict(list)
-    for oid, looks in _looks(con).items():
+    cams, there, left_out, more = defaultdict(list), defaultdict(list), {}, {}
+    objects, until = _looks(con), time.monotonic() + OFFER_SECONDS
+    for oid, looks in objects.items():
+        if ok := [k for k in looks if _ok_box(_box(k))]:
+            there[looks[0]["camera"]].append((oid, ok))
+    for cam, things in there.items():
+        left_out.update(zip((oid for oid, _ in things), _near(con, cam, [(ok, None) for _, ok in things], AUTO_PLACE,
+                                                              FLAG)))
+        if seen := [v for _, ok in things if (v := [k for k in ok if k["vec"] is not None])]:
+            more.update(_more(con, s, cam, seen, lambda: time.monotonic() > until))
+    for oid, looks in objects.items():
         k0, marks = looks[0], [k for k in looks if k["label_id"] is not None]
-        boxes = {b: r for b, r in ((r["det_id"], r) for r in _near(
-            con, k0["camera"], [k for k in looks if _ok_box(_box(k))] or looks, place=AUTO_PLACE)) if r["flag"] == FLAG}
+        boxes = left_out.get(oid, [])
         show = next(((k["photo_id"], d[0]) for k in reversed(marks) if k["photo_id"] is not None for d in [con.execute(
             "SELECT det_id FROM user_labels WHERE label_id = ? AND det_id IS NOT NULL", (k["label_id"],)).fetchone()] if d),
             (None, None))
-        times = [k["ts"] for k in looks if db.usable_ts(k["ts"])] + [r["ts"] for r in boxes.values()]
+        times = [k["ts"] for k in looks if db.usable_ts(k["ts"])] + [r["ts"] for r in boxes]
         cams[k0["camera"]].append({
             "object_id": oid, "photo_id": show[0], "det_id": show[1], "since": min(times, default=None),
             "last": max(times, default=None), "marked": len({k["photo_id"] for k in marks}),
-            "left_out": len({r["photo_id"] for r in boxes.values()}),
-            "more": offer(con, s, [oid])["total"], "night": all(k["ir"] for k in looks),
+            "left_out": len({r["photo_id"] for r in boxes}),
+            "more": more.get(oid, 0), "night": all(k["ir"] for k in looks),
             "ended_at": k0["ended_at"]})
     return [{"camera": c, "name": names.get(c, c), "objects": sorted(v, key=lambda o: (o["ended_at"] is not None,
              -(o["left_out"] + o["marked"]), o["object_id"]))}

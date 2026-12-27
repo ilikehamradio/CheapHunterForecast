@@ -736,7 +736,8 @@ def create_app(service) -> FastAPI:
         q = queue_counts(c)
         fc = c.execute("SELECT built_at, data_as_of FROM forecasts WHERE selection = '' "
                        "ORDER BY forecast_id DESC LIMIT 1").fetchone()
-        last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts <= ?",
+        # +status: read from the newest time down (photos_ts), not every processed photo (the web app asks every 5 s)
+        last = c.execute("SELECT max(ts) FROM photos WHERE +status = 'done' AND ts <= ?",
                          (db.future_cutoff(s.zone),)).fetchone()[0]
         future = db.future_photos(c, s.zone)
         cams = [dict(r) for r in c.execute(
@@ -829,7 +830,9 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return forecast.for_owner(fc) if p.admin else forecast.for_guest(fc, p.can("activity"))
+        # JSON values only (it is stored as JSON): sent without a pass over every value (about 1 MB for a year)
+        fc = forecast.for_owner(fc) if p.admin else forecast.for_guest(fc, p.can("activity"))
+        return Response(web.json_body(fc), media_type="application/json")
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
@@ -977,18 +980,48 @@ def create_app(service) -> FastAPI:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') = 0"); args.append(cam)
             if camera:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
+        part = not p.admin and p.can("photos")
+        if part:            # a share key with photos: only visits with a photo it may open (visits_as_seen)
+            where.append("EXISTS (SELECT 1 FROM sightings s JOIN photos p USING (photo_id) WHERE "
+                         f"s.visit_id = visits.visit_id AND {web.OPEN_PHOTO})"); args.extend(web.OPEN_ARGS)
         rows = con().execute("SELECT visit_id, property_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras, "
                              f"best_photo_id FROM visits WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?",
                              (*args, limit)).fetchall()
-        shown = web.shown_photos(con(), p, [r["best_photo_id"] for r in rows])
+        rows = [dict(r) for r in rows]
+        if part:
+            rows = visits_as_seen(rows)
         out = []
         for r in rows:
-            d = {**dict(r), "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
+            d = {**r, "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
             bp = d.pop("best_photo_id")
-            if shown is not None:      # with photos only: the visit's best photo a key may see, else null
-                d["photo_id"] = bp if bp in shown else None
+            if p.can("photos"):
+                d["photo_id"] = bp
+            else:                      # no photos, and no count of them
+                del d["photos"]
             out.append(d)
         return out
+
+    def visits_as_seen(rows: list[dict]) -> list[dict]:
+        """Visits for a share key with photos: one with a photo held back from it (a person or a vehicle in it) is
+        worked out again from the others, so nothing in it says there is one more: not its times, animals or count."""
+        out = []
+        for i in range(0, len(rows), 500):
+            part = rows[i:i + 500]
+            q = ",".join("?" * len(part))
+            hidden = {r[0] for r in con().execute(
+                f"SELECT DISTINCT s.visit_id FROM sightings s JOIN photos p USING (photo_id) WHERE s.visit_id IN ({q}) "
+                f"AND NOT ({web.OPEN_PHOTO})", (*(r["visit_id"] for r in part), *web.OPEN_ARGS))}
+            for r in part:
+                if r["visit_id"] in hidden:
+                    seen = con().execute(
+                        "SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.score FROM sightings s JOIN photos p "
+                        f"USING (photo_id) WHERE s.visit_id = ? AND {web.OPEN_PHOTO} ORDER BY s.ts, s.photo_id, s.sighting_id",
+                        (r["visit_id"], *web.OPEN_ARGS)).fetchall()
+                    if not seen:       # held back a moment ago
+                        continue
+                    r |= pipeline.visit_values(seen)
+                out.append(r)
+        return sorted(out, key=lambda r: r["start_ts"], reverse=True)
 
     @app.get(v1 + "/sightings")
     def sightings(frm: str | None = Query(None, alias="from", pattern=ISO_RE),
@@ -1004,11 +1037,13 @@ def create_app(service) -> FastAPI:
                 where.append(cond); args.append(val)
         if sel is not None:
             where.append(f"s.camera IN ({','.join('?' * len(sel))})" if sel else "0"); args.extend(sel)
+        if not p.admin and p.can("photos"):     # one in a photo held back from this key isn't listed: it would say there is one
+            where.append(f"EXISTS (SELECT 1 FROM photos p WHERE p.photo_id = s.photo_id AND {web.OPEN_PHOTO})")
+            args.extend(web.OPEN_ARGS)
         rows = con().execute(
             "SELECT s.sighting_id, s.visit_id, s.ts, s.camera, s.label, s.count, s.confidence, s.id_source, "
             f"s.light, s.moon, s.photo_id FROM sightings s WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?",
             (*args, limit)).fetchall()
-        shown = web.shown_photos(con(), p, [r["photo_id"] for r in rows])
         # each sighting gets the recorded weather at its own property's location
         pls, cp = places.places(con(), s), places.camera_props(con())
         # only the hours these rows fall in (by the primary key), not every recorded hour of each point
@@ -1030,8 +1065,8 @@ def create_app(service) -> FastAPI:
         for r in rows:
             d = dict(r)
             pid = d.pop("photo_id")
-            if shown is not None:      # with photos only
-                d["photo_id"] = pid if pid in shown else None
+            if p.can("photos"):
+                d["photo_id"] = pid
             w = wx.get((pls[cp.get(r["camera"], 1)].point, r["ts"][:13] + ":00"))
             d.update(air_temp_f=w and w["temp_f"], wind_mph=w and w["wind_mph"], precip_in=w and w["precip_in"],
                      cloud_pct=w and w["cloud_pct"],

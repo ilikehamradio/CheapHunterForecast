@@ -756,39 +756,41 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 1. Click **Season log** (its heading reads **Season log: photos by day**). It opens on **Last 14 days**: the
    animals spotted in those days, counted in visits the way the calendar counts them, then each visit newest first,
-   under its day. Click an animal to see only its visits. **See this day** opens that day on the calendar.
-2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (from the first photo to
-   today) or **Custom**. With **Custom**, pick **From** and **To**: the list changes as soon as you pick a date (no
-   Apply button). A long range shows more photos as you scroll.
+   under its day. Click an animal to see only its visits (**All** brings the rest back). **See this day** opens that day on the calendar.
+2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (a season runs
+   from July 1 to June 30) or **Custom**. With **Custom**, pick **From** and **To**, in an earlier season too: the
+   list changes as soon as you pick a date (no Apply button). A long range shows more photos as you scroll.
 3. Click **Calendar** for one month at a time, then pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
 4. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
-5. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
-   right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
-   in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
-   been added to the server yet).
-6. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
-   in December 2026", with the busiest day and week.
-7. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
-   moon and the photos of that day's visits. The day you picked has a thick outline.
-8. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
-   hours and photos (the whole page switches to it). With **All**, the line above the photos counts the visits the
-   way the calendar does and adds up to **All**: for example "2 deer visits · 1 other animal visit". A buck and a
-   doe that came together are one visit, on one photo marked **Buck + Doe**; the **Buck** and **Doe** buttons each
-   still count it.
+5. **Animals spotted** lists every animal that came that month, most visits first (**More** shows the rest). **All** is
+   picked at first. Click an animal, and everything below it counts that animal only: the calendar's numbers and colors,
+   the line above it, and the hours and photos of the day you pick. Your pick stays as you change days, months and
+   ranges, and the rest of the page keeps its own animal picker.
+6. Read the calendar: each square is a day, colored by its visits (the number at the bottom right; red = busiest). A
+   plain **0** means a camera was on but the animal didn't come. Striped gray means no photos for 3 days or more around
+   that day (none came in, or they haven't been added to the server yet). A small **people** tag marks a day when
+   someone was at the camera (a card pull, a refill, a check). Today's date is in a dark circle.
+7. The line above the calendar sums up the month, for example "23 doe visits on 11 of the 24 days a camera was on in
+   December 2026", with the busiest day and week.
+8. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
+   moon and the photos of that day's visits. The day you picked has a thick outline. With **All**, the line above the
+   photos adds up the day: for example "2 deer visits · 1 other animal visit". A buck and a doe that came together are
+   one visit, on one photo marked **Buck + Doe**; **Buck** and **Doe** each still count it.
 9. Click a photo to [see it full size](#look-at-a-photo-full-size).
 
 ![The season log on Last 14 days: the Last 7 days, Last 14 days, Last 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under each day, with See this day](images/web-season-range.webp)
 
 ![Custom: From and To under the buttons, the days they pick, the animals spotted in them and their photos, newest first](images/web-season-custom.webp)
 
-![The season log's calendar: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](images/web-season-log.webp)
+![The season log's calendar: the month and year pickers, the animals spotted that month with All picked, a month calendar with one square per day shaded by its visits, and the card with the photos from one day](images/web-season-log.webp)
 
 - Before you click a day, the card shows today, or the latest day with photos in that month if today has none. It
   says which (for example "Today is picked to start").
-- If the chosen animal didn't come that day, the card says so (for example "No buck photos found for Tue Dec 22").
+- If the animal you picked didn't come that day, the card says so (for example "No doe on this day"), with **All
+  animals** right there.
   "No animal photos found" means none came in for that day. The cameras may still have been running.
 - A month with no photos says so ("No photos came in this month, or they haven't been added to the server yet") and
   offers buttons to the nearest months that have some.
@@ -828,27 +830,34 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 ### Look at a photo full size
 
-*Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
+*Click any photo once; go through all of that visit's photos with ‹ and ›, a swipe or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
 
 1. Click any photo: in a season-log day or in **Photos**. One click is enough.
-2. It opens large, with its time and camera underneath.
-3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
-   you step on.
-4. Under the caption are three buttons:
+2. It opens large, with its own time, its camera and what the server took it for underneath.
+3. A card that says **5 photos** stands for a visit of 5: photos taken close together. It opens on the best one. Go
+   through all 5, oldest first, with **‹** and **›** beside the photo, a swipe, the left and right arrow keys, or a tap
+   on one of the small pictures. The line under the photo says where you are: **Photo 2 of 5**. You don't have to wait
+   for one to load before you step on.
+4. For the next card, use **‹ Visit 3 of 24 ›** at the top left (or the up and down arrow keys).
+5. Under the caption are three buttons:
    - **Wrong animal?** opens a picker under the photo: tap what it really is, and it counts as that right away
-     ([fix a wrong animal](#fix-a-wrong-animal)). **✕ Close** or Escape closes the picker and keeps the photo open.
+     ([fix a wrong animal](#fix-a-wrong-animal)). It changes only the photo you're looking at, never the rest of
+     the visit. **✕ Close** or Escape closes the picker and keeps the photo open.
    - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
    - **Download** saves the photo to your computer or phone.
-5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
+6. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
    opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, Photo 2 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](#teach-it-bucks-and-does) page.
 - A fix from **Wrong animal?** counts at once, and the server learns from it; the viewer stays on the photo and
   says what it counts as now. Picked the wrong one? Click **Wrong animal?** again.
+- A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
+  among them.
+- The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
@@ -894,12 +903,15 @@ Every photo comes through your server: the browser never links to your photo sto
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+- **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
+  go to the buck's photo ([look at a photo full size](#look-at-a-photo-full-size)), click **Wrong animal?** and tap
+  **Buck**. The card becomes **Buck + Doe**, and the does stay does.
 - **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
   for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
   **Turkey**, and that bird counts with the others.
@@ -2713,7 +2725,10 @@ this is the way to add a device from your phone).
   while the screen is open and never saved on the phone.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
   page in Safari for the photos.
-- **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from.
+- **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from. On
+  a photo opened full size it changes only that photo.
+- In the Android app, a card that says **5 photos** opens on its best one: swipe, tap **‹** or **›**, or tap a small
+  picture to see the others. **‹ Visit 3 of 24 ›** goes to the next card.
 - The app used to have a separate **Recent activity** screen; it's the Season log's **Last 14 days** now.
 
 > **Good to know**
@@ -3459,7 +3474,7 @@ Download the newest release's `docker-compose.yml` (put its version in `VERSION`
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.46      # the newest version on the Releases page
+VERSION=v0.1.47      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo docker compose pull && sudo docker compose up -d
 ```

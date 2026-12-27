@@ -61,8 +61,9 @@ def test_browser_layout_check():
 
 def test_number_fields_fit_a_longitude():
     # 80 px cut "-108.45" off to "-108.4" next to the number spinner (Location & time, Properties, Cameras)
-    w = re.search(r"table\.form input\.num\{width:(\d+)px\}", CSS)
-    assert w and int(w.group(1)) >= 100
+    # in em, so the number still fits with large text (the field's own text is 14 px)
+    w = re.search(r"table\.form input\.num\{width:(\d+)em\}", CSS)
+    assert w and int(w.group(1)) * 14 >= 100
 
 
 APP = (WEB / "app.js").read_text()
@@ -149,7 +150,7 @@ def test_one_spacing_scale_for_the_whole_app():
         assert f"--s{i}:{px}px" in root
     assert not re.search(r"\.setwrap\{--s1", CSS)
     # the day view: the hour legend, the "Animals spotted" chips, the heading over the photos and the photos keep apart
-    assert "#daycard .daychips{margin:var(--s3) 0 0}" in CSS
+    assert ".animals{margin:var(--s3) 0}" in CSS
     assert "#daycard .daycap{margin-top:var(--s4)}" in CSS and "#daycard .gallery{margin-top:var(--s2)}" in CSS
     lay = (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()
     assert "function gapsInPage(" in lay and "await gapChecks(browser, problems);" in lay

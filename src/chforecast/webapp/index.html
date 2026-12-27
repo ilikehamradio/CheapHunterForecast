@@ -18,7 +18,7 @@
 
 <main id="setup" class="setup" hidden aria-live="polite"></main>
 
-<div id="login" class="login" hidden>
+<main id="login" class="login" hidden>
   <div class="hero hero-sm"><svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg><h1>CheapHunter Forecast</h1></div>
   <!-- F19: who's signing in, in plain words; the key decides what opens (a share key always opens the read-only view) -->
   <form id="loginform">
@@ -32,7 +32,7 @@
   <p class="note loginlinks" id="loginowner"><a href="howto#find-a-lost-admin-token" data-test="login-lost-key">Lost your key?</a> · <a href="howto" data-test="login-howto-link">Help</a></p>
   <p class="note loginlinks" id="loginfriend" hidden>It opens a read-only view of what your friend chose to share. Lost the key? Ask your friend to send it again. · <a href="howto#open-a-share-key-you-were-given" data-test="login-friend-help">Help</a></p>
   <p class="note">This browser remembers your key.</p>
-</div>
+</main>
 
 <div id="app" hidden>
 <header class="top hero">
@@ -51,6 +51,8 @@
 <div class="card selcustom" id="selcustom" hidden></div>
 <div id="banners"></div>
 
+<!-- the page's main landmark (screen readers jump to it); the sign-in and setup screens are their own <main> -->
+<main id="main">
 <div id="view-report" class="view">
 <section id="today" class="status" aria-live="polite"></section>
 
@@ -75,7 +77,8 @@
   <div id="logvisitbox" class="ownonly logvisit" hidden></div>
   <p class="note">What the cameras actually saw. It opens on the last 14 days: the animals spotted, then each visit,
   newest first. Pick another range, or <b>Calendar</b> for one month at a time: pick a month, then a day to see that
-  day’s photos, hours and weather. Each square is a day, shaded by visits of the chosen animal.
+  day’s photos, hours and weather. Each square is a day, shaded by its visits. Pick an animal under <b>Animals
+  spotted</b> and everything below it counts that animal only.
   <span class="ownonly"><span class="ptag">people</span> = someone was at the camera (a card pull, a refill, a check).</span> Gray = no
   photos for 3 days or more around that day (none came in, or they haven’t been added yet).</p>
   <div id="logview" class="chips logview" role="group" aria-label="Show" hidden></div>
@@ -83,7 +86,6 @@
     <label>From <input type="date" id="logfrom"></label>
     <label>To <input type="date" id="logto"></label>
   </div>
-  <div id="logsum" class="logsum"></div>
   <div class="logwrap" id="logwrap">
     <div class="card"><div id="cal"></div></div>
     <div class="card" id="daycard"></div>
@@ -104,17 +106,22 @@
 <div id="view-settings" class="view" hidden>
 <section id="settings"><h2>Settings</h2><div class="setwrap" id="setgrid"></div></section>
 </div>
+</main>
 
-<p class="foot" id="foot"></p>
+<footer><p class="foot" id="foot"></p></footer>
 </div>
 </div>
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo">
   <button class="x" type="button" aria-label="Close">×</button>
+  <div class="lbvisit" id="lbvisit" role="group" aria-label="Visits" hidden><button class="pv" type="button" aria-label="Previous visit in the list">‹</button><span></span><button class="nv" type="button" aria-label="Next visit in the list">›</button></div>
   <button class="prev" type="button" aria-label="Previous photo">‹</button>
   <div class="stage"><img alt="">
     <div class="lbwait" hidden><i class="spinner" aria-hidden="true"></i><span class="msg">Loading photo…</span><span class="slow" hidden>Still fetching from your photo source…</span></div></div>
   <div class="cap"></div>
+  <div class="lbstrip" id="lbstrip" role="group" aria-label="The visit’s photos" hidden></div>
+  <p class="lbmore" id="lbmore" role="status" hidden></p>
+  <p class="lbonly ownonly" id="lbonly" hidden>Wrong animal? changes only this photo.</p>
   <div class="lbacts">
     <button class="btn ownonly" type="button" id="lbwrong">Wrong animal?</button>
     <button class="btn ownonly" type="button" id="lbday">Show this day</button>

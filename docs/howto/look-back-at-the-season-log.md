@@ -10,39 +10,41 @@ disclaimers: people
 ---
 1. Click **Season log** (its heading reads **Season log: photos by day**). It opens on **Last 14 days**: the
    animals spotted in those days, counted in visits the way the calendar counts them, then each visit newest first,
-   under its day. Click an animal to see only its visits. **See this day** opens that day on the calendar.
-2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (from the first photo to
-   today) or **Custom**. With **Custom**, pick **From** and **To**: the list changes as soon as you pick a date (no
-   Apply button). A long range shows more photos as you scroll.
+   under its day. Click an animal to see only its visits (**All** brings the rest back). **See this day** opens that day on the calendar.
+2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (a season runs
+   from July 1 to June 30) or **Custom**. With **Custom**, pick **From** and **To**, in an earlier season too: the
+   list changes as soon as you pick a date (no Apply button). A long range shows more photos as you scroll.
 3. Click **Calendar** for one month at a time, then pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
 4. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
-5. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
-   right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
-   in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
-   been added to the server yet).
-6. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
-   in December 2026", with the busiest day and week.
-7. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
-   moon and the photos of that day's visits. The day you picked has a thick outline.
-8. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
-   hours and photos (the whole page switches to it). With **All**, the line above the photos counts the visits the
-   way the calendar does and adds up to **All**: for example "2 deer visits · 1 other animal visit". A buck and a
-   doe that came together are one visit, on one photo marked **Buck + Doe**; the **Buck** and **Doe** buttons each
-   still count it.
+5. **Animals spotted** lists every animal that came that month, most visits first (**More** shows the rest). **All** is
+   picked at first. Click an animal, and everything below it counts that animal only: the calendar's numbers and colors,
+   the line above it, and the hours and photos of the day you pick. Your pick stays as you change days, months and
+   ranges, and the rest of the page keeps its own animal picker.
+6. Read the calendar: each square is a day, colored by its visits (the number at the bottom right; red = busiest). A
+   plain **0** means a camera was on but the animal didn't come. Striped gray means no photos for 3 days or more around
+   that day (none came in, or they haven't been added to the server yet). A small **people** tag marks a day when
+   someone was at the camera (a card pull, a refill, a check). Today's date is in a dark circle.
+7. The line above the calendar sums up the month, for example "23 doe visits on 11 of the 24 days a camera was on in
+   December 2026", with the busiest day and week.
+8. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
+   moon and the photos of that day's visits. The day you picked has a thick outline. With **All**, the line above the
+   photos adds up the day: for example "2 deer visits · 1 other animal visit". A buck and a doe that came together are
+   one visit, on one photo marked **Buck + Doe**; **Buck** and **Doe** each still count it.
 9. Click a photo to [see it full size](look-at-a-photo-full-size.md).
 
 ![The season log on Last 14 days: the Last 7 days, Last 14 days, Last 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under each day, with See this day](../images/web-season-range.webp)
 
 ![Custom: From and To under the buttons, the days they pick, the animals spotted in them and their photos, newest first](../images/web-season-custom.webp)
 
-![The season log's calendar: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](../images/web-season-log.webp)
+![The season log's calendar: the month and year pickers, the animals spotted that month with All picked, a month calendar with one square per day shaded by its visits, and the card with the photos from one day](../images/web-season-log.webp)
 
 - Before you click a day, the card shows today, or the latest day with photos in that month if today has none. It
   says which (for example "Today is picked to start").
-- If the chosen animal didn't come that day, the card says so (for example "No buck photos found for Tue Dec 22").
+- If the animal you picked didn't come that day, the card says so (for example "No doe on this day"), with **All
+  animals** right there.
   "No animal photos found" means none came in for that day. The cameras may still have been running.
 - A month with no photos says so ("No photos came in this month, or they haven't been added to the server yet") and
   offers buttons to the nearest months that have some.

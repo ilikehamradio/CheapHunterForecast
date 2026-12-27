@@ -20,7 +20,7 @@ from . import db, models, pipeline, repeats, statics
 from .config import Settings
 
 log = logging.getLogger(__name__)
-RULES_VERSION = 4      # bump when the counting rules change: the service recounts everything once on start
+RULES_VERSION = 5      # bump when the counting rules change: the service recounts everything once on start
 BATCH = 40             # photos per write transaction: about 0.1 s, so an owner's change in between waits no longer
 ISO = pipeline.ISO
 
@@ -33,8 +33,8 @@ def _chunks(seq, n):
 def _targets(con, around) -> list:
     """Done photos to recount: all, or those within the repeat window of any (camera, ts) in around."""
     if around is None:
-        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
-                           "ORDER BY ts, photo_id").fetchall()
+        return sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK),
+                      key=lambda r: (r["ts"], r["photo_id"]))
     win = timedelta(hours=repeats.WINDOW_HOURS)
     spans = defaultdict(list)
     for cam, ts in sorted({x for x in around if db.usable_ts(x[1])}, key=lambda x: (x[0] or "", x[1])):
@@ -79,14 +79,19 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
     stats = {"photos": len(ids), "changed": 0, "requeued": 0, "needs_models": 0, "repeat_marked": 0,
              "repeat_set": 0, "repeat_cleared": 0, "copies": 0}
     # 1. flags: repeats, and the things the owner said are no animals (a read, then short writes)
+    things, seen = set(), None                   # statics.hidden, worked out again only when the owner changed it
     for part in _chunks(ids, 500):
+        if (mark := statics.stamp(con)) != seen:
+            things, seen = statics.hidden(con, None if around is None else ids), mark
         q = ",".join("?" * len(part))
-        now = {r[0]: r[1] for r in con.execute(f"SELECT det_id, flag FROM detections WHERE flag IS NOT NULL AND "
-                                               f"photo_id IN ({q})", part)}
-        cand = {r[0] for r in con.execute(f"SELECT det_id FROM detections WHERE cat = 'animal' AND photo_id IN ({q})",
-                                          part)}
+        now, cand = {}, set()
+        for r in db.at_once(con, f"SELECT det_id, flag, cat FROM detections WHERE photo_id IN ({q})", part):
+            if r["flag"] is not None:
+                now[r["det_id"]] = r["flag"]
+            if r["cat"] == "animal":
+                cand.add(r["det_id"])
         want = {d: repeats.FLAG for d in marked & cand}
-        want.update((d, statics.FLAG) for d in statics.hidden(con, part) & cand)
+        want.update((d, statics.FLAG) for d in things & cand)
         stats["repeat_marked"] += sum(f == repeats.FLAG for f in want.values())
         change = [(want.get(d), d) for d in sorted(want.keys() | now.keys()) if want.get(d) != now.get(d)]
         add = [d for f, d in change if f == repeats.FLAG]
@@ -127,7 +132,7 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     spots = defaultdict(set)
     for part in _chunks(ids, 500):
-        for r in db.at_once(con, f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND "
+        for r in db.at_once(con, f"SELECT photo_id, camera, ts FROM photos WHERE +status = 'done' AND {db.TS_OK} AND "
                                  f"photo_id IN ({','.join('?' * len(part))})", part):
             spots[r["camera"]].add(r["ts"])
     for cam, times in spots.items():
@@ -153,15 +158,16 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     vids = set()
     for part in _chunks([r["photo_id"] for r in changed], 500):
         q = ",".join("?" * len(part))
-        vids |= {r[0] for r in con.execute(f"SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN ({q}) AND "
-                                           "visit_id IS NOT NULL", part)}
+        vids |= {r["visit_id"] for r in db.at_once(con, "SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN "
+                                                   f"({q}) AND visit_id IS NOT NULL", part)}
         con.execute(f"DELETE FROM sightings WHERE photo_id IN ({q})", part)
     # the new sightings first, then each visit once: a long visit isn't rebuilt photo by photo
-    props, seen = set(), {}
+    props, seen, rows = set(), {}, []
     for r in changed:
         if want.get(r["photo_id"]):
             props.add(pipeline.write_sightings(con, r["photo_id"], db.parse_ts(r["ts"]), r["camera"], bool(r["ir"]),
-                                               want[r["photo_id"]], s, seen))
+                                               want[r["photo_id"]], s, seen, rows))
+    pipeline.insert_rows(con, rows)
     pipeline.rebuild_visits(con, vids, props, s)
     return len(changed)
 
@@ -192,7 +198,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
     """{photo id: sighting values} each target photo should have, from its stored boxes, with its burst's frames
     counted together (pipeline.fold_burst). Bursts are made of the target photos with animals (a recount around
     some photos spans hours on each side: a burst lasts seconds to minutes)."""
-    raw: dict = {}
+    raw, before = {}, {}                         # before: without the owner's fixes of one photo, which stay that photo's
     for part in _chunks([r["photo_id"] for r in targets], 500):
         q = ",".join("?" * len(part))
         dets = defaultdict(list)
@@ -201,11 +207,12 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
             dets[r["photo_id"]].append(r)
         for pid in part:
             raw[pid] = pipeline.sighting_values(pipeline.labeled_from_rows(dets.get(pid, []), s), contain)
+        before.update(pipeline.values_before(con, dets, s, contain))
     want = dict(raw)
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     by_cam = defaultdict(list)
     for r in targets:
-        if raw.get(r["photo_id"]):
+        if before.get(r["photo_id"], raw.get(r["photo_id"])):
             by_cam[r["camera"]].append((db.parse_ts(r["ts"]), r["photo_id"]))
     for frames in by_cam.values():
         frames.sort()
@@ -213,7 +220,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
         for t, pid in frames + [(None, None)]:
             if t is None or (last is not None and t - last > gap):
                 if len(burst) > 1:
-                    want.update(pipeline.fold_burst([(p, raw[p]) for p in burst]))
+                    want.update(pipeline.fold_burst([(p, raw[p]) for p in burst], before))
                 burst = []
             if t is not None:
                 burst.append(pid)
@@ -223,13 +230,17 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
 
 def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: dict, wanted: dict | None = None):
     q = ",".join("?" * len(part))
-    photos = {r["photo_id"]: r for r in con.execute(
-        f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND {db.TS_OK} AND photo_id IN ({q})", part)}
+    # read in one step each (db.at_once): beside a busy thread, row by row took a whole recount minutes. In the order of
+    # their paths, always: it decides the visits' ids, and which of two equal photos of one second stands for a visit
+    photos = {r["photo_id"]: r for r in sorted(db.at_once(
+        # +status: found by photo_id; SQLite 3.40 (the image) would read every processed photo for each batch
+        con, f"SELECT photo_id, camera, ts, ir, source_id, path FROM photos WHERE +status = 'done' AND {db.TS_OK} "
+             f"AND photo_id IN ({q})", part), key=lambda r: (r["source_id"], r["path"]))}
     dets, have = defaultdict(list), defaultdict(list)
-    for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
+    for r in sorted(db.at_once(con, pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q})", part), key=lambda r: r["det_id"]):
         dets[r["photo_id"]].append(r)
-    for r in con.execute(f"SELECT photo_id, label, count, confidence, score, id_source FROM sightings "
-                         f"WHERE photo_id IN ({q})", part):
+    for r in db.at_once(con, f"SELECT photo_id, label, count, confidence, score, id_source FROM sightings "
+                             f"WHERE photo_id IN ({q})", part):
         have[r["photo_id"]].append((r["label"], r["count"], r["confidence"], r["score"], r["id_source"]))
     changed, again = {}, []
     for pid, p in photos.items():

@@ -289,25 +289,23 @@ async function photoChecks(browser, problems) {
   const note0 = ((await page.locator("#daycard .daycap .note").textContent()) || "").trim();
   if (!day0.startsWith("Photos from ") || !CAL_HEAD.test(head0) || !/^(Today is picked to start|Picked to start: the latest day in )/.test(note0))
     fail(`the default day doesn't say it was picked to start (${day0} / ${head0} / ${note0})`);
-  if (!/^All \d+$/.test(((await page.locator("#daycard .daychips button.chip").first().textContent()) || "").trim())
-    || (await page.locator("#daycard .daychips button.chip").first().getAttribute("aria-pressed")) !== "true") fail("All isn't the first pill, picked, on the default day");
+  if (!/^All \d+$/.test(((await page.locator("#cal .animals button.chip").first().textContent()) || "").trim())
+    || (await page.locator("#cal .animals button.chip").first().getAttribute("aria-pressed")) !== "true") fail("All isn't the first pill, picked, on the default day");
   const calN = +(await page.locator("#cal td.cd .cn").last().textContent());
   await page.locator("#cal td.cd .cn").last().click();
   const day = page.locator("#daycard");
   const dayTitle = (await day.locator(".dayhead h3").textContent()).trim(), dayName = dayTitle.replace(/^Photos from /, "").replace(/ \(today\)$/, "");
   if (!dayTitle.startsWith("Photos from ")) fail(`a clicked day's title: ${dayTitle}`);
-  const allPill = day.locator(".daychips button.chip[data-all]");
-  const allN = +((await allPill.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
+  const allPill = page.locator('#cal .animals [data-lg="all"]'), allN = calN;   // "Animals spotted" is over the calendar, for the whole month
   const head1 = (await day.locator(".daycap h4").textContent()).trim();
-  // the heading starts with the calendar's own number for that day, then the other animals' visits, and adds up to
-  // All: a buck and a doe that came together are one visit on the calendar and one card (dayCardChecks clicks such a day)
-  const m1 = head1.match(CAL_HEAD), others1 = m1 && m1[3] ? +m1[3] : 0;
-  if (!m1 || +m1[1] !== calN) fail(`a clicked day's heading doesn't start with the calendar's ${calN}: ${head1}`);
-  else if (calN + others1 !== allN) fail(`a clicked day's heading (${head1}) doesn't add up to All ${allN}`);
+  // the heading's deer visits and other animals' visits add up to the calendar's own number for that day: a buck and a
+  // doe that came together are one visit on the calendar and one card (dayCardChecks clicks such a day)
+  const m1 = head1.match(CAL_HEAD);
+  if (!m1 || +(m1[1] || 0) + +(m1[3] || 0) !== calN) fail(`a clicked day's heading (${head1}) doesn't add up to the calendar's ${calN}`);
   if (/calendar\)|came together/.test(head1 + ((await day.locator(".daycap .note").allTextContents()).join(" ")))) fail(`a clicked day's heading or note isn't plain: ${head1}`);
   if (/\d(st|nd|rd|th)\b/.test(day0 + head0 + dayTitle + head1)) fail("an ordinal in the day heading");
   if ((await allPill.getAttribute("aria-pressed")) !== "true") fail("All isn't picked on a clicked day");
-  if ((await day.locator(".daychips button.chip[aria-pressed=true]").count()) !== 1) fail("more than one pill lit with All");
+  if ((await page.locator("#cal .animals [aria-pressed=true]").count()) !== 1) fail("more than one pill lit with All");
   if ((await day.locator(".gallery .shot").count()) !== allN) fail(`All says ${allN} but the day shows ${await day.locator(".gallery .shot").count()} visits`);
   const named = await day.locator(".gallery .shot span").evaluateAll((ss) => ss.map((s) => (s.querySelector("b") || {}).textContent || ""));
   if (named.some((x) => !x)) fail("a card under All doesn't name its animal");
@@ -375,14 +373,14 @@ async function photoChecks(browser, problems) {
     await gal.locator("a.shot").first().scrollIntoViewIfNeeded();
     await gal.locator("a.shot").first().click();
     await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
-    await lb.locator(".next").click();
+    await lb.locator("#lbvisit .nv").click();     // the next card (‹ › on the photo stay in this one's visit)
     await lb.locator(".lbwait .slow").waitFor({ state: "visible", timeout: 12000 }).catch(() => fail("no \"Still fetching\" hint after 8 s"));
-    await lb.locator(".next").click();
+    await lb.locator("#lbvisit .nv").click();     // the next card (‹ › on the photo stay in this one's visit)
     await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
     await page.waitForTimeout(2500);                 // the slow one comes in now
     const shown = await lb.locator(".stage img").evaluate((im) => new URL(im.src).pathname);
     if (shown !== hrefs[2]) fail(`a stale photo was shown (${shown}, wanted ${hrefs[2]})`);
-    if (!(await lb.locator(".cap").textContent()).includes("(3 of")) fail("the caption isn't the newest photo's");
+    if (!(await lb.locator("#lbvisit").textContent()).includes("Visit 3 of")) fail("the viewer doesn't say it's on the third visit");
     if (await lb.locator(".lbwait").isVisible()) fail("Loading photo still shows after the photo came");
     await page.keyboard.press("Escape");
   }
@@ -415,55 +413,45 @@ async function photoChecks(browser, problems) {
     if (await page.locator("#calthis").isVisible()) await page.locator("#calthis").click();   // back to the clicked day for what follows
     await page.locator("#cal td.cd .cn").last().click();
   }
-  // 4. "Animals spotted": All first (the day panel only), then each animal, which switches the one animal picker at
-  // the top, and the day's photos follow it
+  // 4. "Animals spotted", over the calendar: at most two rows (the rest behind More); a picked animal changes the
+  // calendar's numbers, the sentence, the day's hours and photos, and stays on another day; the picker at the top doesn't
   delay = 0;
-  const chips = day.locator(".daychips button.chip[data-a]");
-  const n = await chips.count();
-  if (!n) fail("no Animals spotted chips on a busy day");
-  if (!(await day.locator(".daychips .lbl").textContent()).includes("Animals spotted:")) fail("the chip row isn't labeled Animals spotted");
-  for (let i = 0; i < Math.min(n, 3); i++) {
-    const c = day.locator(".daychips button.chip[data-a]").nth(i);
-    if ((await c.getAttribute("aria-pressed")) === "true") continue;
-    const a = await c.getAttribute("data-a"), want = +((await c.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
+  const cal = page.locator("#cal"), picks = cal.locator(".animals [data-lg]:not([data-lg=all])"), top = () => page.evaluate(() => (document.querySelector("#today .seg button[aria-pressed=true]") || {dataset: {}}).dataset.a);
+  if (!(await cal.locator(".animals .lbl").textContent()).includes("Animals spotted:")) fail("the chip row isn't labeled Animals spotted");
+  const rows = () => cal.locator(".animals .chip").evaluateAll((bs) => new Set(bs.filter((b) => !b.hidden).map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  if ((await rows()) > 2) fail(`Animals spotted takes ${await rows()} rows`);
+  const top0 = await top(), more = cal.locator("[data-lgmore]");
+  if (await more.isVisible()) await more.click();
+  const n = await picks.count();
+  if (n < 2) fail("no Animals spotted chips in a busy month");
+  for (let i = 0; i < n; i++) {
+    const c = picks.nth(i), a = await c.getAttribute("data-lg"), want = +((await c.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
     await c.click();
-    const top = await page.evaluate(() => { const b = document.querySelector("#today .seg button[aria-pressed=true]"), m = document.getElementById("more");
-      return b ? b.dataset.a : m ? m.value : null; });
-    if (top !== a) fail(`chip ${a}: the animal picker at the top shows ${top}`);
-    const lit = await day.locator(".daychips button.chip[aria-pressed=true]").evaluateAll((bs) => bs.map((b) => b.dataset.a));
-    if (lit.length !== 1 || lit[0] !== a) fail(`chip ${a}: lit chips ${lit}`);
-    const shots = await day.locator(".gallery .shot").count();
-    if (shots !== want) fail(`chip ${a} says ${want} but the day shows ${shots} photos`);
-    if ((await stripSum()) !== want) fail(`chip ${a}: the hours add up to ${await stripSum()}, not ${want}`);
-    const hd = (await day.locator(".daycap h4").textContent()).trim();
-    if (!hd.endsWith(` · ${want} visit${want === 1 ? "" : "s"}`)) fail(`chip ${a}: heading ${hd}`);
+    const got = await cal.locator("td.cd .cn").evaluateAll((cs) => cs.reduce((s, x) => s + +x.textContent, 0));
+    if (got !== want) fail(`chip ${a} says ${want} but the calendar adds up to ${got}`);
+    if ((await cal.locator(".animals [aria-pressed=true]").getAttribute("data-lg")) !== a) fail(`chip ${a} isn't the one lit`);
+    const here = +(await cal.locator("td.cd.sel .cn").textContent()), hd = (await day.locator(".daycap h4").textContent()).trim();
+    if ((await day.locator(".gallery .shot").count()) !== here || (await stripSum()) !== here) fail(`chip ${a}: the day's photos or hours aren't the calendar's ${here}`);
+    if (here ? !hd.endsWith(` · ${here} visit${here === 1 ? "" : "s"}`) : !/^No .+ on this day$/.test(hd) || !(await day.locator(".allrow button").isVisible())) fail(`chip ${a}: heading ${hd}`);
+    for (const p of await page.evaluate(gapsInPage, ["#log", MIN_GAP, MIN_TEXT_GAP])) fail(`chip ${a}, spacing: ${p}`);
   }
+  if ((await top()) !== top0) fail("an animal picked in the season log changed the picker at the top");
+  const last = await picks.nth(n - 1).getAttribute("data-lg");
+  await more.isVisible() && await more.click();
+  if (!(await cal.locator(`[data-lg="${last}"]`).isVisible())) fail("Less hides the picked animal");
+  if ((await rows()) > 2) fail(`Animals spotted takes ${await rows()} rows with ${last} picked`);
+  await cal.locator("td.cd .cn").first().click();
+  if ((await cal.locator(".animals [aria-pressed=true]").getAttribute("data-lg")) !== last) fail("the picked animal didn't stay on another day");
   await allPill.click();
-  if ((await day.locator(".daychips button.chip[data-all]").getAttribute("aria-pressed")) !== "true") fail("All doesn't light again when clicked");
-  if ((await day.locator(".gallery .shot").count()) !== allN) fail("All doesn't bring back every visit of the day");
-  // the picker at the top switched to an animal not seen that day: the chips stay, none lit, "No … photos found for <day>"
-  const missing = await page.evaluate(() => { const seen = new Set([...document.querySelectorAll("#daycard .daychips [data-a]")].map((b) => b.dataset.a));
-    const m = document.getElementById("more"); return m ? [...m.options].map((o) => o.value).find((v) => v && !seen.has(v)) : null; });
-  if (missing) {
-    await page.selectOption("#more", missing);
-    const none = day.locator(".daycap.nonethere h4");
-    if (!(await none.count()) || !/^No .+ photos found for /.test(await none.textContent()) || !(await none.textContent()).endsWith(dayName)) fail("no \"No … photos found for <day>\" for an animal not seen");
-    if (!(await day.locator(".daycap.nonethere .note").textContent()).startsWith("Other animals were spotted that day")) fail("no note about the other animals");
-    if ((await chips.count()) !== n) fail("the chips changed with the animal picker");
-    if (await day.locator(".daychips button.chip[aria-pressed=true]").count()) fail("a chip is lit for an animal not seen that day");
-    for (const p of await page.evaluate(gapsInPage, ["#daycard", MIN_GAP, MIN_TEXT_GAP])) fail("no photos for the animal, spacing: " + p);
-    // another day opened: All again
-    await page.locator("#cal td.cd .cn").first().click();
-    if ((await day.locator(".daychips button.chip[data-all]").getAttribute("aria-pressed")) !== "true") fail("All isn't picked again on the next day opened");
-  }
+  if ((await allPill.getAttribute("aria-pressed")) !== "true") fail("All doesn't light again when clicked");
   await ctx.close();
 }
 
 // The Season log's day card on a day when deer of different kinds came together (a buck and a doe: one visit on the
 // "All deer" calendar): at every width, light and dark, that visit is one card named for both ("Buck + Doe"), the
-// heading starts with the calendar's number and adds up to All, the cards are as many as All says, each kind's pill
-// still counts the visit and shows as many cards as it says, the day card has nothing sticking out, the heading wraps
-// inside its card and keeps clear of the "Animals spotted" pills, and a long camera name doesn't push the page sideways.
+// heading adds up to the calendar's number, the cards are as many, each kind's pill
+// still counts the visit and shows as many cards as its number on the calendar, the day card has nothing sticking out, the heading wraps
+// inside its card and keeps clear of the hours above it, and a long camera name doesn't push the page sideways.
 async function dayCardChecks(browser, problems) {
   for (const width of WIDTHS) for (const theme of ["light", "dark"]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, locale: "en-US", timezoneId: "America/Denver" });
@@ -488,34 +476,33 @@ async function dayCardChecks(browser, problems) {
     const day = page.locator("#daycard");
     await day.locator(".daycap h4").waitFor();
     const calN = +(await page.locator(`#cal td.cd[data-d="${d}"] .cn`).textContent());
-    const allN = +((await day.locator(".daychips button.chip[data-all]").textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
     const head = (await day.locator(".daycap h4").textContent()).trim(), note = ((await day.locator(".daycap .note").allTextContents()).join(" ")).trim();
     const m = head.match(CAL_HEAD);
-    if (!m || +m[1] !== calN || calN + +(m[3] || 0) !== allN) fail(`the heading (${head}) doesn't start with the calendar's ${calN} and add up to All ${allN} on ${d}`);
+    if (!m || +(m[1] || 0) + +(m[3] || 0) !== calN) fail(`the heading (${head}) doesn't add up to the calendar's ${calN} on ${d}`);
     if (/calendar\)|came together/.test(head + note)) fail(`the heading or its note isn't plain (${head} / ${note})`);
     const cards = await day.locator(".gallery .shot span b").allTextContents();
-    if (cards.length !== allN) fail(`All says ${allN} but the day shows ${cards.length} cards`);
+    if (cards.length !== calN) fail(`the calendar says ${calN} but the day shows ${cards.length} cards`);
     if (!cards.some((x) => / \+ /.test(x))) fail(`no card names both kinds of deer that came together (${cards.join(", ")})`);
-    // each kind's pill counts that visit too, and shows as many cards as it says
-    const pills = await day.locator(".daychips button.chip[data-a]").evaluateAll((bs) => bs.map((b) => [b.dataset.a, +(b.textContent.match(/(\d+)\s*$/) || [0, 0])[1]]));
-    const deerPills = pills.filter(([a]) => ["buck", "doe", "fawn", "deer"].includes(a)).reduce((s, [, n]) => s + n, 0);
-    if (deerPills <= calN) fail(`the deer pills add up to ${deerPills}, not more than the calendar's ${calN} on a day deer came together`);
-    if (width === 360) {
-      for (const [a, n] of pills) {
-        await day.locator(`.daychips button.chip[data-a="${a}"]`).click();
-        const got = await day.locator(".gallery .shot").count();
-        if (got !== n) fail(`the ${a} pill says ${n} but shows ${got} cards`);
-      }
-      await day.locator(".daychips button.chip[data-all]").click();
+    // each kind of deer counts that visit too: picked, its number on the calendar is the cards it shows
+    const pick = async (a) => { const c = page.locator(`#cal .animals [data-lg="${a}"]`); if (!(await c.isVisible())) await page.locator("#cal [data-lgmore]").click(); await c.click(); };
+    let kinds = 0;
+    for (const a of ["buck", "doe", "fawn", "deer"]) {
+      if (!(await page.locator(`#cal .animals [data-lg="${a}"]`).count())) continue;
+      await pick(a);
+      const k = +(await page.locator(`#cal td.cd[data-d="${d}"] .cn`).textContent()), got = await day.locator(".gallery .shot").count();
+      if (got !== k) fail(`${a}: the calendar says ${k} but the day shows ${got} cards`);
+      kinds += k;
     }
+    if (kinds <= +(m ? m[1] || 0 : 0)) fail(`the kinds of deer add up to ${kinds}, not more than the ${head} on a day deer came together`);
+    await pick("all");
     // a long camera name on the first card (made up in the page only), to see it wrap inside the card
     await day.locator(".gallery .shot small").first().evaluate((s) => { s.textContent = "North ridge feeder camera by the long creek crossing + South pond trail camera"; });
     const fit = await day.evaluate((card) => {
-      const h = card.querySelector(".daycap h4"), chips = card.querySelector(".daychips"), r = h.getBoundingClientRect(), c = chips.getBoundingClientRect(), k = card.getBoundingClientRect();
+      const h = card.querySelector(".daycap h4"), above = card.querySelector(".legend2"), r = h.getBoundingClientRect(), c = above.getBoundingClientRect(), k = card.getBoundingClientRect();
       return { over: h.scrollWidth > h.clientWidth + 1, out: r.right > k.right + 1 || r.left < k.left - 1, clash: r.top < c.bottom, wide: document.documentElement.scrollWidth > innerWidth };
     });
     if (fit.over || fit.out) fail(`the heading (${head}) sticks out of the day card`);
-    if (fit.clash) fail("the heading runs into the Animals spotted pills");
+    if (fit.clash) fail("the heading runs into the hours above it");
     if (fit.wide) fail("the page scrolls sideways");
     for (const p of await page.evaluate(inPage, "#daycard")) fail(p);
     for (const p of await page.evaluate(gapsInPage, ["#daycard", MIN_GAP, MIN_TEXT_GAP])) fail("spacing: " + p);
@@ -541,7 +528,7 @@ async function rangeChecks(browser, problems) {
     for (const id of ["7", "30", "season", "custom", "14"]) {
       await page.locator(`#logview [data-view="${id}"]`).click();
       if (new URLSearchParams(await page.evaluate(() => location.search)).get("range") !== id) fail(`the address doesn't follow ${id}`);
-      const all = await card.locator('.daychips [data-rg="all"]').textContent().catch(() => null);
+      const all = await card.locator('.animals [data-lg="all"]').textContent().catch(() => null);
       if (all) {
         const n = +(all.match(/(\d+)\s*$/) || [0, 0])[1], left = +((await card.locator("#rangemore").textContent().catch(() => "")).match(/\((\d+) left\)/) || [0, 0])[1];
         const cards = await card.locator(".gallery .shot").count();
@@ -1049,7 +1036,7 @@ async function guestChecks(browser, problems, check) {
     await page.reload();
     await ready(page);
     if (photos) await scrollThrough(page);
-    const ok = (p) => PAGE_PATHS(p) || ["/api/v1/whoami", "/web/api/season", "/api/v1/forecast"].includes(p) || (photos && PHOTO_PATH.test(p));
+    const ok = (p) => PAGE_PATHS(p) || ["/api/v1/whoami", "/web/api/season", "/api/v1/forecast"].includes(p) || (photos && (PHOTO_PATH.test(p) || p === "/api/v1/sightings"));   // a visit's photos, when one is opened
     const bad = [...new Set(seen.filter((p) => !ok(p)))];
     if (bad.length) fail(`${what}: the page asked for ${bad.join(", ")}`);
     if (seen.some((p) => (!photos && p.startsWith("/web/api/photos")) || p.startsWith("/web/api/admin") || p === "/api/v1/status")) fail(`${what}: a photo, status or admin route was called`);

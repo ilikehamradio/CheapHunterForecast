@@ -41,8 +41,10 @@ def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1, e
     with con:
         moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at,
                                        hash_of=lambda p: hashlib.sha256(source.read(p)).hexdigest())
-        n = queue_entries(con, entries, s, retry_failed, sid)
-        _note_waiting(con, entries, sid)
+        # read once (a scan of the storage's photos): queueing can't change it, as the top's photos wait
+        waits = main_waits(con, sid)
+        n = queue_entries(con, entries, s, retry_failed, sid, waits)
+        _note_waiting(con, entries, sid, waits)
     if stats is not None:
         stats["moved"] = stats.get("moved", 0) + moved
     if n:
@@ -56,8 +58,10 @@ def waiting_key(sid: int) -> str:
     return f"top_waiting:{sid}"
 
 
-def _note_waiting(con, entries, sid: int) -> None:
-    n = sum(1 for e in entries if camera_of(e.path) == TOP) if main_waits(con, sid) else 0
+def _note_waiting(con, entries, sid: int, waits: bool | None = None) -> None:
+    if waits is None:
+        waits = main_waits(con, sid)
+    n = sum(1 for e in entries if camera_of(e.path) == TOP) if waits else 0
     if str(n) != db.get_meta(con, waiting_key(sid), "0"):
         db.set_meta(con, waiting_key(sid), n)
 
@@ -77,15 +81,16 @@ def waiting_for_camera(con) -> dict:
 NOT_HERE = "not in the photo source yet"     # error of a photo that waits for its file to turn up (merge.py)
 
 
-def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1,
+                  waits: bool | None = None) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
     is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
-    (Folders & cameras) are left out."""
+    (Folders & cameras) are left out. waits: main_waits(con, sid) if the caller read it already."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos WHERE source_id = ?", (sid,))}
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
                                         (sid,))} if retry_failed else set()
     fmap, skip = folder_map(con, sid), unread_folders(con, sid)
-    if main_waits(con, sid):
+    if main_waits(con, sid) if waits is None else waits:
         skip = skip | {TOP}
     now = db.now_local(s.zone)
     new, again, listed = [], [], set()
@@ -661,19 +666,85 @@ def values_key(vals) -> list:
 # in the most frames, else the best score. A species stays as it is when it was checked by eye, when it's in a
 # frame together with the main species (two animals), when it's in more frames than the main species, or when the
 # model was sure of it (FOLD_MAX_PROB, the galleries' bar, or more sure than of the main species).
+# "Wrong animal?" on one photo changes that photo only: its burst is judged by what the photo counted as before the
+# fix (before_photo_fixes), so the frames beside it count as they did. A fix of a whole visit, and a label from the
+# Teach page, do count as checked by eye here.
 BURST_SECONDS = 60
 FOLD_MAX_PROB = 0.75
 GUESS = ("model", "zero-shot")      # id sources that are the models' guesses (web.checked)
 
 
-def fold_burst(frames: list) -> dict:
-    """frames: [(photo id, sighting values)] of one burst. Returns {photo id: sighting values as counted}."""
+def before_photo_fixes(con, pids) -> dict[int, dict]:
+    """{det_id: the box's columns as they were before} for the boxes in these photos that a "Wrong animal?" on one photo
+    holds: the model's label, or what a fix of a whole visit or the Teach page had said before it."""
+    held = []
+    pids = list(pids)
+    for i in range(0, len(pids), 500):
+        part = pids[i:i + 500]
+        held += db.at_once(con, "SELECT det_id, correction_id, model_label, model_prob FROM user_labels WHERE det_id IS "
+                                "NOT NULL AND correction_id IS NOT NULL AND counted IS NOT NULL AND photo_id IN "
+                                f"({','.join('?' * len(part))})", part)
+    if not held:
+        return {}
+    made: dict = {}                              # correction id: (its target, undone, {det_id: what it replaced})
+
+    def correction(cid):
+        if cid not in made:
+            r = con.execute("SELECT target, prev, undone_at FROM corrections WHERE correction_id = ?", (cid,)).fetchone()
+            made[cid] = ({}, False, {}) if r is None else (
+                json.loads(r["target"]), bool(r["undone_at"]), {x["det_id"]: x for x in json.loads(r["prev"])})
+        return made[cid]
+
+    def one_photo(cid) -> bool:
+        """Made on one photo, or a fix of such a fix."""
+        seen = set()
+        while cid is not None and cid not in seen:
+            seen.add(cid)
+            target = correction(cid)[0]
+            if target.get("photo_id") is not None:
+                return True
+            cid = target.get("correction_id")
+        return False
+
+    out = {}
+    for h in held:
+        if not one_photo(h["correction_id"]):
+            continue
+        cid, was, seen = h["correction_id"], None, set()
+        while cid is not None and cid not in seen and (one_photo(cid) or correction(cid)[1]):
+            seen.add(cid)
+            was = correction(cid)[2].get(h["det_id"]) or {}
+            cid = was.get("correction_id")
+        out[h["det_id"]] = {"fix": (was or {}).get("counted"), "label": h["model_label"], "label_prob": h["model_prob"],
+                            "label_source": "model", "alt_label": None, "alt_prob": None}
+    ids = [d for d, x in out.items() if x["fix"] is None]
+    for i in range(0, len(ids), 500):            # the model's label with its runner-up, as labelhist.unmark puts it back
+        part = ids[i:i + 500]
+        for r in sorted(db.at_once(con, "SELECT hist_id, det_id, old_label, old_prob, old_source, old_alt, old_alt_prob "
+                                        "FROM label_history WHERE new_source = 'user' AND COALESCE(old_source, '') != 'user' "
+                                        f"AND det_id IN ({','.join('?' * len(part))})", part), key=lambda r: r["hist_id"]):
+            out[r["det_id"]].update(label=r["old_label"], label_prob=r["old_prob"], label_source=r["old_source"] or "model",
+                                    alt_label=r["old_alt"], alt_prob=r["old_alt_prob"])
+    return out
+
+
+def values_before(con, rows_of: dict, s: Settings, contain: float | None = models.CONTAIN) -> dict:
+    """{photo id: sighting values without its one-photo fixes}, for the photos that have any (fold_burst's before).
+    rows_of: {photo id: its boxes (DET_SELECT)}."""
+    old = before_photo_fixes(con, [pid for pid, rows in rows_of.items() if any(fix_of(r) is not None for r in rows)])
+    return {pid: sighting_values(labeled_from_rows([{**dict(r), **old.get(r["det_id"], {})} for r in rows], s), contain)
+            for pid, rows in rows_of.items() if any(r["det_id"] in old for r in rows)} if old else {}
+
+
+def fold_burst(frames: list, before: dict | None = None) -> dict:
+    """frames: [(photo id, sighting values)] of one burst. before: {photo id: its values without the owner's fixes of
+    just that photo} (values_before): the burst is judged by those. Returns {photo id: sighting values as counted}."""
     out = {pid: list(vals) for pid, vals in frames}
     if len(frames) < 2:
         return out
     groups: dict = {}
     for pid, vals in frames:
-        for lab, n, conf, score, src in vals:
+        for lab, n, conf, score, src in (before or {}).get(pid, vals):
             g = groups.setdefault(models.species_group(lab), {"frames": set(), "checked": False, "conf": 0.0,
                                                               "score": 0.0, "labels": Counter()})
             g["frames"].add(pid)
@@ -691,31 +762,54 @@ def fold_burst(frames: list) -> dict:
     if not fold:
         return out
     for pid, vals in frames:
-        if not any(models.species_group(v[0]) in fold for v in vals):
+        # (checked by eye: only in a photo fixed on its own, and it stays what the owner said)
+        if not any(models.species_group(v[0]) in fold and v[4] in GUESS for v in vals):
             continue
         merged: dict = {}
         for lab, n, conf, score, src in vals:
-            if models.species_group(lab) in fold:   # never the best photo of the main species: score 0
+            if models.species_group(lab) in fold and src in GUESS:   # never the best photo of the main species: score 0
                 lab, score = label, 0.0
             if lab in merged:
                 o = merged[lab]
-                merged[lab] = (lab, o[1] + n, max(o[2], conf), max(o[3], score), o[4])
+                merged[lab] = (lab, o[1] + n, max(o[2], conf), max(o[3], score), o[4] if o[4] not in GUESS else src)
             else:
                 merged[lab] = (lab, n, conf, score, src)
         out[pid] = [merged[k] for k in sorted(merged)]
     return out
 
 
-def burst_members(con, camera: str, ts: str) -> list[tuple[int, str]]:
-    """(photo id, ts) of the photos with sightings in the burst on this camera that holds ts (a sighting's time),
-    oldest first."""
+def _frames(con, camera: str, lo: str, hi: str, s: Settings, contain: float | None = models.CONTAIN) -> list[tuple[int, str]]:
+    """(photo id, ts) of this camera's photos that make bursts between two times, oldest first: the ones with
+    sightings, going by what a photo fixed on its own counted as before (one now "Not an animal" is still a frame)."""
+    rows = {(r[0], r[1]) for r in con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? "
+                                              "AND ts <= ? AND " + db.TS_OK, (camera, lo, hi))}
+    fixed = {r[0]: r[1] for r in con.execute(
+        "SELECT p.photo_id, p.ts FROM photos p WHERE p.camera = ? AND p.ts >= ? AND p.ts <= ? AND p.status = 'done' "
+        f"AND {db.TS_OK} AND EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = p.photo_id AND u.correction_id IS NOT NULL)",
+        (camera, lo, hi))}
+    if fixed:
+        for pid, vals in values_before(con, _boxes(con, list(fixed)), s, contain).items():
+            (rows.add if vals else rows.discard)((pid, fixed[pid]))
+    return sorted(rows, key=lambda r: (r[1], r[0]))
+
+
+def _boxes(con, pids: list) -> dict[int, list]:
+    """{photo id: its boxes (DET_SELECT), in order}."""
+    out: dict = {}
+    for i in range(0, len(pids), 500):
+        part = pids[i:i + 500]
+        for r in con.execute(DET_SELECT + f" WHERE d.photo_id IN ({','.join('?' * len(part))}) ORDER BY d.det_id", part):
+            out.setdefault(r["photo_id"], []).append(r)
+    return out
+
+
+def burst_members(con, camera: str, ts: str, s: Settings, contain: float | None = models.CONTAIN) -> list[tuple[int, str]]:
+    """(photo id, ts) of the photos (_frames) in the burst on this camera that holds ts, oldest first."""
     gap = timedelta(seconds=BURST_SECONDS)
     t = db.parse_ts(ts)
     span = timedelta(minutes=30)
     while True:
-        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK + " "
-                           "ORDER BY ts, photo_id", (camera, (t - span).strftime(ISO), (t + span).strftime(ISO))
-                           ).fetchall()
+        rows = _frames(con, camera, (t - span).strftime(ISO), (t + span).strftime(ISO), s, contain)
         times = [db.parse_ts(r[1]) for r in rows]
         if not rows or t not in times:
             return []
@@ -735,15 +829,14 @@ def settle_burst(con, camera: str, ts: str, s: Settings, contain: float | None =
     """Count the burst on this camera that holds ts (a sighting's time) the way fold_burst says, from the stored
     boxes: the sightings of its photos that change are written again and their visits rebuilt. Inside the
     caller's transaction. Returns how many photos changed."""
-    members = burst_members(con, camera, ts)
+    members = burst_members(con, camera, ts, s, contain)
     if not members or (len(members) == 1 and not _folded(con, members[0][0])):
         return 0
     pids = [pid for pid, _ in members]
     q = ",".join("?" * len(pids))
-    dets: dict = {}
-    for r in con.execute(DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", pids):
-        dets.setdefault(r["photo_id"], []).append(r)
-    want = fold_burst([(pid, sighting_values(labeled_from_rows(dets.get(pid, []), s), contain)) for pid in pids])
+    dets = _boxes(con, pids)
+    want = fold_burst([(pid, sighting_values(labeled_from_rows(dets.get(pid, []), s), contain)) for pid in pids],
+                      values_before(con, dets, s, contain))
     have: dict = {}
     for r in con.execute(f"SELECT photo_id, label, count, confidence, score, id_source FROM sightings "
                          f"WHERE photo_id IN ({q})", pids):
@@ -779,10 +872,8 @@ def settle_around(con, s: Settings, pairs) -> int:
     for cam, ts in sorted({(c, t) for c, t in pairs if c and db.usable_ts(t)}):
         t = db.parse_ts(ts)
         lo, hi = (t - gap).strftime(ISO), (t + gap).strftime(ISO)
-        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK,
-                            (cam, lo, ts)).fetchone()[0],
-                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ? AND " + db.TS_OK,
-                            (cam, ts, hi)).fetchone()[0]]
+        times = [x for _, x in _frames(con, cam, lo, hi, s)]
+        near = [max((x for x in times if x <= ts), default=None), min((x for x in times if x > ts), default=None)]
         for x in near:
             if x:
                 n += settle_burst(con, cam, x, s)
@@ -798,7 +889,8 @@ def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, cont
     """A photo's sightings from its boxes (labeled), then its burst settled (settle_burst): a burst frame the
     model gave another species is counted as the burst's main one."""
     vals = sighting_values(labeled, contain)
-    if not vals:
+    if not vals and not con.execute("SELECT 1 FROM user_labels WHERE photo_id = ? AND correction_id IS NOT NULL",
+                                    (pid,)).fetchone():     # (fixed to nothing: still a frame of its burst)
         return
     insert_sightings(con, pid, ts, camera, ir, vals, s)
     settle_burst(con, camera, ts.strftime(ISO), s, contain)
@@ -810,9 +902,11 @@ def insert_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings):
         assign_visit(con, ts, s, write_sightings(con, pid, ts, camera, ir, vals, s))
 
 
-def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots: dict | None = None) -> int:
+def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots: dict | None = None,
+                    later: list | None = None) -> int:
     """Write a photo's sighting values, not in a visit yet (assign_visit, rebuild_visits). Returns its property.
-    spots: {camera: (property, place)}, kept between the photos of one job (looked up and filled in here)."""
+    spots: {camera: (property, place)}, kept between the photos of one job (looked up and filled in here). later: the
+    rows go in this list instead, for insert_rows to write them all at once."""
     spots = {} if spots is None else spots
     if camera not in spots:
         p = places.property_of_camera(con, camera)
@@ -820,11 +914,20 @@ def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots
     pid_, pl = spots[camera]
     lt = astro.light(ts, pl.lat, pl.lon, s.zone, ir)
     moon = astro.moon_phase(ts.date())
-    con.executemany(
-        "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals])
+    rows = [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals]
+    if later is None:
+        insert_rows(con, rows)
+    else:
+        later += rows
     return pid_
+
+
+def insert_rows(con, rows: list) -> None:
+    """Write rows of sightings, many per statement: after each one Python waits its turn with the busy threads."""
+    for i in range(0, len(rows), 90):                    # (under 999 values each, whatever this SQLite's limit is)
+        part = rows[i:i + 90]
+        con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
+                    "VALUES " + ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(part)), [v for r in part for v in r])
 
 
 def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> None:
@@ -840,9 +943,9 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
         con.execute(f"UPDATE sightings SET visit_id = NULL WHERE visit_id IN ({q})", part)
         con.execute(f"DELETE FROM visits WHERE visit_id IN ({q})", part)
     for prop in sorted(props):
-        times = [db.parse_ts(r[0]) for r in con.execute(
-            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
-            "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (prop,))]
+        times = [db.parse_ts(t) for t in sorted(r["ts"] for r in db.at_once(
+            con, "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
+            "(SELECT camera FROM cameras WHERE property_id = ?)", (prop,)))]
         runs = []
         for t in times:
             if runs and t - runs[-1][1] <= gap:
@@ -851,8 +954,9 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
                 runs.append([t, t])
         for a, b in runs:
             hits = [] if all_of_them else [r[0] for r in con.execute(
-                "SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? ORDER BY visit_id",
-                (prop, (b + gap).strftime(ISO), (a - gap).strftime(ISO)))]
+                "SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? AND start_ts >= ? "
+                "ORDER BY visit_id",
+                (prop, (b + gap).strftime(ISO), (a - gap).strftime(ISO), earliest_start(con, prop, a - gap)))]
             if hits:
                 keep = hits[0]
                 for other in hits[1:]:
@@ -874,7 +978,8 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     gap = timedelta(minutes=s.visit_gap_minutes)
     lo, hi = (ts - gap).strftime(ISO), (ts + gap).strftime(ISO)
     hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? "
-                                      "AND end_ts >= ? ORDER BY visit_id", (property_id, hi, lo))]
+                                      "AND end_ts >= ? AND start_ts >= ? ORDER BY visit_id",
+                                      (property_id, hi, lo, earliest_start(con, property_id, ts - gap)))]
     t = ts.strftime(ISO)
     if hits:
         keep = hits[0]
@@ -889,23 +994,42 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     refresh_visit(con, keep)
 
 
+VISIT_SPAN = "julianday(end_ts) - julianday(start_ts)"     # the visits_span index's expression (db.py)
+
+
+def earliest_start(con, property_id: int, lo: datetime) -> str:
+    """The earliest start a visit of this property ending at lo or later can have: lo less its longest visit (the
+    visits_span index), so assign_visit reads only the visits near a photo instead of every visit before it (which
+    made grouping a season's visits take minutes). '' (no bound) when a visit's times aren't stored times."""
+    # two lookups in the index (one query with both would read all of the property's visits)
+    span = con.execute(f"SELECT max({VISIT_SPAN}) FROM visits WHERE property_id = ?", (property_id,)).fetchone()[0]
+    if span is None or con.execute(f"SELECT 1 FROM visits WHERE property_id = ? AND {VISIT_SPAN} IS NULL LIMIT 1",
+                                   (property_id,)).fetchone():
+        return ""
+    # a second more than the longest visit: julianday's rounding can never leave one out
+    return (lo - timedelta(days=span, seconds=1)).strftime(ISO)
+
+
 def refresh_visit(con, vid):
-    rows = con.execute("SELECT photo_id, ts, camera, label, count, score FROM sightings WHERE visit_id = ? "
-                       "ORDER BY ts, photo_id",            # the best photo of a tie: the first, whatever the order
-                       (vid,)).fetchall()
+    # the best photo of a tie: the first, whatever the order they were written in
+    rows = sorted(db.at_once(con, "SELECT sighting_id, photo_id, ts, camera, label, count, score FROM sightings WHERE "
+                             "visit_id = ?", (vid,)), key=lambda r: (r["ts"], r["photo_id"], r["sighting_id"]))
     if not rows:
         con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
         return
+    v = visit_values(rows)
+    con.execute("UPDATE visits SET " + ", ".join(f"{c} = ?" for c in v) + " WHERE visit_id = ?", (*v.values(), vid))
+
+
+def visit_values(rows) -> dict:
+    """A visit's columns from its sightings, oldest first."""
     mx, best = Counter(), {}
     for r in rows:
         mx[r["label"]] = max(mx[r["label"]], r["count"])
         best[r["photo_id"]] = max(best.get(r["photo_id"], 0), r["score"])
-    cams = sorted({r["camera"] for r in rows})
-    con.execute("UPDATE visits SET start_ts = ?, end_ts = ?, photos = ?, animals_max = ?, bucks = ?, does = ?, "
-                "best_photo_id = ?, cameras = ? WHERE visit_id = ?",
-                (min(r["ts"] for r in rows), max(r["ts"] for r in rows), len(best),
-                 json.dumps(dict(mx.most_common())), mx.get("buck", 0), mx.get("doe", 0),
-                 max(best, key=best.get), ",".join(cams), vid))
+    return {"start_ts": min(r["ts"] for r in rows), "end_ts": max(r["ts"] for r in rows), "photos": len(best),
+            "animals_max": json.dumps(dict(mx.most_common())), "bucks": mx.get("buck", 0), "does": mx.get("doe", 0),
+            "best_photo_id": max(best, key=best.get), "cameras": ",".join(sorted({r["camera"] for r in rows}))}
 
 
 def remove_photo(con, pid, s: Settings):

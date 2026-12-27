@@ -105,23 +105,37 @@ function dayCaption(o) {
   const noPhotos = o.photos ? "" : "Photos aren’t shared with this key.";
   const pick = "Pick any day on the calendar to see its " + what + ".";
   const why = o.auto === "today" ? "Today is picked to start. " + pick
-    : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + what + ". " + pick : "";
-  // with All, the heading starts with the picked animal's visits (o.cal: counted as on the calendar, a buck and a doe that
-  // came together once), then the rest, adding up to All: "2 deer visits · 1 other animal visit"
+    : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + (o.all ? "" : o.noun + " ") + what + ". " + pick : "";
+  // with All, the heading starts with the deer visits (o.cal: counted as on the calendar, a buck and a doe that came
+  // together once), then the rest, adding up to All: "2 deer visits · 1 other animal visit"
   const allHead = () => o.cal == null ? visits(o.n) + ", all animals"
     : (o.cal ? o.cal + " " + o.noun + " visit" + (o.cal === 1 ? "" : "s") : "No " + o.noun + " visits")
       + (o.others ? " · " + o.others + " other animal visit" + (o.others === 1 ? "" : "s") : "");
   if (o.n) return {title, head: o.all ? allHead() : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
-  if (o.others) return {title, head: "No " + o.noun + " " + what + " found for " + o.day,
-    note: join("Other animals were spotted that day: pick All or one of them above to see their " + what + ".", noPhotos)};
+  const nothing = "The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.";
+  if (!o.all) return {title, head: "No " + o.noun + " on this day", note: join(o.others ? "Other animals were spotted that day." : nothing, noPhotos)};
   return {title, head: "No " + (o.photos ? "animal photos" : "visits") + " found for " + o.day,
-    note: join("The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.", noPhotos)};
+    note: join(nothing, noPhotos)};
 }
 // One day's visits as the calendar counts them, oldest first: [visit, group, kinds of deer]. Each "All deer" visit is
 // one card; the kinds of deer seen in it are the kinds' own visits that start inside it at one of its cameras (a buck
 // and a doe that came together: ["buck", "doe"]). A visit with one kind uses that kind's own visit (its photo, its
 // "Probably buck"). Other animals' visits as they are. Without an "All deer" list, every kind's visits on their own.
 // log, groups: the season data's (S.log, S.groups); DEER_KINDS: the kinds of deer; d: "YYYY-MM-DD".
+// an animal's name inside a sentence ("7 doe visits", "No doe on this day"); deer of unknown sex never read as all deer
+const animalWord = name => /^deer \(sex unknown\)$/i.test(String(name).trim()) ? "unknown-sex deer" : animalNoun(name);
+// which chips fit in so many rows of width px (their places, in order), leaving room for a "More" chip when some
+// don't; the picked one is always among them. No layout (every width 0): all of them. The app's chipsThatFit is the same.
+function chipsThatFit(widths, width, gap, rows, more, picked) {
+  const rowsOf = ws => { let r = 1, x = 0; for (const w of ws) { if (x && x + gap + w > width + 0.5) { r++; x = w; } else x += (x ? gap : 0) + w; } return r; };
+  const all = widths.map((_, i) => i);
+  if (rowsOf(widths) <= rows) return all;
+  for (let n = widths.length - 1; n > 0; n--) {
+    const idx = picked >= n ? all.slice(0, n).concat(picked) : all.slice(0, n);
+    if (rowsOf(idx.map(i => widths[i]).concat(more)) <= rows) return idx;
+  }
+  return picked > 0 ? [0, picked] : [0];
+}
 function dayUnits(log, groups, DEER_KINDS, d) {
   const on = g => onDay(log, g, d), out = [];
   const kinds = DEER_KINDS.filter(g => own(log, g)), deer = own(log, "deer_all") ? on("deer_all") : null;
@@ -156,6 +170,48 @@ function dayIndex(log) {
   DAYIX.set(log, {lists: keys.map(g => [g, own(log, g), (own(log, g) || []).length]), days});
   return days;
 }
+// ------------------------------------------------------------------ every photo of one visit (the photo viewer; the app's
+// visitPhotos.ts has the same rules). A card stands for a visit: v, its season log row, and g, its group. Its photos are
+// those counted in it: a sighting of one of the group's animals, in its time, at one of its cameras.
+const groupLabels = (g, DEER_KINDS) => g === "deer_all" ? DEER_KINDS : [g.startsWith("label:") ? g.slice(6) : g];
+// the second after a time as the server writes them ("2026-11-14T00:24:00", no zone): its lists end before their "to"
+const nextSecond = ts => new Date(Date.parse(ts + "Z") + 1000).toISOString().slice(0, 19);
+const visitQuery = v => "from=" + encodeURIComponent(v[0]) + "&to=" + encodeURIComponent(nextSecond(v[1])) + "&cameras=" + encodeURIComponent(v[3]) + "&limit=10000";
+const GUESSES = ["model", "zero-shot"];
+// the server's sightings (GET /api/v1/sightings) as photos, oldest first: [{id, t, cam, labels: [{label, count, conf,
+// checked}]}]. labels: only these animals (null: any). A row without a photo this viewer may open, or without a time,
+// is left out
+function visitPhotos(rows, labels) {
+  const by = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || !Number.isInteger(r.photo_id) || r.photo_id <= 0 || typeof r.ts !== "string" || isNaN(Date.parse(r.ts)) || typeof r.label !== "string" || !r.label) continue;
+    if (labels && !labels.includes(r.label)) continue;
+    let p = by.get(r.photo_id); if (!p) by.set(r.photo_id, p = {id: r.photo_id, t: r.ts, cam: String(r.camera || ""), labels: []});
+    if (p.labels.some(x => x.label === r.label)) continue;
+    p.labels.push({label: r.label, count: Number.isInteger(r.count) && r.count > 0 ? r.count : 1, conf: Number.isFinite(r.confidence) ? r.confidence : 0, checked: typeof r.id_source === "string" && !GUESSES.includes(r.id_source)});
+  }
+  return [...by.values()].sort(byTime);
+}
+const byTime = (a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : a.id - b.id;
+// the list, asked for again after the photo on screen (own) was fixed: the server has it as another animal now, or as
+// none, so it's put back with what was picked, at its own time (own.t when no row has it)
+function withFixed(photos, rows, own) {
+  const p = visitPhotos(rows, null).find(x => x.id === own.id);
+  if (p) Object.assign(own, {t: p.t, cam: p.cam});
+  return photos.filter(x => x.id !== own.id).concat(own).sort(byTime);
+}
+// one photo's animals after a fix: kind (one of them; null: all of them) is label now; count: how many, if said. "Not an
+// animal", a person or a vehicle: that animal goes
+function fixedLabels(had, kind, label, count) {
+  const gone = had.filter(x => !kind || x.label === kind), left = had.filter(x => kind && x.label !== kind);
+  if (["none", "person", "vehicle"].includes(label)) return left;
+  const n = count || gone.reduce((s, x) => s + x.count, 0) || 1, same = left.find(x => x.label === label);
+  return left.filter(x => x !== same).concat({label, count: n + (same ? same.count : 0), conf: 1, checked: true});
+}
+// the kinds of deer in a visit's photos, in their usual order: ["buck", "doe"]
+const kindsIn = (photos, DEER_KINDS) => DEER_KINDS.filter(k => photos.some(p => p.labels.some(x => x.label === k)));
+// the part of a long strip of small pictures that's in view, with a few beside it: [first, one past the last]
+const inView = (left, width, step, n, extra) => [Math.max(0, Math.floor(left / step) - extra), Math.min(n, Math.ceil((left + width) / step) + extra)];
 // a group's visits starting on day d, oldest first
 const onDay = (log, g, d) => { const r = dayIndex(log).get(d); return (r && r.get(g)) || []; };
 // The Season log's ranges next to its calendar (the app's the same). It always opens on "14" (Last 14 days); the
@@ -174,11 +230,12 @@ function daysBetween(from, to) {
   if (isNaN(a) || isNaN(b) || b < a) return [];
   return lastDays(to, Math.round((b - a) / 864e5) + 1);
 }
-// a range's first and last day {from, to}: N days to today; the whole season from the log's first day to today (or its
-// last day, if later); Custom kept inside that and in order (swapped if the start is after the end)
-function rangeSpan(r, today, first, last, custom) {
+// a range's first and last day {from, to}: N days to today; the whole season from its start (or the log's first day, if
+// later) to today (or its last day, if later); Custom from the log's first day on, earlier seasons too, and in order
+// (swapped if the start is after the end). season: the season's first day (S.season_start)
+function rangeSpan(r, today, first, last, custom, season) {
   const end = last && last > today ? last : today, start = first && first < end ? first : end;
-  if (r === "season") return {from: start, to: end};
+  if (r === "season") return {from: season && season > start && season <= end ? season : start, to: end};
   if (r === "custom") {
     const c = custom || {}; let f = isDay(c.from) ? c.from : lastDays(today, 14)[13], t = isDay(c.to) ? c.to : today;
     if (f > t) [f, t] = [t, f];
@@ -343,6 +400,6 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
-root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, groupLabels, visitQuery, visitPhotos, withFixed, fixedLabels, kindsIn, inView, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort, own, bare};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -605,17 +605,22 @@ def test_counting_only_whats_near_gives_what_counting_everything_gives(tmp_path,
     recount.recount(con, s, requeue=False)
     done = []
     for _ in range(12):
-        pid = rnd.randrange(1, 91)
+        pid, only = rnd.randrange(1, 91), None
+        others = lambda: sorted(tuple(r) for r in con.execute(  # noqa: E731
+            "SELECT photo_id, label, count, confidence, score, id_source FROM sightings WHERE photo_id != ?", (pid,)))
+        had = others()
         try:
             if done and rnd.random() < 0.25:
                 corrections.undo(con, s, done.pop())
             else:
                 v = con.execute("SELECT visit_id FROM sightings WHERE photo_id = ?", (pid,)).fetchone()
                 target = {"visit_id": v[0]} if v and rnd.random() < 0.5 else {"photo_id": pid}
+                only = "photo_id" in target
                 done.append(corrections.apply(con, s, sv.classifier, target, rnd.choice([*labels, "person", "elk"]),
                                               rnd.choice([None, 1, 2]))["correction_id"])
         except LookupError:
             continue
+        assert not only or others() == had               # a fix of one photo: no other photo counts as anything else
         assert recount.recount(con, s, requeue=False)["changed"] == 0
         visits = lambda: sorted(tuple(r) for r in con.execute(  # noqa: E731
             "SELECT property_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras, best_photo_id FROM visits"))

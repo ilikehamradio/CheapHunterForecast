@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS photos (
 CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
 CREATE INDEX IF NOT EXISTS photos_ts ON photos(ts);
 CREATE INDEX IF NOT EXISTS photos_camera ON photos(camera, status, ts);  -- per-camera counts and last photo (status)
+CREATE INDEX IF NOT EXISTS photos_cam_time ON photos(camera, cam_time);   -- the same card read twice (process_one)
+CREATE INDEX IF NOT EXISTS photos_processed ON photos(status, processed_at);   -- the season page's "anything new?" (web.py)
 CREATE TABLE IF NOT EXISTS detections (
     det_id       INTEGER PRIMARY KEY,
     photo_id     INTEGER NOT NULL REFERENCES photos(photo_id) ON DELETE CASCADE,
@@ -105,6 +107,9 @@ CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more tha
 );
 CREATE INDEX IF NOT EXISTS visits_start ON visits(property_id, start_ts);
 CREATE INDEX IF NOT EXISTS visits_end ON visits(end_ts);
+CREATE INDEX IF NOT EXISTS visits_best ON visits(best_photo_id);   -- a photo removed: the visits it was best of
+-- the longest visit on a property (pipeline.assign_visit looks only that far back); VISIT_SPAN is this expression
+CREATE INDEX IF NOT EXISTS visits_span ON visits(property_id, julianday(end_ts) - julianday(start_ts));
 CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
     sighting_id INTEGER PRIMARY KEY,
     photo_id    INTEGER NOT NULL REFERENCES photos(photo_id) ON DELETE CASCADE,
@@ -213,6 +218,9 @@ CREATE TABLE IF NOT EXISTS user_labels (     -- what the owner said a box is: th
     model_label TEXT,                        -- what the model said when the owner labeled it
     model_prob  REAL
 );
+CREATE INDEX IF NOT EXISTS user_labels_photo ON user_labels(photo_id);
+CREATE INDEX IF NOT EXISTS embeddings_stash_det ON embeddings_stash(det_id);   -- a box removed: its stashed copies
+CREATE INDEX IF NOT EXISTS label_vec_stash_label ON label_vec_stash(label_id);
 CREATE TABLE IF NOT EXISTS corrections (     -- each "Wrong animal?" the owner made, for the list and Undo (corrections.py)
     correction_id INTEGER PRIMARY KEY,
     made_at     TEXT NOT NULL,
@@ -554,6 +562,10 @@ class Connection(sqlite3.Connection):
     gate: _Gate | None = None
     wait: float | None = None          # its busy timeout, in seconds (wait_for)
 
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.columns: dict[str, list[str]] = {}        # at_once
+
     def _run(self, call, sql, args):
         if self.gate is None or self.in_transaction or not sql.lstrip()[:7].upper().startswith(_WRITES):
             return call(sql, *args)
@@ -625,7 +637,11 @@ def at_once(con, sql: str, args=()) -> list[dict]:
     """The rows of a SELECT as dicts, in no particular order, read in one step. Row by row, Python waits for its turn
     with the busy threads before every row: 6,000 rows take half a second during a recount instead of 0.02 s. For what
     the owner waits for. The values are exactly the stored ones (a float is written with 17 digits)."""
-    cols = [c[0] for c in con.execute(f"SELECT * FROM ({sql}) LIMIT 0", args).description]
+    known = getattr(con, "columns", {})          # a query's column names: asked once per connection
+    if (cols := known.get(sql)) is None:
+        cols = [c[0] for c in con.execute(f"SELECT * FROM ({sql}) LIMIT 0", args).description]
+        if len(known) < 500:
+            known[sql] = cols
     each = ", ".join(f"""CASE typeof("{c}") WHEN 'real' THEN 'r' || printf('%!.17g', "{c}") WHEN 'text' THEN 't' || "{c}" """
                      f"""WHEN 'blob' THEN 'b' || hex("{c}") ELSE "{c}" END""" for c in cols)
     kinds = {"r": float, "t": str, "b": bytes.fromhex}
