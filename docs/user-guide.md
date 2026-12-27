@@ -217,7 +217,7 @@ the same names in both.
 
 > **Good to know**
 >
-> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+> - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
