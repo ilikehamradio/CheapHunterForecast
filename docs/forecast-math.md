@@ -10,7 +10,7 @@ formula, a worked example with made-up numbers, what the model assumes, and how 
 > for shooting hours, baiting, trail cameras and seasons. See [the disclaimers](disclaimers.md).
 
 The code is in `src/chforecast/fcmodel.py` (the model's pieces), `src/chforecast/forecast.py` (the coming week),
-`src/chforecast/selfcheck.py` (the self-check against your photos), `src/chforecast/astro.py` (sun, shooting light),
+`src/chforecast/selfcheck.py` (the self-check against your photos), `src/chforecast/odds.py` (the odds by time of day), `src/chforecast/astro.py` (sun, shooting light),
 `src/chforecast/pipeline.py` (photos to sightings and visits) and `src/chforecast/webapp/app.js` and `plain.js` (the
 words and colors). The CheapHunter app uses the same formulas (`src/lib/forecastServer.ts`, `plainWords.ts`).
 
@@ -22,11 +22,12 @@ words and colors). The CheapHunter app uses the same formulas (`src/lib/forecast
 4. [What the model knows about each hour](#what-the-model-knows-about-each-hour)
 5. [The model](#the-model)
 6. [From the model to the screens](#from-the-model-to-the-screens)
-7. [A worked example](#a-worked-example)
-8. [What it assumes, and its limits](#what-it-assumes-and-its-limits)
-9. [The self-check: when a percentage is shown](#the-self-check-when-a-percentage-is-shown)
-10. [How well it does](#how-well-it-does)
-11. [Research behind the choices](#research-behind-the-choices)
+7. [The odds by time of day](#the-odds-by-time-of-day)
+8. [A worked example](#a-worked-example)
+9. [What it assumes, and its limits](#what-it-assumes-and-its-limits)
+10. [The self-check: when a percentage is shown](#the-self-check-when-a-percentage-is-shown)
+11. [How well it does](#how-well-it-does)
+12. [Research behind the choices](#research-behind-the-choices)
 
 ## The short version
 
@@ -51,6 +52,8 @@ In plain words:
    forecast against what your cameras saw. Percentages are shown only for animals where they came out close to what
    happened. Elsewhere the server sends no percentage (`p: null`) and the screens say why: "More weeks needed",
    or "Not reliable yet" when the check found them off.
+10. The **odds by time of day** are separate and simpler: on how many of the last 3 weeks' days an animal came in the
+    first 2 hours of shooting light, in the last 2, and in between. A plain count; it doesn't wait for the self-check.
 
 ## From photos to visits
 
@@ -314,6 +317,54 @@ x_v is an odds ratio against the fact's average category. For small chances it's
 
 **Visits a day.** Season: all visits over the calendar days with a camera running. Last 2 weeks: the same over the
 last 14 such days.
+
+## The odds by time of day
+
+"Mornings 40%: deer came on 6 of the 15 days a camera ran." The % is a plain count, so you can check it against your own
+photos. It doesn't use the hourly model or the self-check, and it waits for nothing: every camera's newest photos
+count at once, also while an SD card is still out there.
+
+**The hours** are the same for everyone: the **morning** is the first 2 hours of shooting light, the **evening** the last 2
+(sunrise − 30 min, sunset + 30 min: approximate, as everywhere, so check your state's regulations), and **midday** is
+all the time between. Midday is far longer than 2 hours, so its % isn't compared with the other two. The server doesn't look for
+the best-looking 2 hours: with many to pick from, the best one looks better than it is. When an animal often came in
+the hour just before or after, the sentence under the % says so.
+
+**The count.** For each part of the day, over the 3 weeks (21 days) up to the newest photo:
+
+```
+days = days a camera ran through all of those hours
+hits = the ones among them on which a visit started in those hours
+%    = hits / days
+```
+
+A day no camera ran is no day, not a "no deer" day. With fewer than 7 days it counts 8 weeks and says so; with fewer than 7
+in those too, or when the newest photo is more than 28 days old, there's no % and a plain reason. With several cameras a
+visit at any of them counts, so a new camera on a second trail can raise the %.
+
+The chart by the hour counts the same days, hour by hour.
+
+**The trend** sets that count against the 3 weeks before it, with Fisher's exact test: "up" or "down" only when chance alone
+would part the two so far less than 1 time in 20. When the camera that ran most of one stretch ran less than two
+thirds of the other, it says that the cameras changed. "Mornings are clearly better" uses the same test.
+
+**The range** (for the opened row) says how far luck alone can move a count of so few days: the 10% and 90% points of
+
+```
+Beta(hits + 0.5, days − hits + 0.5)
+```
+
+It isn't a forecast of the coming week. Deer change their habits, and no count of past days sees that coming: on one real
+season evenings went from 15 of 21 days to 1 of 15 after the rut. A low count means "hardly any lately", not "it won't
+happen".
+
+**Why 3 weeks.** Two weeks swing by 10 points or more on one visit when a camera was down for a few days; six weeks
+still show a busy stretch long after it ended.
+
+**The coming days** carry their light and weather, and a `rank` for the "Best first" order: the days sorted by the hourly
+model's chance for each day's best 2 hours in shooting light, the same score the [best sits](#from-the-model-to-the-screens)
+use. It's a rough guess. On that season, days rated best were no better than the rest of their week, so no day gets a %, and
+the list starts in date order.
 
 ## A worked example
 

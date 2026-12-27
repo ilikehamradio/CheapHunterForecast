@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS weather_forecast (
     ts        TEXT NOT NULL,
     temp_f    REAL, precip_in REAL, pressure_hpa REAL, cloud_pct REAL, wind_mph REAL,
     fetched_at TEXT NOT NULL,
+    wind_dir  REAL,                          -- degrees it blows from (0: north)
     PRIMARY KEY (point, ts)
 );
 CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the cameras ("I was at a camera")
@@ -937,6 +938,13 @@ def _migrate_20_to_21(con):
         con.execute("ALTER TABLE cameras ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
 
 
+def _migrate_21_to_22(con):
+    """The forecast's wind direction. The stored hours don't have it: the next rebuild fetches afresh. Safe to run again."""
+    if "weather_forecast" in _tables(con) and "wind_dir" not in _columns(con, "weather_forecast"):
+        con.execute("ALTER TABLE weather_forecast ADD COLUMN wind_dir REAL")
+        con.execute("DELETE FROM meta WHERE key LIKE 'forecast_wx_fetched:%'")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
@@ -944,7 +952,7 @@ MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _mi
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
               15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
               18: _migrate_18_to_19, 19: _migrate_19_to_20,
-              20: _migrate_20_to_21}
+              20: _migrate_20_to_21, 21: _migrate_21_to_22}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

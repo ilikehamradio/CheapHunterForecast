@@ -403,7 +403,7 @@ def test_one_cameras_picker_rules_the_whole_page():
     log = APP[APP.index("function renderLog"):APP.index("function renderNoMonth")]
     assert "selOptions(" not in log and "selChange(" not in log
     assert APP.count("selOptions(") == 2                         # its definition and the one picker
-    week = APP[APP.index("function renderWeek"):APP.index("const cap = s =>")]
+    week = APP[APP.index("function weekTabs"):APP.index("const cap = s =>")]
     assert 'morph($("weektabs"), multi ? \'<div class="seg wtabs" role="group" aria-label="Property">\'' in week
     assert ": propsWithCams().length > 1 && c.name ? '<h3 class=\"wkhead\">' + esc(c.name)" in week
     assert "to see another place, change Cameras at the top" in week

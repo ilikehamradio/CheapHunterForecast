@@ -67,12 +67,12 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 
 ## Features
 
-- **Best sits for the week:** the best 2-hour windows for buck, doe, turkey or any animal your cameras see, rated
-  against a usual stretch of shooting light, with the rough chance of a visit and the weather for each. A guide, not
-  a promise or legal advice; shooting light is an estimate, so check your state's legal shooting hours.
-- **Week grid:** every hour of the next 7 days, colored from blue (slow) to red (best time to sit), with the chance
-  shown in the good hours; click a square for its words and weather. A phone shows the daylight hours; tap a day
-  there for its hours as big, finger-sized blocks.
+- **When deer are moving:** how often buck, doe, turkey or any animal came lately, morning and evening, as a plain count
+  of your own photos (*7 of 18 mornings*), and a chart of every visit in the last 14 days. A guide, not a promise or
+  legal advice; shooting light is an estimate, so check your state's legal shooting hours.
+- **The next 7 days:** each day's weather, wind and shooting light; click a day for how often deer came in each daylight
+  hour over the last 3 weeks, and its weather hour by hour. **Best first** sorts them by a rough guess from the weather,
+  moon and time of year.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a

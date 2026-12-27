@@ -352,11 +352,73 @@ function serverSits(m, weeks) {
   return out;
 }
 let weekProp = null;   // the property the week grid shows when the selection spans several
+let weekFacts = null;  // what an opened day shows when the page has counts (renderFactDay); null: the grid's hours
+let partOpen = null;   // the part of the day whose words are open
+const WEEK_LEAD = $("weeklead") ? $("weeklead").innerHTML : "";
+// what the cameras saw, as plain counts (a newer server; deertimes.js), in place of the best sits and the week grid:
+// the parts of the day, the last 14 days' visits, then the coming days' weather and light. m: the animal's block (one
+// of F.skipped has the counts without hourly numbers). A day opens its hours in the list's place (renderWeekDay)
+function renderFacts(m) {
+  const T = window.chfTimes, name = nameOf(animal), ctxs = weekCtxs(m), multi = ctxs.length > 1, rows = T.parts(m.odds);
+  if (multi && !ctxs.some(c => c.pid === weekProp)) { const p = rows.find(r => ctxs.some(c => c.pid === r.pid)); weekProp = p ? p.pid : ctxs[0].pid; }
+  const c = multi ? ctxs.find(x => x.pid === weekProp) : ctxs[0];
+  const own = multi ? F.properties.find(p => p.property_id === c.pid) : null, days = own && own.animals && own.animals[animal] && Array.isArray(own.animals[animal].days) ? own.animals[animal].days : m.days;
+  // only a key that may see when animals came gets the chart (the server leaves it out too)
+  const draw = can("activity") ? T.chart(m.recent, name) : null, list = T.week(days, nowT());
+  const paint = () => {
+    morph($("best"), "<h3>" + esc(T.title(name)) + '</h3><div class="card nopad facts1">' + T.movingHtml(m, rows, partOpen, multi, name) + "</div>"
+      + (draw ? "<h3>" + esc(T.timesTitle(name)) + '</h3><div class="card nopad facts1">' + T.chartHtml(draw, name, T.lastDaylight(m.last_daylight)) + "</div>" : ""));
+    $("best").querySelectorAll("[data-part]").forEach(b => b.onclick = () => { partOpen = partOpen === b.dataset.part ? null : b.dataset.part; paint(); });
+    $("best").querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { if (location.hash !== "#log") history.replaceState(null, "", "#log"); seeDay(b.dataset.dt, "day"); $("log").scrollIntoView({block: "start"}); });
+  };
+  paint();
+  // the opened day (renderFactDay): counts for the property shown (several: its own), and its weather by hour
+  const block = (F.properties || []).find(p => !c || c.pid === null || p.property_id === c.pid), mine = own && own.animals && own.animals[animal];
+  weekCtx = null; weekFacts = {list, name, hours: block && block.hours && block.hours.length ? block.hours : F.hours, byHour: mine && Array.isArray(mine.by_hour) ? mine.by_hour : m.by_hour, fd: c ? c.fd : null};
+  const td = today(), dayNo = t => Math.round((t - td) / DAY);
+  const card = $("weeklist").closest(".card.wkcard"); card.hidden = !list.length; card.classList.add("facts");
+  weekTabs(ctxs, multi, c || {name: ""});
+  $("weekh").hidden = $("weeklist").hidden = false;
+  const paintDays = () => {
+    morph($("weeklist"), T.weekHtml(list, store.get("dayorder")));
+    $("weeklist").querySelectorAll("[data-order]").forEach(b => b.onclick = () => { store.set("dayorder", b.dataset.order); paintDays(); });
+    $("weeklist").querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWeekDay(dayNo(Date.parse(b.dataset.wd))));
+  };
+  paintDays();
+  morph($("weekgrid"), ""); morph($("weeklegend"), "");
+  const thru = T.through(m.odds_through); $("weekthru").hidden = !thru; $("weekthru").textContent = thru;
+  $("weeklead").textContent = "What the cameras saw lately, counted from their photos, and the week’s weather. A guide, not a promise, and not legal advice:";
+  $("night").closest("label").hidden = true;
+  renderWeekDay();
+}
+// one of the coming days opened in the list's place: facts only (deertimes.js dayHtml)
+function renderFactDay() {
+  const box = $("weekday"), T = window.chfTimes, W = weekFacts, no = r => Math.round((r.t - today()) / DAY), i = W.list.findIndex(r => no(r) === weekDay), d = W.list[i];
+  if (weekDay !== null && !d) weekDay = null;
+  box.hidden = !d; box.closest(".card.wkcard").classList.toggle("dayopen", !!d);
+  if (!d) { morph(box, ""); return; }
+  const prev = W.list[i - 1], next = W.list[i + 1];
+  morph(box, T.dayHtml(d, {prev, next, moon: T.moon(W.hours, d.date), weather: T.weather(W.hours, d.date, d.span), hours: T.hours(W.byHour, d.span), feeder: W.fd && DROPS(W.fd).length ? "drops " + dropTxt(W.fd) : ""}, W.name));
+  $("wdclose").onclick = () => closeWeekDay(false);
+  $("wdprev").onclick = () => { if (prev) openWeekDay(no(prev)); };
+  $("wdnext").onclick = () => { if (next) openWeekDay(no(next)); };
+  box.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); closeWeekDay(false); } };
+}
+// the grid's tabs (several properties) or its heading (one of them)
+function weekTabs(ctxs, multi, c) {
+  const sv = selValue(), camPick = sv.startsWith("c:") ? S.cameras.find(x => x.camera === sv.slice(2)) : null;
+  morph($("weektabs"), multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>"
+    : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "");
+  $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
+}
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
   weekOpen = null; $("weekbub").hidden = true; morph($("weekhint"), "");   // a new drawing starts with no bubble
   const go = weekGo; weekGo = null;
   const m = F && F.animals ? F.animals[animal] : null;
+  const facts = m || (F && F.skipped && F.skipped[animal]);
+  if (window.chfTimes.has(facts)) { renderFacts(facts); return; }
+  weekFacts = null; $("weekh").hidden = $("weeklist").hidden = $("weekthru").hidden = true; $("weeklist").closest(".wkcard").classList.remove("facts"); $("weeklead").innerHTML = WEEK_LEAD; $("night").closest("label").hidden = false;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
@@ -408,10 +470,7 @@ function renderWeek() {
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
   const cur = multi ? weeks.find(x => x.c.pid === weekProp) : weeks[0], c = cur.c, hrs = cur.hrs, fd = c.fd, td = today();
-  const sv = selValue(), camPick = sv.startsWith("c:") ? S.cameras.find(x => x.camera === sv.slice(2)) : null;
-  morph($("weektabs"), multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>"
-    : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "");
-  $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
+  weekTabs(ctxs, multi, c);
   if (!c.P.length) { weekCtx = null; renderWeekDay(); morph($("weekgrid"), '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"); morph($("weeklegend"), ""); return; }
   const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
   // a phone shows the daylight hours only (an hour either side of shooting light), so a day fits without scrolling;
@@ -591,8 +650,8 @@ function closeWeekDay(fromBack) {
   const d = weekDay; weekDay = null; weekDayPick = null; weekNight = false; renderWeekDay();
   if (weekPushed && !fromBack) { weekPushed = false; history.back(); } else if (fromBack) weekPushed = false;
   // back on the 7 days with that day's row on screen and given the focus (the page doesn't jump)
-  const b = document.querySelector('#weekgrid tr[data-d="' + d + '"] .wkday');
-  if (b) { b.focus({preventScroll: true}); window.chfPlain.showIfHidden(b.closest("tr")); }
+  const b = document.querySelector('#weekgrid tr[data-d="' + d + '"] .wkday') || document.querySelector('#weeklist [data-wd="' + iso(today() + d * DAY) + '"]');
+  if (b) { b.focus({preventScroll: true}); window.chfPlain.showIfHidden(b.closest("tr") || b); }
 }
 window.addEventListener("popstate", () => { if (weekDay !== null) closeWeekDay(true); else weekPushed = false; });
 // a best-sit card clicked on a touch screen: its day, its two hours outlined, the first one's words open, on screen
@@ -608,6 +667,7 @@ function weekDayGo(i) {
 }
 function renderWeekDay() {
   const box = $("weekday"); if (!box) return;
+  if (weekFacts) { renderFactDay(); return; }
   const card = box.closest(".card"), on = weekDay !== null && !!weekCtx;
   box.hidden = !on; card.classList.toggle("dayopen", on);
   if (!on) { morph(box, ""); return; }

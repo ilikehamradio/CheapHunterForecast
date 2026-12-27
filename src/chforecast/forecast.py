@@ -10,6 +10,7 @@ percentages on the server's own photos and decides when they are shown. The mode
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 from collections import Counter
@@ -17,7 +18,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, clock, db, fcmodel as M, places, selfcheck, views, weather
+from . import astro, clock, db, fcmodel as M, odds, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS, group_key
@@ -357,6 +358,10 @@ def build(con, s, cameras=None, days=7) -> dict:
         base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
     checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
+    # the odds by time of day (odds.py): from every camera's newest photos, whatever the check says
+    local = clock.now(zone).replace(tzinfo=None)
+    for b in blocks:
+        b.light_of = functools.cache(functools.partial(odds.light, pl=b.pl, zone=zone))
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
         runs = []                     # every property's visits, for the combined counts (copies dropped)
@@ -367,6 +372,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             b.starts = set(starts)
             on = set(b.act)
             runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
+        by_part = [day_odds(b, labs, gap, local, g, name) for b in blocks]
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
         for i, ((st, _, _), b, on) in enumerate(runs):
             h = st.replace(minute=0, second=0)
@@ -377,7 +383,8 @@ def build(con, s, cameras=None, days=7) -> dict:
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
             reason = "few_visits" if n < MIN_VISITS else "every_hour"
-            base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason)}
+            base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason),
+                                  **odds.combine(by_part)}
             continue
         gm = selfcheck.group_model(model, g)
         cfg = gm["config"]
@@ -434,7 +441,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             if len(ok) >= 2:
                 m = np.mean([c for _, c in ok])
                 effects[f] = [{"value": v, "x": round(math.exp(c - m), 2), "hours": seen[f][v]} for v, c in ok]
-        all_windows = []
+        all_windows, day_best = [], {}
         for i, b in enumerate(blocks):
             pf = M.calibrate(M.sigmoid(Xfs[i] @ w + b0), cal) if b.fut else np.array([])
             win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
@@ -450,9 +457,13 @@ def build(con, s, cameras=None, days=7) -> dict:
                 # when there is one), else the plain reason (pct_reason / record_reason)
                 x["headline"] = ("pct" if x["pct"] is not None else "record" if x["record_sits"] else "reason")
             all_windows += win
+            prop_best = {}                 # each day's best sit, for the days' "Best first" order
+            for x, j in sit_chances(b.fut, pf, b.fshoot, k=k):
+                d = b.fut[j].date().isoformat()
+                prop_best[d], day_best[d] = max(x, prop_best.get(d, 0)), max(x, day_best.get(d, 0))
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],
-                              "windows": win_out}
+                              "windows": win_out, **odds.set_ranks(odds.combine([by_part[i]]), prop_best)}
         acc = gm.get("accuracy")
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
@@ -500,6 +511,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # best sits across every property in the selection, each naming its property
             "windows": [{k2: v for k2, v in x.items() if k2 != "_p"}
                         for x in sorted(all_windows, key=lambda x: -x["_p"])[:5]],
+            **odds.set_ranks(odds.combine(by_part), day_best),
         }
     for i, b in enumerate(blocks):
         pl, fc = b.pl, b.fc
@@ -520,6 +532,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             "weather_hours_used": len(set(b.act) & set(b.rec)), "notes": notes,
             "hours": [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
                        "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),
+                       "wind_dir": odds.compass(fc[h].get("wind_dir")),
                        "precip_in": fc[h].get("precip_in"), "cloud_pct": fc[h].get("cloud_pct"),
                        "pressure_inhg": None if fc[h].get("pressure_hpa") is None
                        else round(fc[h]["pressure_hpa"] * 0.02953, 2),
@@ -561,6 +574,12 @@ def build(con, s, cameras=None, days=7) -> dict:
     return base
 
 
+def day_odds(b, labs, gap: timedelta, local: datetime, g: str, name: str) -> dict:
+    """The odds by time of day for one property and animal (odds.build)."""
+    h = odds.History(b.keyhours, group_visits([t for t, lab in b.sightings if lab in labs], gap), b.light_of)
+    return odds.build(h, b.pl, b.fc, local, g, name)
+
+
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:
     """'Times better than usual': p over usual, shrunk by power (selfcheck.ratio_power)."""
     return (p / usual) ** power if usual and p > 0 else 0.0
@@ -575,20 +594,25 @@ def hour_out(h: datetime, p: float, usual: float, show_pct: bool = True, power: 
             "q": M.q_of_ratio(r), "heat": M.heat(r)}
 
 
-def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0, half=None):
-    """Best non-overlapping width-hour windows in shooting light, by P(at least one visit), the hours linked by k
-    (fcmodel.sit_p, for 2 hours). Each has its chance p (None, like pct, when the self-check says a percentage
-    isn't reliable yet: older apps then drop the window), and with usual_sit its "times better" ratio."""
+def sit_chances(hours, p, shoot, width=2, k=1.0) -> list:
+    """(chance, index of its first hour) of every width-hour sit in shooting light."""
     p = np.asarray(p, np.float64)
-    cands = []
+    out = []
     for i in range(len(hours) - width + 1):
         if hours[i + width - 1] - hours[i] != timedelta(hours=width - 1) or not all(shoot[i:i + width]):
             continue
         q = 1 - p[i]
         for j in range(i + 1, i + width):
             q *= 1 - k * p[j]
-        cands.append((1 - float(q), i))
-    cands.sort(reverse=True)
+        out.append((1 - float(q), i))
+    return out
+
+
+def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0, half=None):
+    """Best non-overlapping width-hour windows in shooting light, by P(at least one visit), the hours linked by k
+    (fcmodel.sit_p, for 2 hours). Each has its chance p (None, like pct, when the self-check says a percentage
+    isn't reliable yet: older apps then drop the window), and with usual_sit its "times better" ratio."""
+    cands = sorted(sit_chances(hours, p, shoot, width, k), reverse=True)
     used, out = set(), []
     for pw, i in cands:
         if any(j in used for j in range(i - width + 1, i + width)):
@@ -656,7 +680,17 @@ def for_owner(f: dict) -> dict:
     return f
 
 
-def for_guest(f: dict) -> dict:
+def for_guest(f: dict, activity: bool = False) -> dict:
+    """The forecast as a share key gets it: guest_words(), and the times of visits only with the activity scope, whose
+    season log has the same ones."""
+    for blk in [f, *(f.get("properties") or []), {"animals": f.get("skipped")}] if not activity else ():
+        for a in ((blk.get("animals") if isinstance(blk, dict) else None) or {}).values():
+            if isinstance(a, dict):
+                odds.hide_visits(a)
+    return guest_words(f)
+
+
+def guest_words(f: dict) -> dict:
     """The forecast as a share key gets it: without the owner's own to-dos. A guest can't open Settings and isn't
     told what's outside its view, so: no rut note, no "log it" hint, no "set it in Settings" (what's wrong stays,
     in words for someone who can't fix it), nothing about "another property", and "the owner's photos", not

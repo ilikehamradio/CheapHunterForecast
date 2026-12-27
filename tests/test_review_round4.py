@@ -155,7 +155,7 @@ def test_a_bad_weather_row_already_stored_is_skipped(demo, tmp_path, ts, temp): 
     pt = con.execute("SELECT point FROM weather_forecast LIMIT 1").fetchone()[0]
     good = len(weather.forecast(con, pt)), len(weather.recorded(con, pt))
     with con:
-        con.execute("INSERT OR REPLACE INTO weather_forecast VALUES (?, ?, ?, 0, 1015, 0, 5, '2026-12-25T00:00:00')", (pt, ts, temp))
+        con.execute("INSERT OR REPLACE INTO weather_forecast VALUES (?, ?, ?, 0, 1015, 0, 5, '2026-12-25T00:00:00', 200)", (pt, ts, temp))
         con.execute("INSERT OR REPLACE INTO weather_hourly VALUES (?, ?, ?, 50, 0, 1015, 0, 5, 1)", (pt, ts, temp))
     assert len(weather.forecast(con, pt)) <= good[0] and len(weather.recorded(con, pt)) <= good[1]
     assert all(k.tzinfo is None for k in weather.forecast(con, pt))

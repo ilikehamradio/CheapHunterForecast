@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 UA = f"cheaphunter-forecast/{__version__} (self-hosted)"
 REC_VARS = ["temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "cloud_cover", "wind_speed_10m"]
 FC_VARS = ["temperature_2m", "precipitation", "pressure_msl", "cloud_cover", "wind_speed_10m"]
+FC_MAYBE = ["wind_direction_10m"]        # nice to have: an answer without it is still a forecast
 UNITS = {"temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch"}
 
 
@@ -32,11 +33,12 @@ def _number(x) -> bool:
     return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool))
 
 
-def _hourly(h, names) -> dict:
+def _hourly(h, names, maybe=()) -> dict:
     """The answer's hourly lists, checked before anything is stored: a list of times (plain local times, each
     once) and one list as long for each name, holding numbers or nothing. Anything else (an error page, an empty
     answer, lists that don't line up, words where a number belongs, times with an offset) is a failed fetch, said
-    as one: ValueError. A NaN or an infinity is "no value"."""
+    as one: ValueError. A NaN or an infinity is "no value". maybe: lists that may be missing
+    or unusable: no values then."""
     if not isinstance(h, dict) or not isinstance(h.get("time"), list) or not h["time"]:
         raise ValueError("the weather service sent no hours")
     seen = set()
@@ -53,6 +55,10 @@ def _hourly(h, names) -> dict:
         if not isinstance(h.get(k), list) or len(h[k]) != len(h["time"]) or not all(_number(x) for x in h[k]):
             raise ValueError(f"the weather service's answer has no usable {k}")
         out[k] = [None if x is None or not math.isfinite(x) else x for x in h[k]]
+    for k in maybe:
+        v = h.get(k)
+        ok = isinstance(v, list) and len(v) == len(h["time"]) and all(_number(x) for x in v)
+        out[k] = [None if x is None or not math.isfinite(x) else x for x in v] if ok else [None] * len(h["time"])
     return out
 
 
@@ -129,8 +135,8 @@ def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
     lat, lon = _latlon(point)
     try:
         h = _hourly(_get("https://api.open-meteo.com/v1/forecast",
-                         {"latitude": lat, "longitude": lon, "timezone": s.tz, "hourly": ",".join(FC_VARS),
-                          "forecast_days": 16, "past_days": 1, **UNITS}), FC_VARS)
+                         {"latitude": lat, "longitude": lon, "timezone": s.tz, "hourly": ",".join(FC_VARS + FC_MAYBE),
+                          "forecast_days": 16, "past_days": 1, **UNITS}), FC_VARS, FC_MAYBE)
         if all(x is None for x in h["temperature_2m"]):
             raise ValueError("the weather service sent no temperatures")
     except Exception as e:
@@ -139,8 +145,9 @@ def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
     now = datetime.now().isoformat(timespec="seconds")
     with con:
         con.execute("DELETE FROM weather_forecast WHERE point = ?", (point,))
-        con.executemany("INSERT INTO weather_forecast VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        [(point, t, *(h[k][i] for k in FC_VARS), now) for i, t in enumerate(h["time"])])
+        con.executemany("INSERT INTO weather_forecast (point, ts, temp_f, precip_in, pressure_hpa, cloud_pct, wind_mph, "
+                        "wind_dir, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [(point, t, *(h[k][i] for k in FC_VARS + FC_MAYBE), now) for i, t in enumerate(h["time"])])
         db.set_meta(con, key, now)
     log.info("weather: fetched 16-day forecast for %s", point)
     return True
