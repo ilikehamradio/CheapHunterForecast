@@ -925,7 +925,7 @@ function renderRange() {
     const lst = [], byD = [];
     for (const x of shown) { const d = x[0][0].slice(0, 10); if (!byD.length || byD[byD.length - 1][0] !== d) byD.push([d, []]); byD[byD.length - 1][1].push(x); }
     h += byD.map(([d, xs]) => { const t = pt(d + "T00:00"), nm = fmtDay(t) + (d === tIso ? " (today)" : "");
-      return '<section class="rday"><div class="rdayhead"><h4>' + esc(nm) + '</h4><button type="button" class="linkbtn" data-see="' + d + '" aria-label="See ' + esc(nm) + ' on the calendar">See this day</button></div>'
+      return '<section class="rday"><div class="rdayhead"><h4>' + esc(nm) + '</h4><button type="button" class="linkbtn" data-see="' + d + '" aria-label="See this day, ' + esc(nm) + ', on the calendar">See this day</button></div>'
         + '<div class="gallery">' + xs.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]), cams = v[3].split(",").map(camName).join(" + ");
           const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g) + "<br><small>" + esc(cams) + "</small>";
           return shotHtml(v, cap, lst, g, ks); }).join("") + "</div></section>"; }).join("");
@@ -1251,7 +1251,7 @@ const visitsCount = n => Number(n).toLocaleString() + " visit" + (n === 1 ? "" :
 // a table of visits a day (rows x cols): short numbers in the cells, the plain words in each cell's tooltip
 function perDayTable(rows, cols, M, legend, axes) {
   const P = window.chfPlain, vmax = Math.max(0, ...M.flat()) || 1;
-  let h = '<div class="scroll"><table class="pct"><thead>' + axisRow(axes[0], axes[1], cols.length) + '<tr><th></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
+  let h = '<div class="scroll"><table class="pct"><thead>' + axisRow(axes[0], axes[1], cols.length) + '<tr><th><span class="vh">' + esc(axes[0]) + '</span></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
   rows.forEach((name, i) => { const row = M[i], peak = Math.max(...row);
     h += '<tr><th class="rh">' + esc(name) + "</th>" + row.map((v, j) => '<td title="' + esc(cols[j] + " · " + name + ": " + P.perDay(Math.max(v, 0)) + " " + axes[2]) + '"' + (v <= 0 ? "></td>" : ' class="hq' + Math.max(1, Math.min(5, Math.ceil(5 * v / vmax))) + (v === peak ? " pk" : "") + '">' + P.perDayShort(v) + "</td>")).join("") + "</tr>"; });
   const steps = [1, 2, 3, 4, 5].map(q => '<span class="hq' + q + '">' + (P.perDayShort(vmax * (q - 1) / 5) || "0") + "–" + P.perDayShort(vmax * q / 5) + "</span>").join("");
@@ -1318,7 +1318,7 @@ function gallery(g, title, minProb, step) {
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
     return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + esc(v[7]) + "°F" : "") + atOnceHtml(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
-  return '<div data-gal="' + esc(g) + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
+  return '<div data-gal="' + esc(g) + '"><h3 class="gal">' + esc(title) + '</h3><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + esc(g) + '" data-step="' + step + '">Show more</button></p>' : "")
     + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + esc(nouns(nounOf(g))) : "it was a " + esc(nounOf(g))) + "." + (GUEST ? "" : '<span class="teachlink"' + (TEACH_SHOWN ? "" : " hidden") + '> Check them in <a href="#teach">Teach</a>.</span>') + "</p>" : "") + "</div>";
 }
