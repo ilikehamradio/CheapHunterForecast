@@ -110,14 +110,15 @@ def test_photos_dated_in_the_future_are_left_out_of_patterns(service, source):
         source.add(f"creek/{d}.jpg", datetime(2099, 1, 1, 12) + timedelta(days=d))
     after = season(fill(service, source, {}))
     assert "Creek" in after["future_note"] and "Patterns" in after["future_note"]
-    for k in ("tiles", "summary", "tod"):
+    for k in ("tiles", "summary", "tod", "newest"):        # "Newest photo … up to date" isn't one from 2099
         assert after[k] == before[k], k
+    assert before["newest"] == before["last"] and after["last"].startswith("2099") and "S.newest ?" in APP
     # a server whose only photos are from the future: no counts, still the notice, no error
     with service.writer() as con:
         con.execute("DELETE FROM sightings WHERE camera = 'ridge'")
         con.execute("UPDATE photos SET status = 'error', ts = NULL WHERE camera = 'ridge'")
     only = season(client)
-    assert only["tiles"]["photos"] == 0 and only["future_note"] and not only["summary"]
+    assert only["newest"] is None and only["tiles"]["photos"] == 0 and only["future_note"] and not only["summary"]
     assert "S.future_note" in APP
 
 

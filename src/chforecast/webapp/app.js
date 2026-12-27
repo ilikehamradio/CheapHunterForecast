@@ -184,7 +184,7 @@ function setAnimal(a) { animal = a; renderReport(); }
 // ------------------------------------------------------------------ today
 function renderToday() {
   const n = nowT(), td = today(), s = sunOf(td), d = day(iso(td));
-  const last = S.last ? pt(S.last + "T12:00") : null, stale = last === null ? null : Math.floor((td - last) / DAY);
+  const last = S.newest ? pt(S.newest + "T12:00") : null, stale = last === null ? null : Math.floor((td - last) / DAY);
   const at = (S.selection && S.selection.properties.length > 1) ? " · " + esc(propName(S.focus_property)) : "";
   let h = '<div class="sbar"><div class="pick">' + picker() + "</div>"
     + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : GUEST ? "no sun times here" : '<a href="#settings/location">Set your location for sun times</a>') + "</div></div>"
@@ -3477,7 +3477,7 @@ function renderTitle() {
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL || S.cameras.length > 1) ? selLabel() : null;   // several cameras: name what the picker shows, never just the first camera
   $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "CheapHunter Forecast";
   morph($("subtitle"), window.chfPlain.heroLine([   // the banner's small line: only the photos' dates and the forecast's age, in pieces that wrap whole (no camera names: the headline and the picker say which)
-    S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
+    S.newest ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.newest + "T00:00")) + ", " + S.newest.slice(0, 4) : "",
     F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]));
 }
 // what's shown above and below every view (the headline, the camera picker, the banners, the footer): a quiet

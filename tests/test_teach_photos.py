@@ -251,6 +251,8 @@ console.log(JSON.stringify({
   junk: run([null, c(1, "x"), c(2, .1, {w: 0}), c(3, NaN), c(4, .2, {same: "x"}), c(4, .3), {}], 9), notalist: run("x", 1),
   drawn: [T.drawn(P.items, P.items[0]).map(x => x.det_id), T.drawn(P.items, P.items[2]).map(x => x.det_id)],
   hits: [at(350, 250), at(150, 150), at(925, 215), at(5, 5)],
+  tooSoon: [T.tooSoon({detail: 1}, 150), T.tooSoon({detail: 1}, 600), T.tooSoon({detail: 0}, 150)],
+  touching: [T.touching(c(1, .1), c(2, .15)), T.touching(c(1, .1), c(2, .5))],
   areas: ["0.1,0.2,0.5,0.5", null, "", "a,b,c,d", "0,0,0,1", "1,2"].map(T.areaOf),
 }));"""
 
@@ -267,6 +269,8 @@ def test_which_animal_is_asked_about_next():
     assert o["junk"] == {"n": 1, "asked": [[4, 1]]} and o["notalist"]["n"] == 0
     assert o["drawn"] == [[1, 3], [1, 3]]
     assert o["hits"] == [2, 1, 3, None]                          # the small one inside the big one; a fingertip near a tiny one
+    assert o["tooSoon"] == [True, False, False]                  # the second tap of a double tap isn't the next animal's answer
+    assert o["touching"] == [True, False]                        # its answer would cover the animal asked about: a check mark only
     assert o["areas"] == [[.1, .2, .5, .5]] + [[0, 0, 1, 1]] * 5
 
 
@@ -278,6 +282,14 @@ def test_no_answer_is_blue_and_none_is_live_before_the_picture():
     step = JS[JS.index("async function step()"):JS.index("function again()")]
     assert "save(" not in step and "POST" not in step and "failed.add" in step
     assert "object-fit:contain" in CSS and ".tcrop" not in CSS
+
+
+def test_a_double_tap_and_a_slow_save_cant_answer_for_another_animal():
+    assert 'root.querySelector(".tbtns").addEventListener("click", e => { if (tooSoon(e, performance.now())) e.stopPropagation(); }, true)' in JS
+    tap = JS[JS.index("async function tap("):JS.index("function nextPhoto()")]
+    assert '$("tundo").disabled = true' in tap and '$("tundo").disabled = !last.length' in tap
+    assert 'waiting ? "What is this animal?" : "Nothing to label right now"' in JS
+    assert ".task{min-height:46px" in CSS                                # a phone: "Animal 2 of 5" on its own line moves no button
 
 
 def test_wide_screens_get_two_columns_and_narrow_ones_one():

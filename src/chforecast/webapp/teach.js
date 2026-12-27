@@ -17,6 +17,7 @@ let T = null, root = null, busy = false, waiting = false, seq = 0;
 // answer), done (asked and answered), k (which animal of the photo it is; two boxes on one animal share it)
 let P = null, queue = [], pre = new Map(), loading = null, filling = null, fails = 0, stopped = null;
 const passed = new Set(), failed = new Set(), made = new Set();
+let changed = 0;             // when the question moved on to another animal: the second tap of a double tap isn't its answer
 let last = [];               // what Undo takes back, newest last: {P, it, ans, done} for an answer, {P, it, next} for Next photo
 // a photo to start on (forPhoto): its animals first, under a note naming the photo with a way back to where it was
 // opened; once they're done the note says so, and the usual photos go on
@@ -44,6 +45,8 @@ function drawn(items, cur) {
   items.forEach(c => { const o = by.get(c.k), v = c === cur ? 3 : c.done && c.ans !== "none" ? 2 : c.done ? 0 : 1; if (!o || v > o.v) by.set(c.k, {c, v}); });
   return [...by.values()].map(x => x.c).sort((a, b) => b.w * b.h - a.w * a.h);      // small ones on top
 }
+// an answer written in full on a box that overlaps the one asked about would cover it: only its check mark then
+const touching = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 // a tap at (px, py) on a picture of W x H pixels: the smallest box under it, else the nearest one within a fingertip
 function hit(boxes, area, px, py, W, H) {
   const rs = boxes.map(c => { const l = (c.x - area[0]) / area[2] * W, t = (c.y - area[1]) / area[3] * H, w = c.w / area[2] * W, h = c.h / area[3] * H;
@@ -84,7 +87,7 @@ function fill() {
 // the photo after this one is fetched ahead, so an answer shows it at once
 function ahead() { fill().then(() => { if (queue[0] && P) get(queue[0]); }).catch(() => { /* asked again when it's needed */ }); }
 function tidy() { const keep = new Set(last.map(x => x.P)); made.forEach(p => { if (p.shown && p !== P && !keep.has(p) && !pre.has(p.pid)) { URL.revokeObjectURL(p.url); made.delete(p); } }); }
-function put(p, cur) { P = p; p.shown = true; p.cur = cur; stopped = null; waiting = false; fails = 0; draw(); tidy(); ahead(); }
+function put(p, cur) { P = p; p.shown = true; p.cur = cur; stopped = null; waiting = false; fails = 0; changed = performance.now(); draw(); tidy(); ahead(); }
 // on to the next photo that can be shown. One that can't is left out for this visit, nothing saved for it
 async function step() {
   const my = ++seq, stop = x => { waiting = false; stopped = x; draw(); };
@@ -111,17 +114,20 @@ async function step() {
 }
 function again() { if (stopped && stopped.all) failed.clear(); fails = 0; step(); }
 function leave() { passed.add(P.pid); if (mine && P.pid === mine.pid) mine.state = "done"; step(); }
-function advance() { const n = nextOf(P.items); if (n) { P.cur = n; draw(); } else leave(); }
+function advance() { const n = nextOf(P.items); if (n) { P.cur = n; changed = performance.now(); draw(); } else leave(); }
 const remember = x => { last.push(x); if (last.length > 40) last.shift(); };
 
 // ---- what the owner taps
-const save = (it, label) => call("web/api/teach/label", {method: "POST", body: {det_id: it.det_id, label}, ok: null, plain: (m, e) => e.status === 404 ? "That animal isn’t in the photo’s list any more, so nothing was saved. On to the next one." : m});
+// a double tap answers once: its second tap comes when the next animal is already asked about (the keyboard has detail 0)
+const DOUBLE = 350;
+const tooSoon = (e, now) => e.detail > 0 && now - changed < DOUBLE;
+const save = (it, label, btn) => call("web/api/teach/label", {method: "POST", body: {det_id: it.det_id, label}, ok: null, btn, plain: (m, e) => e.status === 404 ? "That animal isn’t in the photo’s list any more, so nothing was saved. On to the next one." : m});
 async function tap(label) {
   if (!P || busy) return; busy = true;
-  const p = P, it = p.cur;
-  try { T = await save(it, label); if (p !== P) return; remember({P: p, it, ans: it.ans, done: it.done}); it.ans = label; it.done = true; side(); advance(); }
+  const p = P, it = p.cur; $("tundo").disabled = true;       // on a slow server: the button tapped and Undo are off until it's saved
+  try { T = await save(it, label, root.querySelector('.tbtn[data-label="' + label + '"]')); if (p !== P) return; remember({P: p, it, ans: it.ans, done: it.done}); it.ans = label; it.done = true; side(); advance(); }
   catch (e) { if (e.status === 404 && p === P) { p.items = p.items.filter(c => c !== it); advance(); } /* else toasted: the same animal stays */ }
-  finally { busy = false; }
+  finally { busy = false; if ($("tundo")) $("tundo").disabled = !last.length; }
 }
 function nextPhoto() { if (!P || busy) return; remember({P, it: P.cur, next: true}); leave(); }
 async function undo() {
@@ -214,6 +220,7 @@ function shell() {
     + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings/animals">Settings → Animals</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "") + "</div>"
     + '<div class="tside"><div class="card" id="tprogcard"></div><div class="card" id="ttraincard"></div></div></div>';
   root.querySelectorAll("button[data-label]").forEach(b => b.onclick = () => tap(b.dataset.label));
+  root.querySelector(".tbtns").addEventListener("click", e => { if (tooSoon(e, performance.now())) e.stopPropagation(); }, true);
   const sp = $("tspecies"); sp.onchange = () => { const v = sp.value; sp.value = ""; if (v) tap(v); };
   $("tundo").onclick = undo; $("tnext").onclick = nextPhoto;
   side();
@@ -228,7 +235,7 @@ function draw() {
   const act = document.activeElement; if (act && act.matches && act.matches(".tbtn, #tspecies") && !it) hadFocus = act;
   root.querySelectorAll(".tbtn, #tspecies").forEach(b => { b.disabled = !it; });
   $("tnext").hidden = !P || P.n < 2; $("tundo").disabled = !last.length;
-  $("tq").textContent = it ? "What is the outlined animal?" : stopped ? "Photos can’t be shown" : "What is this animal?";
+  $("tq").textContent = it ? "What is the outlined animal?" : stopped ? "Photos can’t be shown" : waiting ? "What is this animal?" : "Nothing to label right now";
   $("tof").textContent = it && P.n > 1 ? "Animal " + it.k + " of " + P.n + " in this photo" : "";
   const pct = it && Number.isFinite(it.guess_prob) ? " (" + Math.round(100 * it.guess_prob) + "%)" : "";
   $("tguess").innerHTML = it ? (it.ans ? "You labeled it: <b>" + esc(nameIt(it.ans)) + "</b> · " : "") + "Its guess: " + esc(it.guess) + pct + " · " + esc(it.camera) + " · " + esc(when(it.ts))
@@ -257,7 +264,7 @@ function draw() {
   s.querySelectorAll(".tbox").forEach(b => b.remove());
   s.insertAdjacentHTML("beforeend", drawn(P.items, it).map(c => c === it ? '<span class="tbox on" style="' + side4(c) + '"></span>'
     : '<button type="button" class="tbox" data-det="' + esc(c.det_id) + '" style="' + side4(c) + '" aria-label="Animal ' + c.k + " of " + P.n + (c.done ? ", you said " + esc(nameIt(c.ans)) + ". Change it" : ". Name it next") + '">'
-      + (c.done ? '<span class="tans">✓ ' + esc(nameIt(c.ans)) + "</span>" : "") + "</button>").join(""));
+      + (c.done ? '<span class="tans">✓' + (touching(c, it) ? "" : " " + esc(nameIt(c.ans))) + "</span>" : "") + "</button>").join(""));
   if (hadFocus && hadFocus.isConnected && (!document.activeElement || document.activeElement === document.body)) hadFocus.focus({preventScroll: true});
   hadFocus = null;
 }
@@ -285,5 +292,5 @@ async function show(el) {
     step();
   } catch (e) { root.innerHTML = "<h2>Teach it bucks and does</h2><div class=\"banner\">" + esc(e.message) + "</div>"; }
 }
-window.chfTeach = {show, forPhoto, arrange, nextOf, drawn, hit, areaOf};
+window.chfTeach = {show, forPhoto, arrange, nextOf, drawn, hit, areaOf, touching, tooSoon};
 })();

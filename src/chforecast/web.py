@@ -164,7 +164,7 @@ def season(con, s, cameras=None) -> dict:
             "location_set": not (missing := places.missing_locations(con, s, sel)),
             "properties_without_location": missing,
             "groups": [], "names": {"any": "Any animal"}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
-            "first": None, "last": None, "season_start": None, "tiles": {"photos": len(photos)},
+            "first": None, "last": None, "newest": None, "season_start": None, "tiles": {"photos": len(photos)},
             # photos dated in the future (a wrong camera clock): in the log, left out of Patterns, and said there
             "future_note": db.future_note([r for r in db.future_photos(con, zone) if r["camera"] in sel])}
     if not photos:
@@ -174,8 +174,9 @@ def season(con, s, cameras=None) -> dict:
     first, last = P[0][0].date(), P[-1][0].date()
     # "this season" (the tiles, Patterns, the log's Whole season) starts here; the log and the calendar have every photo
     cut = db.future_cutoff(zone)
-    since = fcmodel.season_start(s, next((t.date() for t, r in reversed(P) if r["ts"] <= cut), today))
-    base.update(first=first.isoformat(), last=last.isoformat(), season_start=since.isoformat())
+    newest = next((t.date() for t, r in reversed(P) if r["ts"] <= cut), None)    # not one from a wrong clock
+    since = fcmodel.season_start(s, newest or today)
+    base.update(first=first.isoformat(), last=last.isoformat(), newest=newest and newest.isoformat(), season_start=since.isoformat())
     base["tiles"]["photos"] = sum(t.date() >= since and r["ts"] <= cut for t, r in P)
 
     # camera coverage: hours inside stretches with photos at least every 72 h, on any camera
@@ -343,7 +344,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
            "location_set": full["location_set"], "properties_without_location": [], "people": [],
            "visit_gap_minutes": gap_minutes,
            "groups": [], "names": {"any": "Any animal"}, "log": {}, "summary": [], "tod": {}, "first": None,
-           "last": None, "season_start": None, "tiles": {}}
+           "last": None, "newest": None, "season_start": None, "tiles": {}}
     if not p.can("activity"):
         t = today.isoformat()
         out["days"] = {d: [0, *v[1:]] for d, v in full["days"].items() if d >= t}
@@ -353,7 +354,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     # for a person in it isn't even counted). Without it a row has no photo and ends before the count, as it always did
     seen = open_visits(con, p, shown) if p.can("photos") else None
     coarse = lambda src: "checked" if checked(src) else "model"
-    out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "season_start", "tiles", "days")})
+    out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "newest", "season_start", "tiles", "days")})
     out["tiles"] = {k: v for k, v in full["tiles"].items() if k != "photos"}
     if seen:
         out["tiles"]["photos"] = open_total(con, p, shown, full["season_start"], cut) if full["season_start"] else 0

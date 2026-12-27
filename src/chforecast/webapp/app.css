@@ -437,11 +437,11 @@ table.summary td code{overflow-wrap:normal;word-break:normal}
 .tbox.on{border:3px solid #ffd24a;box-shadow:0 0 0 2px rgba(0,0,0,.75),inset 0 0 0 1px rgba(0,0,0,.6);pointer-events:none;z-index:1}
 .tbox:hover{border-color:#fff}.tbox:focus-visible{outline:3px solid #6aabf1;outline-offset:1px}
 .tbox:not(.on)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-.tans{position:absolute;left:0;bottom:0;padding:1px 6px;border-radius:0 6px 0 3px;background:rgba(17,17,17,.82);color:#fff;font:600 12.5px/1.45 system-ui,sans-serif;white-space:nowrap}
+.tans{position:absolute;left:0;bottom:0;max-width:max(100%,24px);overflow:hidden;text-overflow:ellipsis;padding:1px 6px;border-radius:0 6px 0 3px;background:rgba(17,17,17,.82);color:#fff;font:600 12.5px/1.45 system-ui,sans-serif;white-space:nowrap}
 .tguess{text-align:center;margin:2px 0 10px;min-height:2.9em}
 .tbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .tbtns .tbtn{min-height:48px;font-size:17px;font-weight:600}
-@media (max-width:480px){.tguess{min-height:4.35em}}
+@media (max-width:480px){.tguess{min-height:4.35em}.task{min-height:46px;align-content:start}}
 @media (min-width:700px){.tbtns{grid-template-columns:repeat(4,minmax(0,1fr))}.tbtns .tbtn{font-size:16px;padding:6px 8px}}
 @media (min-width:1100px){#teach{max-width:none}.tcols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
 /* the whole photo, large (howto-zoom.js, the same as on the How-to pages) */
