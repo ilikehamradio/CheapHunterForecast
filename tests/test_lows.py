@@ -123,7 +123,7 @@ def test_f36_a_picked_property_with_no_photos_says_so_and_offers_the_way_back():
     assert out == ["No photos from Unit 4 yet. Its 3 cameras have sent nothing so far.", "Show all properties",
                    "No photos from Unit 4 yet. It has sent nothing so far.", "No photos yet.", False]
     assert 'id="camsall">Show all \' + every.length + " cameras</button>' in APP
-    assert "(!T.photos ? '<p class=\"note\">' + esc(nothingFrom())" in APP
+    assert "(!S.first ? '<p class=\"note\">' + esc(nothingFrom())" in APP
 
 
 @needs_node

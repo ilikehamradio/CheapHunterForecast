@@ -1295,8 +1295,8 @@ function renderPatterns() {
   if (!$("patterns")) return;   // a shared view without activity
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
   let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p>'
-    + (!T.photos ? '<p class="note">' + esc(nothingFrom()) + " Patterns show up here once photos come in.</p>" : '<div class="tiles">'
-    + tile(T.photos, "photos") + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
+    + (!S.first ? '<p class="note">' + esc(nothingFrom()) + " Patterns show up here once photos come in.</p>" : '<div class="tiles">'
+    + (T.photos == null ? "" : tile(T.photos, "photos")) + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
   if (S.summary.length) {
     h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.' + (S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"
@@ -1340,7 +1340,7 @@ function renderGalleries() {
     + '<p class="note">Bucks first, then the less common visitors, rarest first. Every visit of every animal is in the season log above. ' + (TOUCH() ? "Tap" : "Click") + " a photo to enlarge it.</p>";
   if (bucks) p += (when ? '<p class="note bucknote" data-test="buck-when">When bucks show up: ' + esc(when) + '. <a href="#tod">Compare with does in Patterns › Time of day</a></p>' : "") + bucks;
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("")
-    || (bucks ? "" : S.tiles && S.tiles.photos ? '<p class="note">No bucks or less common visitors yet: every visit is in the season log above.</p>'
+    || (bucks ? "" : S.first ? '<p class="note">No bucks or less common visitors yet: every visit is in the season log above.</p>'
       : picked() ? '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>"
       : '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>");
   setKeeping($("photos"), p); bindGalleries($("photos"));
@@ -1541,7 +1541,7 @@ function fixVisitPhoto() {
       const card = pickedOnVisit(visitCards(V.f), deerNames(left, V.f.g, label, name));
       if (here()) { boxCap(); fillStrip(); boxNote("Saving: this photo counts as " + name.toLowerCase() + "…", true); }
       saved = r => { P.saving = false; if (!kind && r && r.correction_id) P.cid = r.correction_id;
-        card.done(); if (here()) { boxNote("This photo counts as " + name.toLowerCase() + " now. The visit’s other photos stay as they were."); sameOffer(r, $("lbmsg"), here); } afterPhotoFix(); };
+        card.done(); if (here()) { boxNote("This photo counts as " + name.toLowerCase() + " now. Your fix changed only this photo."); sameOffer(r, $("lbmsg"), here); } afterPhotoFix(); };
       return () => { P.saving = false; Object.assign(P, old); card.back(); if (here()) { boxCap(); fillStrip(); boxMsg(""); } };
     }, onSaved: r => saved(r)};
   window.chfFix.inside($("lbmsg"), o);

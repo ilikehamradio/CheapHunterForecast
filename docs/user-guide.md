@@ -911,7 +911,7 @@ Every photo comes through your server: the browser never links to your photo sto
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
 - **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
   go to the buck's photo ([look at a photo full size](#look-at-a-photo-full-size)), click **Wrong animal?** and tap
-  **Buck**. The card becomes **Buck + Doe**, and the does stay does.
+  **Buck**. The card becomes **Buck + Doe**: the fix changes only that photo.
 - **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
   for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
   **Turkey**, and that bird counts with the others.
