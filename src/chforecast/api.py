@@ -735,7 +735,8 @@ def create_app(service) -> FastAPI:
         q = queue_counts(c)
         fc = c.execute("SELECT built_at, data_as_of FROM forecasts WHERE selection = '' "
                        "ORDER BY forecast_id DESC LIMIT 1").fetchone()
-        last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts <= ?",
+        # +status: read from the newest time down (photos_ts), not every processed photo (the web app asks every 5 s)
+        last = c.execute("SELECT max(ts) FROM photos WHERE +status = 'done' AND ts <= ?",
                          (db.future_cutoff(s.zone),)).fetchone()[0]
         future = db.future_photos(c, s.zone)
         cams = [dict(r) for r in c.execute(
@@ -828,7 +829,9 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return forecast.for_owner(fc) if p.admin else forecast.for_guest(fc, p.can("activity"))
+        # JSON values only (it is stored as JSON): sent without a pass over every value (about 1 MB for a year)
+        fc = forecast.for_owner(fc) if p.admin else forecast.for_guest(fc, p.can("activity"))
+        return Response(web.json_body(fc), media_type="application/json")
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):

@@ -174,11 +174,12 @@ function daysBetween(from, to) {
   if (isNaN(a) || isNaN(b) || b < a) return [];
   return lastDays(to, Math.round((b - a) / 864e5) + 1);
 }
-// a range's first and last day {from, to}: N days to today; the whole season from the log's first day to today (or its
-// last day, if later); Custom kept inside that and in order (swapped if the start is after the end)
-function rangeSpan(r, today, first, last, custom) {
+// a range's first and last day {from, to}: N days to today; the whole season from its start (or the log's first day, if
+// later) to today (or its last day, if later); Custom from the log's first day on, earlier seasons too, and in order
+// (swapped if the start is after the end). season: the season's first day (S.season_start)
+function rangeSpan(r, today, first, last, custom, season) {
   const end = last && last > today ? last : today, start = first && first < end ? first : end;
-  if (r === "season") return {from: start, to: end};
+  if (r === "season") return {from: season && season > start && season <= end ? season : start, to: end};
   if (r === "custom") {
     const c = custom || {}; let f = isDay(c.from) ? c.from : lastDays(today, 14)[13], t = isDay(c.to) ? c.to : today;
     if (f > t) [f, t] = [t, f];

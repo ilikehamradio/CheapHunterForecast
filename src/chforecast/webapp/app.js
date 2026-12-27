@@ -814,7 +814,7 @@ function renderLog() {
 const RANGE = window.chfPlain.RANGE, RPAGE = 24;
 let logView = "range", logRange = "14", logCustom = {}, rangeGroup = "all", rangeShown = RPAGE, rangeObs = null;
 (() => { const v = RANGE.parseView(new URLSearchParams(location.search)); logView = v.view; logRange = v.range; logCustom = v.custom; })();
-const rangeSpanNow = () => RANGE.rangeSpan(logRange, iso(today()), S.first, S.last, logCustom);
+const rangeSpanNow = () => RANGE.rangeSpan(logRange, iso(today()), S.first, S.last, logCustom, S.season_start);
 // the switch (drawn once, then only its pressed state changes: the button clicked keeps the keyboard), Custom's dates,
 // and which of the two views shows
 function logShow(on) {

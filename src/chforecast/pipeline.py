@@ -41,8 +41,10 @@ def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1, e
     with con:
         moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at,
                                        hash_of=lambda p: hashlib.sha256(source.read(p)).hexdigest())
-        n = queue_entries(con, entries, s, retry_failed, sid)
-        _note_waiting(con, entries, sid)
+        # read once (a scan of the storage's photos): queueing can't change it, as the top's photos wait
+        waits = main_waits(con, sid)
+        n = queue_entries(con, entries, s, retry_failed, sid, waits)
+        _note_waiting(con, entries, sid, waits)
     if stats is not None:
         stats["moved"] = stats.get("moved", 0) + moved
     if n:
@@ -56,8 +58,10 @@ def waiting_key(sid: int) -> str:
     return f"top_waiting:{sid}"
 
 
-def _note_waiting(con, entries, sid: int) -> None:
-    n = sum(1 for e in entries if camera_of(e.path) == TOP) if main_waits(con, sid) else 0
+def _note_waiting(con, entries, sid: int, waits: bool | None = None) -> None:
+    if waits is None:
+        waits = main_waits(con, sid)
+    n = sum(1 for e in entries if camera_of(e.path) == TOP) if waits else 0
     if str(n) != db.get_meta(con, waiting_key(sid), "0"):
         db.set_meta(con, waiting_key(sid), n)
 
@@ -77,15 +81,16 @@ def waiting_for_camera(con) -> dict:
 NOT_HERE = "not in the photo source yet"     # error of a photo that waits for its file to turn up (merge.py)
 
 
-def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1,
+                  waits: bool | None = None) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
     is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
-    (Folders & cameras) are left out."""
+    (Folders & cameras) are left out. waits: main_waits(con, sid) if the caller read it already."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos WHERE source_id = ?", (sid,))}
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
                                         (sid,))} if retry_failed else set()
     fmap, skip = folder_map(con, sid), unread_folders(con, sid)
-    if main_waits(con, sid):
+    if main_waits(con, sid) if waits is None else waits:
         skip = skip | {TOP}
     now = db.now_local(s.zone)
     new, again, listed = [], [], set()
@@ -810,9 +815,11 @@ def insert_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings):
         assign_visit(con, ts, s, write_sightings(con, pid, ts, camera, ir, vals, s))
 
 
-def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots: dict | None = None) -> int:
+def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots: dict | None = None,
+                    later: list | None = None) -> int:
     """Write a photo's sighting values, not in a visit yet (assign_visit, rebuild_visits). Returns its property.
-    spots: {camera: (property, place)}, kept between the photos of one job (looked up and filled in here)."""
+    spots: {camera: (property, place)}, kept between the photos of one job (looked up and filled in here). later: the
+    rows go in this list instead, for insert_rows to write them all at once."""
     spots = {} if spots is None else spots
     if camera not in spots:
         p = places.property_of_camera(con, camera)
@@ -820,11 +827,20 @@ def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots
     pid_, pl = spots[camera]
     lt = astro.light(ts, pl.lat, pl.lon, s.zone, ir)
     moon = astro.moon_phase(ts.date())
-    con.executemany(
-        "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals])
+    rows = [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals]
+    if later is None:
+        insert_rows(con, rows)
+    else:
+        later += rows
     return pid_
+
+
+def insert_rows(con, rows: list) -> None:
+    """Write rows of sightings, many per statement: after each one Python waits its turn with the busy threads."""
+    for i in range(0, len(rows), 90):                    # (under 999 values each, whatever this SQLite's limit is)
+        part = rows[i:i + 90]
+        con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
+                    "VALUES " + ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(part)), [v for r in part for v in r])
 
 
 def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> None:
@@ -840,9 +856,9 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
         con.execute(f"UPDATE sightings SET visit_id = NULL WHERE visit_id IN ({q})", part)
         con.execute(f"DELETE FROM visits WHERE visit_id IN ({q})", part)
     for prop in sorted(props):
-        times = [db.parse_ts(r[0]) for r in con.execute(
-            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
-            "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (prop,))]
+        times = [db.parse_ts(t) for t in sorted(r["ts"] for r in db.at_once(
+            con, "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
+            "(SELECT camera FROM cameras WHERE property_id = ?)", (prop,)))]
         runs = []
         for t in times:
             if runs and t - runs[-1][1] <= gap:
@@ -851,8 +867,9 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
                 runs.append([t, t])
         for a, b in runs:
             hits = [] if all_of_them else [r[0] for r in con.execute(
-                "SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? ORDER BY visit_id",
-                (prop, (b + gap).strftime(ISO), (a - gap).strftime(ISO)))]
+                "SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? AND start_ts >= ? "
+                "ORDER BY visit_id",
+                (prop, (b + gap).strftime(ISO), (a - gap).strftime(ISO), earliest_start(con, prop, a - gap)))]
             if hits:
                 keep = hits[0]
                 for other in hits[1:]:
@@ -874,7 +891,8 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     gap = timedelta(minutes=s.visit_gap_minutes)
     lo, hi = (ts - gap).strftime(ISO), (ts + gap).strftime(ISO)
     hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? "
-                                      "AND end_ts >= ? ORDER BY visit_id", (property_id, hi, lo))]
+                                      "AND end_ts >= ? AND start_ts >= ? ORDER BY visit_id",
+                                      (property_id, hi, lo, earliest_start(con, property_id, ts - gap)))]
     t = ts.strftime(ISO)
     if hits:
         keep = hits[0]
@@ -889,10 +907,26 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     refresh_visit(con, keep)
 
 
+VISIT_SPAN = "julianday(end_ts) - julianday(start_ts)"     # the visits_span index's expression (db.py)
+
+
+def earliest_start(con, property_id: int, lo: datetime) -> str:
+    """The earliest start a visit of this property ending at lo or later can have: lo less its longest visit (the
+    visits_span index), so assign_visit reads only the visits near a photo instead of every visit before it (which
+    made grouping a season's visits take minutes). '' (no bound) when a visit's times aren't stored times."""
+    # two lookups in the index (one query with both would read all of the property's visits)
+    span = con.execute(f"SELECT max({VISIT_SPAN}) FROM visits WHERE property_id = ?", (property_id,)).fetchone()[0]
+    if span is None or con.execute(f"SELECT 1 FROM visits WHERE property_id = ? AND {VISIT_SPAN} IS NULL LIMIT 1",
+                                   (property_id,)).fetchone():
+        return ""
+    # a second more than the longest visit: julianday's rounding can never leave one out
+    return (lo - timedelta(days=span, seconds=1)).strftime(ISO)
+
+
 def refresh_visit(con, vid):
-    rows = con.execute("SELECT photo_id, ts, camera, label, count, score FROM sightings WHERE visit_id = ? "
-                       "ORDER BY ts, photo_id",            # the best photo of a tie: the first, whatever the order
-                       (vid,)).fetchall()
+    # the best photo of a tie: the first, whatever the order they were written in
+    rows = sorted(db.at_once(con, "SELECT sighting_id, photo_id, ts, camera, label, count, score FROM sightings WHERE "
+                             "visit_id = ?", (vid,)), key=lambda r: (r["ts"], r["photo_id"], r["sighting_id"]))
     if not rows:
         con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
         return
