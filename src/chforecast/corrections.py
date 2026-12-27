@@ -37,6 +37,7 @@ NOT_ANIMAL = "none"          # "Not an animal": a false trigger (a stump, wind, 
 PEOPLE = ("person", "vehicle")
 EXTRA = "extra"              # a box left over when the owner said fewer were there at once
 MAX_COUNT = 50
+REMEMBER_NOW = 200         # boxes in one fix that are remembered while the owner waits (statics.remember)
 MAX_PHOTOS = 2000            # one correction covers at most this many photos (a day card, a long visit)
 AUTO_TRAIN_EVERY = 5         # owner labels since the last training before training again by itself
 NAMES = {**LABELS, "deer": "Deer (not sure if buck or doe)", OTHER: "Something else", NOT_ANIMAL: "Not an animal",
@@ -88,7 +89,8 @@ def _counted_boxes(con, s: Settings, pids, labels) -> dict:
         part = pids[i:i + 500]
         q = ",".join("?" * len(part))
         dets = defaultdict(list)
-        for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
+        for r in sorted(db.at_once(con, pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q})", part),
+                        key=lambda r: r["det_id"]):
             dets[r["photo_id"]].append(r)
         for pid, rows in dets.items():
             labeled = pipeline.labeled_from_rows(rows, s)
@@ -263,8 +265,9 @@ def _apply(con, s: Settings, target: dict, label: str, count: int | None, by: st
     labelhist.mark_users(con, {b["det_id"]: counted for b, counted, _ in rows}, f"correction:{cid}", s.zone)
     recount_around(con, s, photos)
     log.info("correction %s: %d boxes in %d photos are now %s", cid, len(rows), len(photos), label)
-    statics.remember(con, s)                    # a stump or a salt block: known on this camera from now on
-    return cid
+    if len(rows) <= REMEMBER_NOW:
+        statics.remember(con, s)                # a stump or a salt block: known on this camera from now on
+    return cid                                  # (a big visit's thousands of boxes: a moment later, service.objects_now)
 
 
 def undo(con, s: Settings, cid: int) -> dict:

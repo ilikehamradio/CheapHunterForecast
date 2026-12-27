@@ -9,7 +9,7 @@ image: web-same-offer.webp
 disclaimers: privacy, forecast-limits
 ---
 1. Under a photo of the stump or salt block, click **Wrong animal?** and pick **Not an animal**. It's fixed at once.
-2. Older photos of the same thing? They open right under it: **10 more photos may show the same thing. Clear them
+2. Older photos of the same thing? They open right under it in a few seconds: **10 more photos may show the same thing. Clear them
    too?** Each picture shows just that spot. **Whole photo** opens it large.
 3. Photos that are almost certainly the same are picked already. Under **Not sure about these**, tap the ones with no
    animal. Is there an animal on one that's picked? Tap it to leave it as it is.

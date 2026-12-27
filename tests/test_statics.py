@@ -91,6 +91,17 @@ def offer(client, **body):
 
 
 # ------------------------------------------------------------------------------------ new photos
+def found(client, c, wait=20):
+    """What the page is offered after fix c, asking as it does."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        r = client.get(f"/api/v1/objects/offers/{c['same_id']}", headers=A).json()
+        if r["state"] != "working":
+            return r
+        time.sleep(0.02)
+    raise AssertionError("still working")
+
+
 def marked(svc, shots, client, **kw):
     first = shots.add(T0, vec=look(1), **kw)
     count(svc)
@@ -262,12 +273,107 @@ def test_the_fix_itself_remembers_and_offers(svc, shots, client):
     t = time.monotonic()
     c = mark(client, first[0])
     assert time.monotonic() - t < 1
-    assert c["same"] == offer(client, correction_id=c["correction_id"]) and c["same"]["total"] == 3
+    assert "same" not in c
+    r = found(client, c)
+    assert r["state"] == "ready" and r["same"] == offer(client, correction_id=c["correction_id"])
+    assert r["same"]["total"] == 3
     new = shots.add(T0 + timedelta(days=5), vec=look(0.98))[0]             # known at once: nothing ran in between
     count(svc)
     assert new not in animals(svc)
     r = client.post("/api/v1/corrections", headers=A, json={"target": {"photo_id": sure[0]}, "label": "doe"}).json()
-    assert "same" not in r
+    assert r["same_id"] is None and "same" not in r
+    assert found(client, c) == {"state": "none"}                           # another fix came: not offered any more
+
+
+def test_the_save_never_waits_for_the_search(svc, shots, client, monkeypatch):
+    first, sure, *_ = season(shots)
+    count(svc)
+    go, stopped, real = threading.Event(), [], statics.offer
+
+    def slow(con, s, ids, stop):
+        go.wait(20)
+        stopped.append(stop())
+        return real(con, s, ids, stop)
+    monkeypatch.setattr(statics, "offer", slow)
+    t = time.monotonic()
+    a = mark(client, first[0])
+    b = mark(client, sure[0])
+    assert time.monotonic() - t < 1
+    get = lambda c: client.get(f"/api/v1/objects/offers/{c['same_id']}", headers=A).json()
+    assert get(a) == {"state": "none"} and get(b) == {"state": "working"}  # only the newest fix's
+    with svc.writer() as con:                                              # and the database is free meanwhile
+        con.execute("INSERT INTO meta VALUES ('x', '1')")
+    go.set()
+    assert found(client, b)["same"]["total"] == 2 and get(a) == {"state": "none"}
+    assert stopped[-1] is False and all(stopped[:-1])
+    assert get({"same_id": 10 ** 30}) == get({"same_id": -1}) == {"state": "none"}
+
+
+def test_a_search_that_fails_is_only_no_offer(svc, shots, client, monkeypatch):
+    first, *_ = season(shots)
+    count(svc)
+    monkeypatch.setattr(statics, "offer", lambda *a: 1 / 0)
+    assert found(client, mark(client, first[0])) == {"state": "none"}
+    monkeypatch.setattr(svc.offers, "start", lambda *a: 1 / 0)
+    assert mark(client, first[0])["same_id"] is None                       # saved all the same
+
+
+def test_the_search_is_bounded_and_the_best_come_first(svc, shots, client, monkeypatch):
+    first = shots.add(T0, vec=look(1))
+    for i in range(1, 41):
+        off = 0.001 * i
+        shots.add(T0 + timedelta(hours=3 * i), box=(SPOT[0] + off, *SPOT[1:]), vec=look(0.97))
+    count(svc)
+    c = mark(client, first[0])
+    assert found(client, c)["same"]["total"] == 40
+    monkeypatch.setattr(statics, "OFFER_BOXES", 10)
+    near = offer(client, correction_id=c["correction_id"])
+    assert sorted(x["photo_id"] for x in near["photos"]) == list(range(2, 12))   # the closest to its place
+    monkeypatch.setattr(statics, "OFFER_SECONDS", -1)
+    assert offer(client, correction_id=c["correction_id"]) == {"total": 0, "photos": []}
+
+
+def test_a_big_visit_saves_at_once_and_is_one_thing(svc, shots, client):
+    rng = np.random.default_rng(1)
+    for i in range(600):
+        shots.add(T0 + timedelta(seconds=30 * i), box=tuple(np.array(SPOT) + rng.normal(size=4) * 0.002), vec=look(0.97, i % 40))
+    old = [shots.add(T0 - timedelta(days=d), vec=look(0.98))[0] for d in (1, 2)]
+    count(svc)
+    vid = svc.reader().execute("SELECT visit_id FROM visits ORDER BY photos DESC LIMIT 1").fetchone()[0]
+    t = time.monotonic()
+    c = client.post("/api/v1/corrections", headers=A, json={"target": {"visit_id": vid}, "label": "none"}).json()
+    assert time.monotonic() - t < 1 and c["photos"] == 600
+    assert sorted(x["photo_id"] for x in found(client, c)["same"]["photos"]) == old
+    con = svc.reader()
+    assert con.execute("SELECT count(*) FROM static_objects").fetchone()[0] == 1
+    assert con.execute("SELECT count(*) FROM static_looks").fetchone()[0] == 600
+    assert animals(svc) == set(old)
+
+
+def test_places_agree_with_the_plain_overlap():
+    rng = np.random.default_rng(2)
+    a, b = rng.uniform(0.01, 0.5, (60, 4)), rng.uniform(0.01, 0.5, (300, 4))
+    m = statics._ious(a, b)
+    assert np.allclose(m, [[statics._iou(x, y) for y in b] for x in a], atol=1e-12)
+    p = statics._Places()
+    assert p.same(a[0]) is None
+    for i, y in enumerate(b):
+        p.add(i, y)
+    for x in a:
+        k = max(range(300), key=lambda i: statics._iou(b[i], x))
+        assert p.same(x) == (k if statics._iou(b[k], x) >= statics.SAME_PLACE else None)
+
+
+def test_rows_read_at_once_are_the_stored_ones(svc):
+    con = svc.reader()
+    con.execute("CREATE TABLE odd (n INTEGER, v)")
+    vals = [None, 0, -7, 2 ** 62, 0.1, 1 / 3, 1e-320, 123456789.12345679, float("inf"), 0.1 + 0.2, "", "r1.5",
+            "t'\"\\é\n", "null", b"\x00\xff"]
+    con.executemany("INSERT INTO odd VALUES (?, ?)", list(enumerate(vals)))
+    con.commit()
+    got = [r["v"] for r in sorted(db.at_once(con, "SELECT * FROM odd WHERE n >= ?", (0,)), key=lambda r: r["n"])]
+    assert got == vals and [type(x) for x in got] == [type(x) for x in vals]
+    assert db.at_once(con, "SELECT * FROM odd WHERE n < 0") == []
 
 
 def test_remove_counts_everything_again_and_stays_removed(svc, shots, client):
@@ -463,7 +569,7 @@ def test_the_photo_goes_away(svc, shots, client):
 def test_share_keys_and_no_key_get_nothing(client):
     k = client.post("/api/v1/share-keys", headers=A, json={"label": "buddy", "scopes": ["forecast", "activity"]}).json()
     h = {"Authorization": "Bearer " + k["token"]}
-    for method, path, body in [("get", "", None), ("post", "/offer", {"object_id": 1}), ("post", "/1/clear", {"det_ids": [1]}),
+    for method, path, body in [("get", "", None), ("post", "/offer", {"object_id": 1}), ("get", "/offers/1", None), ("post", "/1/clear", {"det_ids": [1]}),
                                ("delete", "/cleared/1", None), ("delete", "/1", None), ("post", "/camera/cam/moved", None)]:
         kw = {"json": body} if body else {}
         assert getattr(client, method)("/api/v1/objects" + path, headers=h, **kw).status_code == 403, path
@@ -575,3 +681,36 @@ def test_only_photos_on_the_screen_are_picked_and_nothing_is_cleared_unseen():
     assert "disabled" in every and "sameopen" not in every
     assert "<b>x</b>" not in bad and "1 photo may show it too. See it" in bad and "<img" not in bad and "null" not in bad
     assert "Nothing yet" in empty
+
+
+def test_the_page_asks_for_the_offer_behind_the_save():
+    """Ready after a while: shown. Another fix, the owner gone, a server that can't say, or never ready: nothing."""
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    web = Path(statics.__file__).parent / "webapp"
+    js = """
+const vm = require("vm"), src = require("fs").readFileSync(FILE, "utf8");
+async function run(answers, saved, opts = {}) {
+  let now = 0, asks = 0, shown = 0;
+  const host = {isConnected: true, getClientRects: () => opts.hidden ? [] : [1], after() { shown++; }};
+  const el = {setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => []};
+  const w = {chfFix: {isOpen: () => false}, chfToast: {send: async () => { asks++; if (opts.on) opts.on(asks, w, host);
+    const a = answers[Math.min(asks, answers.length) - 1]; if (a === "fail") throw new Error("x"); return a; }}};
+  vm.runInNewContext(src, {window: w, document: {createElement: () => el}, Date: class extends Date { static now() { return now; } }, Set, Object, Promise,
+    setTimeout: (f, ms) => { now += ms; setImmediate(f); }});
+  await w.chfSame.offer(saved, host, {});
+  return [asks, shown];
+}
+const same = {total: 1, photos: [{det_id: 1, photo_id: 1, object_id: 1, ts: "2026-11-01T06:00:00", sure: true}]};
+const W = {state: "working"}, R = {state: "ready", same};
+(async () => console.log(JSON.stringify([
+  await run([W, W, R], {same_id: 5}), await run([W], {same_id: 5}), await run([{state: "none"}], {same_id: 5}),
+  await run(["fail"], {same_id: 5}), await run([], {same_id: null}), await run([], {}), await run([], {same}),
+  await run([W, R], {same_id: 5}, {on: (n, w) => n === 2 && w.chfSame.cancel()}),
+  await run([W, R], {same_id: 5}, {on: (n, w, h) => { if (n === 2) h.isConnected = false; }}),
+  await run([R], {same_id: 5}, {hidden: true})])))();
+""".replace("FILE", json.dumps(str(web / "same.js")))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [[3, 1], [20, 0], [1, 0], [1, 0], [0, 0], [0, 0], [0, 1], [2, 0], [2, 0], [0, 0]]
+    fix = (web / "fixanimal.js").read_text()
+    assert fix.index("window.chfSame.cancel()") < fix.index('send("api/v1/corrections"')

@@ -927,7 +927,7 @@ a very different spot may need more. Forecasts stay estimates either way.
 *Say Not an animal once and the server remembers that thing on that camera, leaves it out of new photos, and shows you older photos of it to clear.*
 
 1. Under a photo of the stump or salt block, click **Wrong animal?** and pick **Not an animal**. It's fixed at once.
-2. Older photos of the same thing? They open right under it: **10 more photos may show the same thing. Clear them
+2. Older photos of the same thing? They open right under it in a few seconds: **10 more photos may show the same thing. Clear them
    too?** Each picture shows just that spot. **Whole photo** opens it large.
 3. Photos that are almost certainly the same are picked already. Under **Not sure about these**, tap the ones with no
    animal. Is there an animal on one that's picked? Tap it to leave it as it is.
@@ -3431,7 +3431,7 @@ Download the newest release's `docker-compose.yml` (put its version in `VERSION`
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.43      # the newest version on the Releases page
+VERSION=v0.1.45      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo docker compose pull && sudo docker compose up -d
 ```

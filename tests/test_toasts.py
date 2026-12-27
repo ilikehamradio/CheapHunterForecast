@@ -19,6 +19,8 @@ TOAST_OFF = {
                        # Keep uploads on this server: its error shows in the dialog, with Try again (drawFix)
     "fixanimal.js": 2,  # Wrong animal?: what a fix would change (the picker opens without it), and the fix itself: the card says
                        # it wasn't saved, with Try again, or a toast says why it can't be (failed)
+    "same.js": 1,      # after "Not an animal" is saved: asking for more photos of the same thing, in the background; nothing
+                       # is lost when the server can't say, so nothing is shown
     "folders.js": 1,   # moving loose photos (tidy): the write warning comes back when needed, else one error toast
 }
 
