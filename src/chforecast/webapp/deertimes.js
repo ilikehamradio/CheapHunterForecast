@@ -177,7 +177,7 @@ function chartHtml(days, name, last) {
 function weekHtml(days, order) {
   const can = canRank(days), best = can && order === "best", ranked = best ? bestFirst(days) : null, rows = ranked || days;
   return (can ? '<div class="dayorder" role="group" aria-label="Order of the days">' + [["day", "By day"], ["best", "Best first"]].map(([k, t]) => '<button type="button" data-order="' + k + '" aria-pressed="' + ((k === "best") === best) + '">' + t + "</button>").join("") + "</div>" : "")
-    + (best ? '<p class="waguess" role="status">' + (ranked ? "A rough guess from the weather, moon and time of year." : "No day stands out") + "</p>" : "")
+    + (best ? '<p class="waguess" role="status">' + (ranked ? "A rough guess from the temperature and time of year." : "No day stands out") + "</p>" : "")
     + (rows.some(r => r.light) ? '<p class="wahead" aria-hidden="true">Shooting light</p>' : "") + rows.map(r => '<button type="button" data-wd="' + r.date + '" class="wa">' + (ranked && r.rank ? '<span class="warank"><span class="vh">Number </span>' + r.rank + "</span>" : "") + '<span class="wabody"><span class="watop"><b>' + r.day + "</b> " + (r.light ? '<span class="walight"><span class="vh">Shooting light </span>' + r.light + "</span>" : "") + "</span>"
       + (r.weather ? '<span class="mvsmall">' + esc(r.weather) + "</span>" : "") + (r.flag ? '<span class="mvsmall waflag">' + esc(r.flag) + "</span>" : "") + '</span><span class="wago" aria-hidden="true">›</span></button>').join("");
 }

@@ -512,7 +512,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
    day to [open it](#read-a-days-hours): deer by hour, and the weather and wind hour by hour.
-   - **Best first** at the top numbers the days, 1 on top. It's a rough guess from the weather, moon and time of year, so
+   - **Best first** at the top numbers the days, 1 on top. It's a rough guess from the temperature and time of year, so
      don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
      them back in order. Your pick is remembered in this browser.
 
@@ -2604,7 +2604,7 @@ this is the way to add a device from your phone).
    count of your photos, not a prediction. Tap a row for what's behind it.
 4. **Deer times, last 14 days** shows every visit: big dots in daylight, small rings at night. Tap a line for that day.
 5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day for deer by hour and its weather hour by
-   hour. **Best first** sorts the days by a rough guess from the weather, moon and time of year; **By day** puts them back.
+   hour. **Best first** sorts the days by a rough guess from the temperature and time of year; **By day** puts them back.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](images/app-forecast-camera.webp)
 

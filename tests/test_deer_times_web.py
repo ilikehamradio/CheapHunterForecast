@@ -86,7 +86,7 @@ def test_best_first_is_a_rough_order_with_no_percentages(o):
     assert by_day == other[0] == other[1] and "warank" not in by_day and "rough guess" not in by_day
     assert by_day.index('data-wd="2026-12-27"') < by_day.index('data-wd="2026-12-28"') and 'data-order="day" aria-pressed="true"' in by_day
     assert best.index('data-wd="2026-12-28"') < best.index('data-wd="2026-12-27"') and best.count("warank") == 2 and 'data-order="best" aria-pressed="true"' in best
-    assert "A rough guess from the weather, moon and time of year." in best and "%" not in best
+    assert "A rough guess from the temperature and time of year." in best and "%" not in best
     assert "No day stands out" in flat and "warank" not in flat and flat.index('data-wd="2026-12-27"') < flat.index('data-wd="2026-12-28"')
     assert "data-order" not in old                       # an older server doesn't rank them
     assert 'store.set("dayorder", b.dataset.order)' in APP and 'T.weekHtml(list, store.get("dayorder"))' in APP
