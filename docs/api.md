@@ -725,7 +725,7 @@ A new server is **closed until it's set up**. Until the first setup step is done
 | Route | |
 |---|---|
 | `GET /api/v1/health` | as always |
-| `GET /setup` | the setup page; `GET /` redirects here, keeping the query string. When the build has the new pages: 307 to `/next/setup`, also with the query string (`/setup?old=1` keeps the older setup page) |
+| `GET /setup` | the setup page; `GET /` redirects here, keeping the query string. While the `new_pages` setting is on: 307 to `/next/setup`, also with the query string (`/setup?old=1` keeps the older setup page) |
 | `GET /web/api/setup/status` | `{"claimed": false, "home_network": bool, "why": str|null, "locked_seconds": int, "version"}`; once claimed: `{"claimed": true, "signed_in": bool, "owner": bool, "finished": bool|null}` (`owner`: this browser opens the owner's page, with the admin key or the CheapHunter app's session; the web app goes straight to sign-in when it's false) |
 | `POST /web/api/setup/claim` | `{"code": "XXX-XXX-XXX"}`, or `{}` from the home network. 200 `{"ok": true, "how": "code"|"home network"}` makes the admin token, sets the web app's sign-in cookie and opens the server. 403 wrong code (with tries left) or not the home network; 429 locked out (`Retry-After`); 409 already set up |
 | `GET /static/...`, `GET /favicon.ico` | the page's files |

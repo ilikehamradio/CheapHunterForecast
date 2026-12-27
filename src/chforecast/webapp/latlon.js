@@ -66,7 +66,7 @@ function parse(text) {
   const lat = a.v, lon = b.v;
   if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
     // inside the range, but nowhere the server covers, and the same numbers swapped or with the minus sign put
-    // back are: ask, never guess ("-84.87, 36.07" is in Antarctica, "36.07, 84.87" in Asia)
+    // back are: ask, never guess ("-75.50, 40.10" is in Antarctica, "33.30, 108.45" in Asia)
     const g = a.h || b.h ? null : suggest(lat, lon);
     return g ? {error: "That spot is outside the United States and Canada. Did you mean " + g.lat + ", " + g.lon + "?", suggest: g, typed: {lat, lon}} : {lat, lon};
   }
@@ -105,7 +105,7 @@ function say(box, text, bad) {
   h.classList.toggle("err", !!bad);
   h.classList.toggle("note", !bad);
 }
-// "Did you mean 36.07, -84.87?" under the boxes, with one tap to take it and one to keep the spot as typed (a real
+// "Did you mean 33.30, -108.45?" under the boxes, with one tap to take it and one to keep the spot as typed (a real
 // place elsewhere). Kept: remembered on the latitude box until its numbers change.
 function ask(box, lat, lon, g, typed) {
   const h = hintOf(box);
@@ -135,7 +135,7 @@ function onPaste(e) {
   if (!r) {   // a single number pastes as usual; anything else would be dropped by the box without a word
     if (/^\s*[-+]?\d+(?:[.,]\d+)?\s*$/.test(text)) return;
     e.preventDefault();
-    say(pr.box, "That isn’t a location we can read, so nothing was changed. Paste two numbers like 36.07, -84.87.", true);
+    say(pr.box, "That isn’t a location we can read, so nothing was changed. Paste two numbers like 33.30, -108.45.", true);
     return;
   }
   e.preventDefault();

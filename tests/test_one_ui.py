@@ -557,8 +557,9 @@ def test_the_switch_never_sends_anyone_to_pages_this_build_does_not_have(client,
     assert client.put("/web/api/admin/settings", json={"new_pages": True}, headers=ADMIN).status_code == 200
     r = client.get("/", follow_redirects=False)
     assert r.status_code == 200 and OLD_PAGE in r.text
-    r = client.get("/setup?code=ABC-DEF-GHJ", follow_redirects=False)
-    assert r.status_code == 200 and "static/setup.js" in r.text
+    for link in ("/setup", "/setup?code=ABC-DEF-GHJ"):
+        r = client.get(link, follow_redirects=False)
+        assert r.status_code == 200 and "static/setup.js" in r.text
 
 
 def test_new_pages_can_start_on_from_the_environment(monkeypatch):
@@ -571,34 +572,61 @@ def test_new_pages_can_start_on_from_the_environment(monkeypatch):
     assert Settings.from_env().new_pages is False
 
 
-def test_the_setup_link_opens_the_new_setup_and_keeps_its_code(client, ui):
-    for path, to in (("/setup", "/next/setup"), ("/setup?code=ABC-DEF-GHJ", "/next/setup?code=ABC-DEF-GHJ")):
-        r = client.get(path, follow_redirects=False)
-        assert r.status_code == 307 and r.headers["location"] == to, path
-        assert r.headers["cache-control"] == "no-store"
-    assert client.get("/next/setup?code=ABC-DEF-GHJ").text == INDEX
-    r = client.get("/setup?old=1&code=ABC-DEF-GHJ", follow_redirects=False)       # the older setup page stays reachable
-    assert r.status_code == 200 and "static/setup.js" in r.text
+SETUP_LINKS = ("/setup", "/setup?code=ABC-DEF-GHJ")          # without and with the code
 
 
-def test_an_unclaimed_server_sends_the_setup_link_to_the_new_setup(settings, source, ui, monkeypatch):
+def older_setup(r) -> bool:
+    return r.status_code == 200 and "static/setup.js" in r.text and OLD_PAGE in r.text
+
+
+@pytest.mark.parametrize("link", SETUP_LINKS)
+def test_the_setup_link_follows_the_switch_and_keeps_its_code(client, service, ui, link):
+    """The older pages are the main ones until the owner says otherwise, setup included (a claimed server here)."""
+    assert older_setup(client.get(link, follow_redirects=False))
+    service.settings.new_pages = True
+    r = client.get(link, follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/next" + link
+    assert r.headers["cache-control"] == "no-store"
+    assert client.get(r.headers["location"]).text == INDEX
+    service.settings.new_pages = False
+    assert older_setup(client.get(link, follow_redirects=False))
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_both_setups_keep_their_own_address_whatever_the_switch_says(client, service, ui, on):
+    service.settings.new_pages = on
+    for q in ("", "code=ABC-DEF-GHJ"):
+        assert older_setup(client.get("/setup?old=1" + ("&" + q if q else ""), follow_redirects=False))
+        r = client.get("/next/setup" + ("?" + q if q else ""), follow_redirects=False)
+        assert r.status_code == 200 and r.text == INDEX
+
+
+@pytest.mark.parametrize("on", [False, True])
+@pytest.mark.parametrize("built", [False, True])
+@pytest.mark.parametrize("query", ["", "?code=ABC-DEF-GHJ"])
+def test_a_new_server_opens_the_setup_the_switch_picks(settings, source, ui, tmp_path, monkeypatch, on, built, query):
     from chforecast.service import Service
     from tests.conftest import FakeClassifier, FakeDetector
     settings.api_token = ""
+    settings.new_pages = on
+    if not built:
+        monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
     svc = Service(settings, detector=FakeDetector(), classifier=FakeClassifier(), source=source)
-    try:
-        c = TestClient(create_app(svc))
-        if svc.firstrun.claimed():
-            pytest.skip("this setup starts claimed")
-        r = c.get("/?code=ABC-DEF-GHJ", follow_redirects=False)
-        assert r.status_code == 307 and r.headers["location"] == "/setup?code=ABC-DEF-GHJ"
-        r = c.get(r.headers["location"], follow_redirects=False)
-        assert r.status_code == 307 and r.headers["location"] == "/next/setup?code=ABC-DEF-GHJ"
+    c = TestClient(create_app(svc))
+    assert not svc.firstrun.claimed()
+    r = c.get("/" + query, follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/setup" + query
+    r = c.get(r.headers["location"], follow_redirects=False)
+    if on and built:
+        assert r.status_code == 307 and r.headers["location"] == "/next/setup" + query
         assert c.get(r.headers["location"]).text == INDEX
-        assert c.get("/old", follow_redirects=False).status_code == 503      # nothing but setup until there's an owner
-        assert c.get("/api/v1/status").status_code == 503
-    finally:
-        pass
+    else:
+        assert older_setup(r)
+    if built:                                                              # the new pages open their own setup
+        assert c.get("/next/" + query, follow_redirects=False).text == INDEX
+        assert c.get("/next/setup" + query, follow_redirects=False).text == INDEX
+    assert c.get("/old", follow_redirects=False).status_code == 503        # nothing but setup until there's an owner
+    assert c.get("/api/v1/status").status_code == 503
 
 
 def test_the_job_a_running_line_offers_to_cancel_is_one_the_new_pages_know():
