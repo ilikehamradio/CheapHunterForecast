@@ -389,7 +389,9 @@ def cam_time_ok(t: datetime, slack: timedelta = timedelta(0)) -> bool:
 # has, in the years above with TS_SLACK of room for a clock correction. One rule in two forms that answer the same for
 # any value: TS_OK in SQL (the recount, the repeat filter, the forecast) and usable_ts in Python.
 TS_SLACK = timedelta(days=4)
-TS_YEARS = f"ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
+# (+ts: these two never pick the index range. Beside "ts BETWEEN ? AND ?" SQLite took them for it and read the camera's
+# whole history for every photo of a visit.)
+TS_YEARS = f"+ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND +ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
 TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts) IS ts)"
 
 
