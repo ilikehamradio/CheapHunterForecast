@@ -392,7 +392,9 @@ TS_SLACK = timedelta(days=4)
 # (+ts: these two never pick the index range. Beside "ts BETWEEN ? AND ?" SQLite took them for it and read the camera's
 # whole history for every photo of a visit.)
 TS_YEARS = f"+ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND +ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
-TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts) IS ts)"
+# ('+0 seconds': SQLite works the date out anew. Without it, 3.40 (the Docker image's) hands Feb 30 back as it is, and 3.45
+# hour 24.)
+TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts, '+0 seconds') IS ts)"
 
 
 def usable_ts(ts) -> bool:

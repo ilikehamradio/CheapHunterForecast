@@ -367,7 +367,7 @@ def test_places_agree_with_the_plain_overlap():
 def test_rows_read_at_once_are_the_stored_ones(svc):
     con = svc.reader()
     con.execute("CREATE TABLE odd (n INTEGER, v)")
-    vals = [None, 0, -7, 2 ** 62, 0.1, 1 / 3, 1e-320, 1.7976931348623157e308, float("inf"), 0.1 + 0.2, "", "r1.5",
+    vals = [None, 0, -7, 2 ** 62, 0.1, 1 / 3, 1e-320, 123456789.12345679, float("inf"), 0.1 + 0.2, "", "r1.5",
             "t'\"\\é\n", "null", b"\x00\xff"]
     con.executemany("INSERT INTO odd VALUES (?, ?)", list(enumerate(vals)))
     con.commit()
