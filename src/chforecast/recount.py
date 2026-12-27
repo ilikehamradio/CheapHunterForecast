@@ -132,7 +132,7 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     spots = defaultdict(set)
     for part in _chunks(ids, 500):
-        for r in db.at_once(con, f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND "
+        for r in db.at_once(con, f"SELECT photo_id, camera, ts FROM photos WHERE +status = 'done' AND {db.TS_OK} AND "
                                  f"photo_id IN ({','.join('?' * len(part))})", part):
             spots[r["camera"]].add(r["ts"])
     for cam, times in spots.items():
@@ -232,7 +232,8 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
     # read in one step each (db.at_once): beside a busy thread, row by row took a whole recount minutes. In the order of
     # their paths, always: it decides the visits' ids, and which of two equal photos of one second stands for a visit
     photos = {r["photo_id"]: r for r in sorted(db.at_once(
-        con, f"SELECT photo_id, camera, ts, ir, source_id, path FROM photos WHERE status = 'done' AND {db.TS_OK} "
+        # +status: found by photo_id; SQLite 3.40 (the image) would read every processed photo for each batch
+        con, f"SELECT photo_id, camera, ts, ir, source_id, path FROM photos WHERE +status = 'done' AND {db.TS_OK} "
              f"AND photo_id IN ({q})", part), key=lambda r: (r["source_id"], r["path"]))}
     dets, have = defaultdict(list), defaultdict(list)
     for r in sorted(db.at_once(con, pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q})", part), key=lambda r: r["det_id"]):
