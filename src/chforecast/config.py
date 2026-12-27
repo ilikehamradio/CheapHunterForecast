@@ -116,6 +116,8 @@ class Settings:
     thumb_warmup_mb_s: float = 0.0         # they read at most this fast (MB/s); 0: automatic (warmup.DEFAULT_MB_S)
     # opt-in: ask GitHub once a day whether a newer release is out (updates.py). Off: nothing is contacted
     update_check: bool = False
+    # the server's address (/) opens the new pages (nextui.py) instead of the older ones, which stay at /old
+    new_pages: bool = False
     # optional season dates (month-day, e.g. "11-15"), used by the forecast only if its self-check finds they help
     season_opener: str = ""
     rut_peak: str = ""
@@ -180,6 +182,7 @@ class Settings:
             thumb_warmup=_b("THUMB_WARMUP", os.environ.get("THUMB_WARMUP_MB_S", "").strip() not in ("0", "0.0")),
             thumb_warmup_mb_s=max(0.0, min(100.0, _f("THUMB_WARMUP_MB_S", 0.0) or 0.0)),
             update_check=_b("UPDATE_CHECK", False),
+            new_pages=_b("NEW_PAGES", False),
             season_opener=_md("SEASON_OPENER"),
             rut_peak=_md("RUT_PEAK"),
             models_dir=Path(models) if models else data / "models",

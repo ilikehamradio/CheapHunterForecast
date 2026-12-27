@@ -98,6 +98,7 @@ PHOTO_ROUTES = {k for k, v in SHARE_ROUTES.items() if v == "photos"}
 # Routes that read no data and need no token: a share key passes through them like an anonymous request.
 PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name}"), ("GET", "/favicon.ico"),
                  ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages (no data)
+                 ("GET", "/old"),                   # the older pages when / opens the new ones (same file as /)
                  ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                  ("GET", "/web/api/setup/status"),
                  ("POST", "/app-signin"),           # the app's one-time code in the body (appsignin.py); no token

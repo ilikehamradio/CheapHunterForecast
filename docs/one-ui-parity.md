@@ -1,8 +1,9 @@
 # One UI: parity checklist
 
 The server is moving to one web UI: the CheapHunter app itself, served by the server from its own address under
-`/next/` (`src/chforecast/nextui.py`). The usual web pages at `/` keep working, unchanged, until every row below is
-**Done** and checked side by side. Then `/next/` becomes `/` and the old pages are retired.
+`/next/` (`src/chforecast/nextui.py`). The older web pages at `/` keep working, unchanged. The owner can make the
+server's address open the new pages with one switch (see "The switch" below); the older pages then stay at `/old`.
+They are retired only after everything in "What you can do on the older pages" is ticked and checked side by side.
 
 Look rules for every ported screen (approved by the user): the four-tab bar; a card's headline number (%, range,
 count, "N times better") in a right-hand column, never a line of its own; text and controls never touch.
@@ -11,7 +12,7 @@ How the new pages are built and kept safe:
 
 - **One codebase, two shells.** The forecast screens are the phone app's own views (CheapHunter `src/views`). The
   server shell (CheapHunter `src/server`, `vite.server.config.ts`) swaps in a few server-only parts: no database (the
-  server is the store; nothing is kept in the browser), its own sign-in and navigation. Build it with
+  server is the store; the browser keeps only two display choices: light or dark, and a finished move's note already read), its own sign-in and navigation. Build it with
   `tools/build_next_ui.sh /path/to/CheapHunter`.
 - **Nothing phone-only comes along.** The app's build fails if any map, land, parcel, landowner, contacts or
   tracks code, SQLite, or a third-party host is in the server shell (CheapHunter
@@ -21,12 +22,14 @@ How the new pages are built and kept safe:
   reaches the page). A guest's share key is sent in a header with no cookies, and `access.SHARE_ROUTES` is still the
   only thing it can reach; trail-camera photos only with the opt-in photos scope, as before.
 - **Strict page policy.** Scripts, styles, pictures and requests from this server only; no frames, plugins or
-  workers; no service worker; `index.html` never cached.
+  workers; no service worker; `index.html` never cached. How to is a screen of its own for that reason: it reads the
+  server's how-to file and shows only plain text tags, links to other how-tos or https pages, and the server's own
+  how-to pictures.
 - **The shared client.** CheapHunter `src/lib/chf` (typed calls and junk checks, used by both the phone app and the
   server shell). `tests/test_one_ui.py` checks every route it calls still exists and is gated the same way. The
   owner-only screens' calls are CheapHunter `src/server/admin.ts` (`ADMIN_ROUTES`, checked the same way).
 
-Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usual page, signed in), **To do**.
+Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in the new pages opens the older pages except the one row in Settings ("Open the older pages") and the start-up failure page.
 
 ## Screens
 
@@ -45,26 +48,158 @@ Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usua
 | 11 | Settings: Status, Updates | Settings | **Done** | Read-only rows, the number or state on the right, each problem opening its fix. Updates: the daily check on or off (off by default, saves at once), what it found, How to update, and Release notes (this project's own releases page only) |
 | 12 | Settings: Location & time | Settings | **Done** | Where the cameras are (pasted latitude, longitude, or Use mine), time zone and clock for new cameras from lists, the weather switch, the season dates as month and day lists; one Save for the screen |
 | 13 | Settings: Animals | Settings | **Done** | A switch per animal in a right-hand column; saves by itself; one line about relabeling; a missing model is named with its fix |
-| 14 | Settings: Cameras & properties (names, places, facing) | Settings | **Done** (properties with their rut date and location, cameras with their location, facing and width picked from lists beside a compass, the feeder, trips to a camera) / To do (default camera, "Same spot as", Delete copies and the stump list: waiting for `feat/delete-copies` to be released; their places are marked in `PlacesPage.vue`) | A property is the hunter's own name, note and optional location, nothing about an owner; each form has one Save; the feeder keeps its baiting note |
-| 15 | Settings: Photos (source, cloud sign-in, folders, storage, Tidy, SFTP, SD card) | Settings | **Done** (places for photos with stop, read again, send uploads here and remove; adding a folder on this server, your own server or NAS, a cloud sign-in, a share link; folders and cameras; keeping photos on this server; the SFTP inbox; SD-card import) / Not built (Tidy: moving loose photos into a camera's folder; the external-drive card on a Raspberry Pi; changing a saved connection in place; your own OAuth client id) | One question per step with Back. A cloud sign-in is a link the owner opens themselves on the service's own page, then pastes the address it ends on; the page never opens it. An http address shows the server's warning and needs a yes; an SFTP server's key is shown to compare before it is trusted; a share link needs the server's warning accepted. Passwords are sent once and cleared. A place is named by its kind and the end of where it is, never a whole path |
+| 14 | Settings: Cameras & properties (names, places, facing) | Settings | **Done** | Properties with their rut date and location; cameras with their location, facing and width picked from lists beside a compass, the feeder, trips to a camera, the "Default camera" checkbox under Note, "Same spot as" with several cameras, Delete copies (the list of what goes and what stays, a red Delete, five at a time), and the things that aren't animals (by camera, See more, Remove, I moved this camera, Undo) |
+| 15 | Settings: Photos (source, cloud sign-in, folders, storage, Tidy, SFTP, SD card) | Settings | **Done** | Places for photos with stop, read again, send uploads here and remove; adding a folder on this server, your own server or NAS, a cloud sign-in (your own sign-in app's ID under Advanced on that step), a share link; changing a saved connection (its form, a new sign-in, a share link's new link or password, accepting a link's warning again); folders and cameras with the server's notes; moving loose photos into a folder (Tidy) behind the write warning; keeping photos on this server and the drive they are on (the steps for a USB drive); the SFTP inbox; SD cards. A cloud sign-in page is only ever a link the person opens |
 | 16 | Settings: Sharing & access (access key, pairing) | Settings | **Done** | Share keys are row 6 and Connect is row 10, one tap away. The server's address with the server's own warning. The admin access key is asked for only on Show, kept in memory only and gone on Hide or on leaving; a device key gets none. A new key asks first and shows the server's reason when it can't |
 | 17 | Settings: Backup & restore, merge | Settings | **Done** | A password is on by default, typed twice, sent in the request body only; restore asks first and says why a file was refused. Bring in results: check the other server's backup (nothing changes), read what would come in, then bring it in, with a progress bar |
-| 18 | Settings: Advanced | Settings | **Done** (checking and counting, Recount, Detection models, Sync photos with storage, your own species model with relabel, the re-check after a model change: progress, Pause, which photos with what that would read, what changed, Undo) / Not built (checking a storage other than the default in Sync photos) | Every number is picked from a list; saves by itself. Models: one button, a bar with the time left, Stop, the files. Sync: check, the numbers on the right, a camera per folder, exactly what Sync now will do, and a confirm before anything is removed |
-| 19 | Teach | `#teach` | **Done** (label, Undo, Train, undo training) / Not built (opening Teach on one photo's animals from the photo viewer) | A tap saves and shows the next animal; missing models are named with a button to get them |
-| 20 | Photos tab (gallery, download) | `#photos` | **Done** | The app's own photo card, viewer, correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
-| 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** at `/next/setup` (the setup code or the home network, where the cameras are, the time zone, where the phone will use it, how photos get in, the animals, the models, saving the key; restoring a backup instead) / Not switched (the installer's and the log's setup link still open the old `/setup`; `/next/setup?code=…` takes the same code) | One question per screen, Back on every screen after the first. The location is required. The time zone is picked from a list, guessed from the device. The key is hidden until Show and never stored by the page; Open my forecast waits until it is saved. A server with no owner sends every `/next/` address to setup. The external-drive step on a Raspberry Pi is not built (row 15) |
+| 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change, and "Open these pages first" |
+| 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer, as on the older pages |
+| 20 | Photos tab (gallery) | `#photos` | **Done** (Download and "Show this day" in the viewer: to do) | The app's own photo card, viewer, correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
+| 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | The setup link from the installer or the log (`/setup?code=…`) opens the new setup at `/next/setup` with its code when the build has the new pages; `/setup?old=1` is the older page |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
-| 23 | How to | `/howto` | Linked | Merge the two how-to sets before retiring |
-| 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Built**, look not approved yet | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
+| 23 | How to | `/howto` | **Done** | A screen in the new pages: the server's own how-tos, searched and shown there, pictures zoom. The words and pictures still describe the older pages: see "Before the older pages are retired" |
+| 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | Partly | Sign in: Enter submits; focus rings on the navigation bar |
 
-## Before `/next/` can become `/`
+## The switch
 
-- [ ] Every row above **Done**, each checked side by side with the usual pages on demo data and on a copy that
+**Settings → Advanced → Open these pages first** (the setting `new_pages`, `NEW_PAGES` in `.env`; off by default).
+It is on both sets of pages; only the owner can change it.
+
+- **Off:** the server's address opens the older pages. The new pages are at `/next/`.
+- **On:** the server's address opens the new pages. The older pages are at `/old`, and Settings in the new pages
+  has one row back to them ("Open the older pages"). An address of the older pages that someone saved
+  (ending in `#settings/location`, `#log`, `#teach` and so on) opens the same place in the new pages.
+- A build without the new pages ignores the switch: nobody is sent to pages that aren't there.
+- The switch moves pages only. Every data route, sign-in rule and share-key limit is the same either way.
+
+## What you can do on the older pages
+
+Everything a person can do there, and whether the new pages do it too. `[x]` works in the new pages and is tested;
+`[ ]` doesn't yet.
+
+### Signing in and looking around
+
+- [x] Sign in with the access key, a one-time code or a share message; sign out
+- [x] Open the pages as a guest with a share key (only what the key allows)
+- [x] Switch between light and dark (Settings → This browser; follows the device unless you pick)
+- [x] Use it on a phone, a tablet or a computer (bottom bar, or the side menu on wide screens)
+- [ ] Close a sheet or picture with Esc and move through every control with the keyboard alone (Enter submits and
+      focus is shown; Esc isn't wired everywhere)
+
+### This week
+
+- [x] See the best times to sit, each with its odds and margin
+- [x] See the week hour by hour
+- [x] Pick which cameras or property count
+- [x] Log a visit to the stand
+- [x] See what needs a look (no location, photos waiting for a camera, a new version) and open the fix
+
+### Season log
+
+- [x] Pick a month and a day and see what the cameras saw
+- [x] Pick a range of days (last 7, 30, a custom range)
+- [x] Open a photo full screen and move to the next one
+- [x] Fix a wrong animal ("Wrong animal?"), also for look-alike photos the server offers
+- [ ] Jump from a photo in the viewer to its day ("Show this day")
+- [ ] Download a photo from the viewer
+
+### Patterns
+
+- [x] See totals per animal, when to expect each one, the time of day and what moves the odds
+
+### Photos
+
+- [x] See the buck visits and the less common visitors
+- [x] Upload photos and pick their camera
+- [x] See where photos are kept and what was imported
+
+### Teach
+
+- [x] Label animals one tap at a time, undo a label
+- [x] Train on your labels, undo a training
+- [x] Get the models when they are missing
+
+### Settings: Connect your phone, Status
+
+- [x] Make a one-time code (QR and 12 characters) for a phone; remove a device
+- [x] See how many photos are done, the newest photo and when the forecast was built
+- [x] Turn the daily check for a new version on or off; read how to update; open the release notes
+- [x] Read and close the two owner notices (fixes to check, odd photo times)
+- [ ] Watch what the server is doing right now, step by step ("Is it working?": the live progress line)
+
+### Settings: Photos
+
+- [x] See every place photos are read from; stop or start reading one; send uploads to it; remove it
+- [x] Add a folder on this server
+- [x] Connect your own server or NAS (SFTP with its key check, WebDAV, SMB, S3 and the others the server lists)
+- [x] Sign in to a cloud service on its own page (the page only shows the link); use your own sign-in app
+- [x] Add a share link after reading its warning
+- [x] Change a saved connection: a new password or address, sign in again, a new link or link password
+- [x] Accept a share link's warning again when it changed
+- [x] Remove a connection
+- [x] Choose the folder, see which cameras it holds, keep the results of photos that are in both
+- [x] Say which camera each folder is, or not to read a folder
+- [ ] Give a folder's new camera a name of your own while picking it (it is named like the folder; rename it in
+      Cameras & properties afterwards)
+- [x] Move loose photos at the top of a place into a folder (Tidy): start, stop, continue, leave them
+- [x] Keep photos on this server; see the room left and the drive's health
+- [x] Read the steps for adding a USB drive (the lines for the format you pick)
+- [x] Turn the SFTP inbox on or off, make or remove its password, add and remove keys, upload-only or read and write
+- [x] Turn SD-card copying on or off; forget a card
+
+### Settings: Cameras & properties
+
+- [x] Add, rename and remove a property; set its location and rut date
+- [x] Rename a camera, write a note, pick its property and clock
+- [x] Make a camera the default camera
+- [x] Place a camera, set which way it faces and how wide it sees
+- [x] Say cameras watch the same spot (one, several, or let the server decide)
+- [x] Delete exact copies of photos after seeing what goes and what stays
+- [x] See the things that aren't animals (a stump, a bucket), remove one, say the camera was moved
+- [x] Keep feeder times and trips to a camera
+
+### Settings: Location & time, Animals
+
+- [x] Set where the cameras are, the time zone, the clock for new cameras, the weather switch, the season dates
+- [x] Turn animals on or off for your area
+
+### Settings: Sharing & access
+
+- [x] Make, change and revoke share keys; opt a key in to trail-camera photos after the warning
+- [x] See the server's address with its warning; show, hide and replace the access key
+
+### Settings: Backup & restore
+
+- [x] Download a backup (with a password), restore one
+- [x] Bring in another server's results (check first, then bring in)
+
+### Settings: Advanced
+
+- [x] Change how often photos are checked, the visit gap, how sure it must be, repeat detections
+- [x] Settings for a slow NAS (photos read at once, small pictures ahead and their speed)
+- [x] Recount
+- [x] Download or update the detection models; use your own species model; relabel
+- [x] Follow, pause and undo the re-check after a model change
+- [x] Check a place against the server's list and sync (pick the place, see the file lists, sync after a yes)
+- [x] Make the server's address open the new pages (the switch above)
+
+### Help and setup
+
+- [x] Search the how-tos and read one with its pictures
+- [x] Read how the numbers are made (How it works)
+- [x] Set up a new server from the setup link: the code, location, time zone, the phone's address, photos, animals,
+      models, saving the key; or restore a backup instead
+
+## Before the older pages are retired
+
+- [ ] Every box above ticked, each checked side by side with the older pages on demo data and on a copy that
       matches a real first-time setup (no location, default time zone, nothing set).
-- [ ] The look of the new pages approved (phone, tablet, desktop; light and dark).
+- [x] The look of the new pages approved, the side menu included.
 - [x] The image builds the new pages itself: a Node build stage in the `Dockerfile`, pinned to one app commit
       (`APP_COMMIT`), and `/api/v1/health` says which app build it serves (`ui_build`). Before a release, the pin
       must name a commit that is in the app's public repository.
-- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages.
+- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they still show the
+      older ones; the new How to screen shows them as they are).
+- [ ] The new day list (the forecast's day rows) merged into the new pages.
 - [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).

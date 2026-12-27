@@ -288,7 +288,7 @@ class Compress:
     def wanted(self, scope) -> bool:
         path = scope.get("path", "")
         return (scope["type"] == "http" and scope.get("method") in ("GET", "HEAD")
-                and (path in self.PATHS or path in ("/", "/howto", "/next/")
+                and (path in self.PATHS or path in ("/", "/old", "/howto", "/next/")
                      or ((path.startswith("/static/") or path.startswith("/next/")) and path.endswith(self.FILES))))
 
     async def __call__(self, scope, receive, send):
@@ -1389,12 +1389,31 @@ def create_app(service) -> FastAPI:
     app.include_router(upload_web.router(service, admin))
     app.include_router(setup_web.router(service, admin, fr))
 
+    def to_next(request: Request, path: str) -> Response:
+        """On to the same place in the new pages, keeping what the address asked for (a setup code, a view)."""
+        q = request.url.query
+        return Response(status_code=307, headers={"Location": nextui.PREFIX + path + ("?" + q if q else ""),
+                                                  "Cache-Control": "no-store"})
+
     @app.get(firstrun.SETUP_PATH, include_in_schema=False)
-    def setup_page():
+    def setup_page(request: Request):
+        # the setup link from the installer or the log opens the new setup screen when this build has the new
+        # pages; /setup?old=1 is the older one
+        if nextui.installed() and "old" not in request.query_params:
+            return to_next(request, firstrun.SETUP_PATH)
         return web.index_html()
 
     @app.get("/", include_in_schema=False)
-    def index():
+    def index(request: Request):
+        # the owner's switch (Settings → Advanced → "Open the new pages first", NEW_PAGES): the server's address
+        # opens the new pages; the older ones stay at /old. Off by default; never on a build without the new pages
+        if service.settings.new_pages and nextui.installed():
+            return to_next(request, "/")
+        return web.index_html()
+
+    @app.get("/old", include_in_schema=False)
+    def old_index():
+        """The older pages, whatever the switch says (the one link back from the new pages' Settings)."""
         return web.index_html()
 
     @app.get("/favicon.ico", include_in_schema=False)

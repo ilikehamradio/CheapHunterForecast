@@ -2503,6 +2503,7 @@ const SET_FIELDS = [
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
+  ["new_pages", "Open the new pages first", "bool", "The server’s address opens the new pages, which look like the CheapHunter app. These older pages stay at /old, and Settings in the new pages has a row back to them."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo: the one above, or with none saved the middle of your camera spots."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
@@ -2516,7 +2517,7 @@ const SET_FIELDS = [
 ];
 // which Settings section each of them is in: Location & time, Sharing & access, Advanced
 const SET_GROUP = {lat: "loc", lon: "loc", tz: "loc", camera_clock: "loc", weather_enabled: "loc", season_opener: "loc", rut_peak: "loc", public_url: "addr",
-  poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", photo_reads: "det", thumb_warmup: "det", thumb_warmup_mb_s: "det"};
+  poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", new_pages: "det", photo_reads: "det", thumb_warmup: "det", thumb_warmup_mb_s: "det"};
 function recountText(rc) {
   if (!rc) return "";
   if (rc.pending) return "Recount queued: it runs after any photos being processed. Reload to see the result.";

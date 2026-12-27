@@ -122,6 +122,7 @@ class SettingsPatch(Body):
     min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
     recheck_below: float | None = Field(None, ge=0.3, le=1.0)
     repeat_filter: bool | None = None
+    new_pages: bool | None = None                              # / opens the new pages; the older ones stay at /old
     species_off: list[str] | None = Field(None, max_length=64)
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     weather_enabled: bool | None = None

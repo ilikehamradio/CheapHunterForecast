@@ -445,3 +445,159 @@ def test_setup_status_says_nothing_but_whether_there_is_an_owner(client):
     assert st["claimed"] is True and set(st) <= {"claimed", "signed_in", "owner", "finished"}
     assert client.get("/web/api/setup/info").status_code == 401
     assert client.post("/web/api/setup/claim", json={}).status_code == 409
+
+
+# CheapHunter src/server/camtools.ts CAMTOOLS_ROUTES, tidy.ts TIDY_ROUTES and what photos.ts PHOTO_ROUTES gained
+# for changing a connection, accepting a share link again and the note on Folders, word for word
+GAP_OWNER_ROUTES = [
+    "DELETE /api/v1/objects/cleared/{batch}",
+    "DELETE /api/v1/objects/{object_id}",
+    "GET /api/v1/camera-views",
+    "GET /api/v1/objects",
+    "GET /api/v1/status",
+    "GET /web/api/admin/copies",
+    "GET /web/api/admin/sources/remotes/{name}",
+    "GET /web/api/admin/storages/{sid}/tidy",
+    "POST /api/v1/objects/camera/{camera}/moved",
+    "POST /api/v1/objects/offer",
+    "POST /api/v1/objects/{object_id}/clear",
+    "POST /api/v1/status/fixes-to-check/seen",
+    "POST /api/v1/status/odd-times/seen",
+    "POST /web/api/admin/copies/delete",
+    "POST /web/api/admin/sources/sharelink/accept",
+    "POST /web/api/admin/sources/sharelink/change",
+    "POST /web/api/admin/storages/note/seen",
+    "POST /web/api/admin/storages/{sid}/tidy/dismiss",
+    "POST /web/api/admin/storages/{sid}/tidy/resume",
+    "POST /web/api/admin/storages/{sid}/tidy/scan",
+    "POST /web/api/admin/storages/{sid}/tidy/start",
+    "POST /web/api/admin/storages/{sid}/tidy/stop",
+    "PUT /api/v1/cameras/{camera}/view",
+    "PUT /web/api/admin/sources/remotes/{name}",
+]
+# a photo and its small picture: the only routes of these screens a guest's key may reach, and only with the opt-in
+# photos scope (rule 7)
+GAP_PHOTO_ROUTES = ["GET /web/api/photos/{pid}", "GET /web/api/photos/{pid}/thumb"]
+# CheapHunter src/server/howto.ts HOWTO_ROUTES: the server's own how-to file and pictures (no data, no key)
+HOWTO_ROUTES = ["GET /static/{name}", "GET /static/howto/{name}"]
+
+
+def test_gap_screen_routes_exist_and_are_owner_only(client, service):
+    have = set(api_routes(create_app(service)))
+    share = {"Authorization": "Bearer " + client.post(
+        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast", "activity"]}).json()["token"]}
+    for r in GAP_OWNER_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have, r
+        assert (m, p) not in access.SHARE_ROUTES and (m, p) not in access.PUBLIC_ROUTES, r
+        path = re.sub(r"\{\w+\}", "1", p)
+        assert client.request(m, path, json={}).status_code == 401, r
+        assert client.request(m, path, json={}, headers=share).status_code == 403, r
+    for r in GAP_PHOTO_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have and access.SHARE_ROUTES[(m, p)] == "photos", r
+        path = re.sub(r"\{\w+\}", "1", p)
+        assert client.request(m, path).status_code == 401, r
+        assert client.request(m, path, headers=share).status_code == 403, r      # a key without the photos scope
+    for r in HOWTO_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have and (m, p) in access.PUBLIC_ROUTES, r
+
+
+def test_the_how_to_file_the_new_pages_read_is_there_with_its_pictures(client):
+    d = client.get("/static/howto.json").json()
+    assert len(d["howtos"]) > 20 and {"slug", "title", "summary", "section", "html"} <= set(d["howtos"][0])
+    slugs = {h["slug"] for h in d["howtos"]}
+    assert {"update-the-server", "keep-your-photos-when-you-update"} <= slugs      # linked from Status and Photos
+    name = next(iter(d["images"]))
+    assert client.get(f"/static/howto/{name}").status_code == 200
+
+
+OLD_PAGE = "static/app.js"       # only the older pages load it
+
+
+def test_the_address_opens_the_older_pages_until_the_owner_turns_the_new_ones_on(client, service, ui):
+    assert service.settings.new_pages is False
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 200 and OLD_PAGE in r.text
+    # only the owner can flip it; a guest's key and nobody can't
+    share = {"Authorization": "Bearer " + client.post(
+        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast"]}).json()["token"]}
+    assert client.put("/web/api/admin/settings", json={"new_pages": True}).status_code == 401
+    assert client.put("/web/api/admin/settings", json={"new_pages": True}, headers=share).status_code == 403
+    assert service.settings.new_pages is False
+    for junk in ("maybe", 7, [], {"on": True}):
+        assert client.put("/web/api/admin/settings", json={"new_pages": junk}, headers=ADMIN).status_code == 422, junk
+    assert client.put("/web/api/admin/settings", json={"new_pages": None}, headers=ADMIN).status_code == 422
+    assert service.settings.new_pages is False
+    r = client.put("/web/api/admin/settings", json={"new_pages": True}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["values"]["new_pages"] is True
+    for path, to in (("/", "/next/"), ("/?view=recent&x=1", "/next/?view=recent&x=1")):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == to and r.headers["cache-control"] == "no-store"
+    # the one way back: the older pages at /old, whatever the switch says; their files and data routes don't move
+    r = client.get("/old", follow_redirects=False)
+    assert r.status_code == 200 and OLD_PAGE in r.text
+    assert r.headers["x-frame-options"] == "DENY" and "script-src 'self'" in csp(r)
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/api/v1/status", headers=ADMIN).status_code == 200
+    assert client.get("/api/v1/status").status_code == 401                # the switch opens no data
+    # off again, with Reset too
+    assert client.delete("/web/api/admin/settings/new_pages", headers=ADMIN).status_code == 200
+    assert service.settings.new_pages is False
+    assert OLD_PAGE in client.get("/", follow_redirects=False).text
+
+
+def test_the_switch_never_sends_anyone_to_pages_this_build_does_not_have(client, service, tmp_path, monkeypatch):
+    monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
+    assert client.put("/web/api/admin/settings", json={"new_pages": True}, headers=ADMIN).status_code == 200
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 200 and OLD_PAGE in r.text
+    r = client.get("/setup?code=ABC-DEF-GHJ", follow_redirects=False)
+    assert r.status_code == 200 and "static/setup.js" in r.text
+
+
+def test_new_pages_can_start_on_from_the_environment(monkeypatch):
+    from chforecast.config import Settings
+    monkeypatch.delenv("NEW_PAGES", raising=False)
+    assert Settings.from_env().new_pages is False
+    monkeypatch.setenv("NEW_PAGES", "true")
+    assert Settings.from_env().new_pages is True
+    monkeypatch.setenv("NEW_PAGES", "banana")
+    assert Settings.from_env().new_pages is False
+
+
+def test_the_setup_link_opens_the_new_setup_and_keeps_its_code(client, ui):
+    for path, to in (("/setup", "/next/setup"), ("/setup?code=ABC-DEF-GHJ", "/next/setup?code=ABC-DEF-GHJ")):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == to, path
+        assert r.headers["cache-control"] == "no-store"
+    assert client.get("/next/setup?code=ABC-DEF-GHJ").text == INDEX
+    r = client.get("/setup?old=1&code=ABC-DEF-GHJ", follow_redirects=False)       # the older setup page stays reachable
+    assert r.status_code == 200 and "static/setup.js" in r.text
+
+
+def test_an_unclaimed_server_sends_the_setup_link_to_the_new_setup(settings, source, ui, monkeypatch):
+    from chforecast.service import Service
+    from tests.conftest import FakeClassifier, FakeDetector
+    settings.api_token = ""
+    svc = Service(settings, detector=FakeDetector(), classifier=FakeClassifier(), source=source)
+    try:
+        c = TestClient(create_app(svc))
+        if svc.firstrun.claimed():
+            pytest.skip("this setup starts claimed")
+        r = c.get("/?code=ABC-DEF-GHJ", follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == "/setup?code=ABC-DEF-GHJ"
+        r = c.get(r.headers["location"], follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == "/next/setup?code=ABC-DEF-GHJ"
+        assert c.get(r.headers["location"]).text == INDEX
+        assert c.get("/old", follow_redirects=False).status_code == 503      # nothing but setup until there's an owner
+        assert c.get("/api/v1/status").status_code == 503
+    finally:
+        pass
+
+
+def test_the_older_pages_list_the_switch_too():
+    from chforecast import web
+    app_js = (web.WEB_DIR / "app.js").read_text()
+    assert '["new_pages", "Open the new pages first", "bool",' in app_js and 'new_pages: "det"' in app_js
