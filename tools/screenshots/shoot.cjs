@@ -57,7 +57,7 @@ async function main() {
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
-  await page.locator("#weekgrid table").waitFor();
+  await page.locator("#weekgrid table, #weeklist .wa").first().waitFor();
   await settle();
 
   // ---------------------------------------------------------------- report
@@ -563,7 +563,7 @@ async function main() {
   await page.locator("#toasts .toast .toastx").evaluateAll((xs) => xs.forEach((x) => x.click()));
   await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 5000 });
   await page.click("#theme");
-  await page.locator("#weekgrid table").waitFor();
+  await page.locator("#weekgrid table, #weeklist .wa").first().waitFor();
   await settle();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("web-report-dark");
@@ -587,12 +587,12 @@ async function main() {
   await pp.goto(base + "/");
   await pp.fill("#token", token);
   await pp.click("#loginform button[type=submit]");
-  await pp.locator("#weekgrid table").waitFor();
+  await pp.locator("#weekgrid table, #weeklist .wa").first().waitFor();
   await pp.waitForLoadState("networkidle");
   await pp.waitForTimeout(400);
   await pp.screenshot({ path: `${out}/web-report-phone.png`, animations: "disabled" });
   // a touch screen's week grid: tomorrow's row tapped opens its hours as big blocks; one hour's words open
-  await pp.locator("#weekgrid tbody tr[data-d]").nth(1).tap();
+  await pp.locator("#weekgrid tbody tr[data-d], #weeklist [data-wd]").nth(1).tap();
   await pp.locator("#weekday [data-hb]").first().waitFor();
   await pp.locator("#weekday [data-hb]").nth(1).tap();
   await pp.waitForTimeout(300);

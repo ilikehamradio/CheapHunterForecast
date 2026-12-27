@@ -954,7 +954,7 @@ async function guestChecks(browser, problems, check) {
     // F29: a key limited to one property names it in the headline, never "All cameras"
     if (act && /All (cameras|properties)/.test(await page.locator("#title").textContent())) fail(`${what}: a one-property key's headline says "${await page.locator("#title").textContent()}"`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
-    if ((await page.locator("#best .sit, #best .dl").count()) < 1) fail(`${what}: no best sits`);
+    if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
     // compact card: the text column (when, "2 times better than usual", weather, See …) on the left, the chance in its
     // own column on the right, vertically centered: the % big, or the no-% reason as small text (two lines at most)
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
@@ -975,12 +975,6 @@ async function guestChecks(browser, problems, check) {
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
       return "";
     }).filter(Boolean));
-    // a newer server's list, one line a day: the chance in its own column beside the words, never under them
-    sitBad.push(...await page.evaluate(() => [...document.querySelectorAll("#best .dl")].map((c) => {
-      const r = c.getBoundingClientRect(), b = c.querySelector(".dlbody").getBoundingClientRect(), col = c.querySelector(".dlchance"), k = col.getBoundingClientRect();
-      if (!/^(\d{1,2}% chance(give or take \d{1,2}%)?|no %)$/.test(col.textContent)) return `no % in the right column (${col.textContent})`;
-      return k.left < b.right - 0.5 || k.right > r.right + 0.5 || b.bottom > r.bottom + 0.5 ? "the % isn't beside the words" : r.height < 44 ? "the row is under 44 px tall" : "";
-    }).filter(Boolean)));
     if (sitBad.length) fail(`${what}: best sits: ${sitBad.join("; ")}`);
     if ((await page.locator("#weekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
     const tabs = (await page.locator("nav.tabs a:visible").allInnerTexts()).map((t) => t.trim());
@@ -2081,6 +2075,57 @@ async function visitFormChecks(browser, problems, check) {
 // opens that day's hours as big blocks (at least 44 by 44 px, three to a row) with ‹ › and ✕ Close, the phone's
 // Back closing it first; a block shows its words under its row (weekDayChecks). Owner and shared view, 360 and
 // 1280 px, light and dark.
+// What the cameras saw (a newer server's counts, deertimes.js), as the demo server sends it: the share beside its words
+// and never under them, rows and days that open and close, the chart's rows readable and its dots on their track, a
+// chart line opening its day in the season log, and nothing of the chart for a key without the season log
+async function factsChecks(browser, problems) {
+  const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
+  for (const [width, scheme] of [[320, "light"], [360, "dark"], [1280, "light"]]) for (const [label, key] of who) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, ${label}, deer times: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver", hasTouch: width < 641, facts: true });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", key);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden]) #best > *").first().waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    if (!(await page.locator("#best .mv").count())) { fail("no counts by time of day"); await ctx.close(); continue; }
+    for (const p of await page.evaluate(() => {
+      const out = [], R = (e) => e.getBoundingClientRect();
+      if (document.scrollingElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
+      for (const c of document.querySelectorAll("#best .mv")) {
+        const n = c.querySelector(".mvnum"), b = c.querySelector(".mvbody"), m = /^(\d+)%(\d+) of (\d+) /.exec(n.textContent);
+        if (!m || Math.round(100 * m[2] / m[3]) !== +m[1]) out.push(`the % isn't its count's share (${n.textContent})`);
+        if (R(n).left < R(b).right - 0.5 || R(n).right > R(c).right) out.push("the % isn't beside the words");
+        if (R(c).height < 44) out.push("a row is under 44 px tall");
+      }
+      if (/chance|odds/i.test(document.querySelector("#best").textContent)) out.push('a count is called "chance" or "odds"');
+      const rows = [...document.querySelectorAll("#best .dtrow")];
+      if (rows.length > 14) out.push(`${rows.length} days in the chart`);
+      for (const r of rows) { const t = R(r.querySelector(".dttrack")); if (R(r).height < 28 || !r.getAttribute("aria-label")) out.push("a chart row is too small or has no words");
+        for (const d of r.querySelectorAll(".dtdot")) { const x = R(d), mid = (x.left + x.right) / 2; if (mid < t.left - 1 || mid > t.right + 1 || x.top < R(r).top - 1 || x.bottom > R(r).bottom + 1) { out.push("a dot sits outside its row"); break; } } }
+      return [...new Set(out)]; })) fail(p);
+    const row = page.locator("#best .mv").first();
+    await row.click();
+    if ((await row.getAttribute("aria-expanded")) !== "true" || !(await page.locator("#best .mvbehind").isVisible())) fail("a row doesn't open");
+    await row.click();
+    if (await page.locator("#best .mvbehind").count()) fail("a row doesn't close");
+    const day = page.locator("#weeklist [data-wd]").first();
+    if (await day.count()) {
+      await day.click();
+      if (!(await page.locator("#weekday [data-hb]").first().isVisible()) || await page.locator("#weeklist").isVisible()) fail("a day doesn't open in the list's place");
+      await page.locator("#wdclose").click();
+      await page.waitForTimeout(200);
+      if (!(await page.locator("#weeklist").isVisible())) fail("✕ Close doesn't bring the days back");
+      if (!(await page.evaluate(() => !!document.activeElement.dataset.wd))) fail("✕ Close doesn't give the day the keyboard back");
+    }
+    const log = await page.locator("#log").isVisible(), line = page.locator("#best .dtrow").last();
+    if (!log && await page.locator("#best .dtrow, #best .dtlast, #best .dtempty").count()) fail("a key without the season log sees when animals came");
+    if (log && await line.count()) { await line.click(); await page.waitForTimeout(400); if (!(await page.locator("#daycard").isVisible())) fail("a chart line doesn't open its day"); }
+    await ctx.close();
+  }
+}
 async function weekGridChecks(browser, problems) {
   const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
   for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) for (const [label, key] of who) {
@@ -2156,11 +2201,11 @@ async function weekGridChecks(browser, problems) {
     // F7: each best-sit card is a button with a visible "See this … ›" (a later day by name: "See tomorrow morning ›",
     // "See Saturday evening ›", plain.js sitLink); clicking it (or Enter on it) shows that
     // property's grid, outlines its two hours, opens the first one's bubble on screen and gives it the keyboard
-    const sits = page.locator("#best button.sit, #best button.dl:not([aria-expanded])");
+    const sits = page.locator("#best button.sit");
     if (!(await sits.count())) fail("the best sits aren't buttons");
     for (let k = 0; k < await sits.count(); k++) {
-      const s = sits.nth(k), see = s.locator(".see"), dl = await s.evaluate((e) => e.classList.contains("dl"));
-      if (!dl && (!(await see.isVisible()) || !/^See (this (morning|afternoon|evening)|these hours|(tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|that day)( (morning|afternoon|evening))?) ›$/.test((await see.innerText()).trim()))) { fail(`best sit ${k + 1}: no "See this … ›" (or "See <day> … ›")`); continue; }
+      const s = sits.nth(k), see = s.locator(".see");
+      if (!(await see.isVisible()) || !/^See (this (morning|afternoon|evening)|these hours|(tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|that day)( (morning|afternoon|evening))?) ›$/.test((await see.innerText()).trim())) { fail(`best sit ${k + 1}: no "See this … ›" (or "See <day> … ›")`); continue; }
       const where = ((await s.locator(".where").count()) ? (await s.locator(".where").innerText()).trim() : "").toLowerCase();
       await page.evaluate(() => window.scrollTo(0, 0));
       if (k === 1) { await s.focus(); await page.keyboard.press("Enter"); } else await s.click();
@@ -2169,12 +2214,12 @@ async function weekGridChecks(browser, problems) {
         const go = [...document.querySelectorAll("#weekgrid td.go")], a = document.activeElement, bub = document.getElementById("weekbub");
         const tab = document.querySelector('#weektabs [aria-pressed="true"]'), nav = document.querySelector("nav.tabs").getBoundingClientRect();
         const r = go[0] && go[0].getBoundingClientRect(), b = bub.getBoundingClientRect();
-        return { n: go.length, focus: go.includes(a), bub: !bub.hidden, tab: tab ? tab.textContent.trim().toLowerCase() : "",
+        return { n: go.length, focus: !!(a && a === go[0]), bub: !bub.hidden, tab: tab ? tab.textContent.trim().toLowerCase() : "",
           seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
           bubSeen: b.top >= nav.bottom - 1 && b.bottom <= innerHeight };
       });
       const w = `best sit ${k + 1}${k === 1 ? " (Enter)" : ""}`;
-      if (got.n !== 2 && !(dl && got.n === 3)) fail(`${w}: ${got.n} hours outlined, want 2 (3 from a half hour)`);
+      if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
       if (!got.bub) fail(`${w}: no bubble`); else if (!got.bubSeen) fail(`${w}: the bubble is off screen or under the tab bar`);
       if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
       if (!got.seen) fail(`${w}: its hours aren't on screen`);
@@ -2245,7 +2290,7 @@ async function weekDayChecks(page, fail) {
   if (await box.isVisible()) fail("Back doesn't close the opened day");
   if (page.url() !== url) fail(`Back left the page (${page.url()})`);
   // a best sit's card: its day opens, its two hours outlined, the first one's words on screen
-  const sits = page.locator("#best button.sit, #best button.dl:not([aria-expanded])");
+  const sits = page.locator("#best button.sit");
   for (let k = 0; k < Math.min(2, await sits.count()); k++) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await sits.nth(k).tap();
@@ -2253,11 +2298,11 @@ async function weekDayChecks(page, fail) {
     const got = await page.evaluate(() => {
       const go = [...document.querySelectorAll("#weekday .hb.go")], s = document.querySelector("#weekday .dsays"), nav = document.querySelector("nav.tabs").getBoundingClientRect();
       const r = s && s.getBoundingClientRect();
-      return { open: !document.getElementById("weekday").hidden, n: go.length, says: !!s, seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight, focus: go.includes(document.activeElement) };
+      return { open: !document.getElementById("weekday").hidden, n: go.length, says: !!s, seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight, focus: document.activeElement === go[0] };
     });
     const w = `best sit ${k + 1}`;
     if (!got.open) { fail(`${w}: its day doesn't open`); continue; }
-    if (got.n < 1 || got.n > 3) fail(`${w}: ${got.n} hours outlined, want 2 (1 to 3 from a half hour)`);
+    if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
     if (!got.says) fail(`${w}: no words for its first hour`); else if (!got.seen) fail(`${w}: its words are off screen or under the tab bar`);
     if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
     await page.locator("#wdclose").tap();
@@ -2349,6 +2394,23 @@ async function mediumBugChecks(browser, problems) {
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
+  // the best-sit cards and the week grid are what an older server's answer shows (no `odds`): every page but
+  // factsChecks' (facts: true) gets the forecast without them, so both screens stay checked
+  const fresh = browser.newContext.bind(browser);
+  browser.newContext = async ({ facts, ...o } = {}) => {
+    const ctx = await fresh(o);
+    if (!facts) await ctx.addInitScript(() => {
+      const ask = window.fetch.bind(window);
+      window.fetch = async (...x) => {
+        const r = await ask(...x);
+        if (!/api\/v1\/([a-z-]+\/)*forecast(\?|$)/.test(r.url) || !r.ok) return r;
+        const j = await r.json();
+        for (const g of [j.animals, j.skipped, ...(j.properties || []).map((b) => b.animals)]) for (const v of Object.values(g || {})) if (v) delete v.odds;
+        return new Response(JSON.stringify(j), { status: r.status, headers: { "content-type": "application/json" } });
+      };
+    });
+    return ctx;
+  };
   const problems = [];
   let setupState = null;
   const check = async (page, what, sel) => {
@@ -2588,6 +2650,7 @@ async function main() {
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await weekGridChecks(browser, problems);
+  await factsChecks(browser, problems);
   await visitFormChecks(browser, problems, check);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);

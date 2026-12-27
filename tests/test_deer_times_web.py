@@ -1,0 +1,83 @@
+"""What the cameras saw, as plain counts (webapp/deertimes.js): the share is the count's own, junk never becomes a
+number or "no camera", and a server without `odds` keeps the best-sit cards."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+WEB = Path(__file__).parents[1] / "src/chforecast/webapp"
+APP, CSS, INDEX = ((WEB / f).read_text() for f in ("app.js", "app.css", "index.html"))
+
+JS = r"""
+globalThis.window = globalThis; require(WHERE); const T = window.chfTimes;
+const part = o => ({start: "2026-12-27T06:30:00", end: "2026-12-27T08:30:00", hits: 7, days: 18, pct: 44, low: 20, high: 55, basis: "Deer <b>came</b>.", trend: "steady", property_id: 1, property: "West <Fork>", ...o});
+const eve = o => part({start: "2026-12-27T15:00:00", end: "2026-12-27T17:00:00", hits: 1, trend: "down", trend_basis: "1 of 18, 12 of 21 before.", ...o});
+const r = (d, visits, running, o) => ({date: "2026-12-" + d, light_start: "2026-12-" + d + "T06:25:00", light_end: "2026-12-" + d + "T17:05:00", running: running === undefined ? [[0, 24]] : running, visits: visits || [], ...o});
+const v = (d, t, daylight) => ({ts: "2026-12-" + d + "T" + t + ":00", daylight});
+const day = (d, o) => ({date: "2026-12-" + d, light_start: "2026-12-" + d + "T06:25:00", light_end: "2026-12-" + d + "T17:05:00", temp_low: 31, temp_high: 40, sky: "Cloudy", wind_mph: 5, wind_dir: "NW", flag: null, ...o});
+const m = {odds: {morning: part(), midday: part({hits: 4}), evening: eve()}, odds_note: "Mornings <i>are</i> better.", odds_reason: null}, rows = T.parts(m.odds), now = Date.UTC(2026, 11, 27, 9);
+const c = T.chart([r("25", [], []), r("26", [v("26", "06:38", true), v("26", "06:45", true), v("26", "07:00", true), v("26", "23:24", false)], [[0, 17]]), r("24", [], [[0, 6], [14, 24]]), r("23", [], "x")], "All deer");
+const w = T.week([day("28", {temp_low: null, temp_high: 36, wind_mph: 0}), day("27"), day("27", {sky: "Rain"}), day("26"), null, day("29", {temp_low: "x", temp_high: {}, sky: 4, wind_mph: "5", light_end: "x"}), day("30", {wind_dir: "up", flag: "<b>"})], now);
+console.log(JSON.stringify({
+  has: [undefined, {}, {odds: null}, {odds: []}, {odds: "x"}, m].map(T.has), rows: rows.map(x => [x.name, x.time, x.share, x.count, x.trend]), behind: rows.map(x => x.behind),
+  bad: [{hits: 19}, {hits: "7"}, {hits: -1}, {days: 0}, {start: "x"}, {end: null}].map(o => T.parts({morning: part(o)}).length), ends: T.parts({morning: part({hits: 0}), evening: eve({hits: 18})}).map(x => x.share),
+  mid: [T.midday(m.odds, "All deer"), T.midday({midday: "x"}), T.midday({midday: null})],
+  closed: T.movingHtml(m, rows, null, true, "All deer"), open: T.movingHtml(m, rows, "morning", false, "All deer"), none: T.movingHtml({odds: {}, odds_reason: "No count yet: <5> days."}, [], null, false, "Buck"),
+  labels: c.map(d => d.label), nones: c.map(d => d.none), off: c.map(d => d.off), lanes: c[0].dots.map(d => [d.lane, d.day]), said: c.map(d => d.said), sum: T.summary(c, "All deer"), html: T.chartHtml(c, "All deer", "Sat, Dec 26, 6:38 AM"),
+  hide: [undefined, null, [], "x", [null, {}, {date: "2026-02-30"}]].map(x => T.chart(x)), quiet: T.chartHtml(T.chart([r("26"), r("25", [], [])]), "Buck", ""), off14: T.empty(T.chart([r("26", [], [])])),
+  last: [{ts: "2026-12-23T06:38:00", property_id: 1}, null, {}, {ts: 5}, "x"].map(T.lastDaylight), week: w.map(x => [x.date.slice(8), x.weather, x.light]), wh: T.weekHtml(w, new Set(["2026-12-27"])),
+  thru: ["2026-12-26", null, "2026-02-30"].map(T.through), titles: [T.title("All deer"), T.title("Turkey"), T.timesTitle("Buck")],
+}));""".replace("WHERE", json.dumps(str(WEB / "deertimes.js")))
+
+
+@pytest.fixture(scope="module")
+def o():
+    if shutil.which("node") is None:
+        pytest.skip("needs node")
+    return json.loads(subprocess.run(["node", "-e", JS], capture_output=True, text=True, check=True).stdout)
+
+
+def test_the_share_is_the_counts_own_and_the_range_shows_only_in_an_opened_row(o):
+    assert o["has"] == [False] * 5 + [True]
+    assert o["rows"] == [["Morning", "6:30–8:30 AM", 39, "7 of 18 mornings", ""], ["Evening", "3–5 PM", 6, "1 of 18 evenings", "down"]]
+    assert o["behind"][0][1] == "It could be anywhere from 20% to 55% over the long run." and "12 of 21 before." in o["behind"][1][1]
+    assert o["bad"] == [0] * 6 and o["ends"] == [100, 0]
+    assert o["mid"] == ["Midday: deer on 4 of 18 days", "", ""]
+    assert "20%" not in o["closed"] and "20% to 55%" in o["open"] and o["open"].count('aria-expanded="true"') == 1
+    assert "Mornings &lt;i&gt;" in o["closed"] and "West &lt;Fork&gt;" in o["closed"] and "Deer &lt;b&gt;" in o["open"] and "West" not in o["open"]
+    assert not re.search(r"chance|odds|forecast", o["closed"] + o["open"], re.I)
+    assert o["none"] == '<p class="mvreason">No count yet: &lt;5&gt; days.</p>'
+
+
+def test_the_chart_says_no_camera_only_when_none_ran(o):
+    assert o["labels"] == ["Sat 26", "Fri 25", "Thu 24", "Wed 23"] and o["nones"] == [False, True, False, False]
+    assert o["off"] == [[], [], [[6, 14]], []]          # the newest day's last hours may still be to come
+    assert o["lanes"] == [[0, True], [-1, True], [1, True], [0, False]]   # close visits, each on a line of its own
+    assert o["said"][0] == "Sat, Dec 26: 4 deer visits, 3 in daylight (6:38 AM, 6:45 AM, 7:00 AM)"
+    assert o["said"][1:3] == ["Fri, Dec 25: no camera running", "Thu, Dec 24: no deer seen, a camera ran only part of the day"]
+    assert o["sum"] == "4 deer visits in the last 14 days, 3 of them in daylight. No camera ran on 1 day."
+    assert o["html"].count('class="dtrow"') == 4 and o["html"].count("no camera running</span>") == 1 and "Last deer in daylight: <b>Sat, Dec 26, 6:38 AM</b>" in o["html"]
+    # nothing sent (a share key without the season log): no chart, not "no camera"; nothing seen: said so
+    assert o["hide"] == [None] * 5
+    assert o["quiet"] == '<p class="dtempty">No buck on the cameras in the last 14 days.</p>' and o["off14"] == "No camera ran in the last 14 days."
+    assert o["last"] == ["Wed, Dec 23, 6:38 AM", "", "", "", ""]
+
+
+def test_the_days_carry_weather_wind_and_light_only(o):
+    lt = "6:25 AM – 5:05 PM"
+    assert o["week"] == [["27", "31–40°F · cloudy · wind NW 5 mph", lt], ["28", "36°F · cloudy · calm", lt], ["29", "", ""], ["30", "31–40°F · cloudy · wind 5 mph", lt]]
+    assert o["wh"].count("<button") == 1 and o["wh"].count("data-wd") == 1 and "%" not in o["wh"] and "&lt;b&gt;" in o["wh"]
+    assert o["thru"] == ["Counted from photos through Dec 26.", "", ""]
+    assert o["titles"] == ["When deer are moving · All deer", "When animals are moving · Turkey", "Buck times, last 14 days"]
+
+
+def test_it_is_wired_in_and_older_servers_keep_the_cards():
+    assert INDEX.index("static/deertimes.js") < INDEX.index("static/app.js") and "check your state’s regulations" in INDEX
+    week = APP[APP.index("function renderWeek() {"):APP.index("const cap = s =>")]
+    assert "if (window.chfTimes.has(facts)) { renderFacts(facts); return; }" in week and "Best sits for " in week
+    # a share key without the season log gets no chart, whatever a server sends (CLAUDE.md, rule 7)
+    assert 'const draw = can("activity") ? T.chart(m.recent, name) : null' in APP
+    assert ".mvnum{flex:none;max-width:50%;text-align:right}" in CSS and ".mvbody,.wabody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS

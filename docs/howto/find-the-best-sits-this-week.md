@@ -1,7 +1,7 @@
 ---
 title: Find the best times to sit this week
-summary: Click This week: the Best sits list the next 7 days, each with its best 2 hours in shooting light and the chance in %.
-keywords: percent, margin of error, give or take, best first, by day, best sits, this week, best time, forecast, odds, chance, when to hunt, 2-hour window
+summary: Click This week: how often deer came in the morning and the evening lately, every visit of the last 14 days, and the week's weather, wind and shooting light.
+keywords: when are deer moving, morning or evening, percent, count, deer times, chart, dots, daylight, wind, shooting light, best sits, this week, best time, forecast, when to hunt, 2-hour window
 synonyms: when should I hunt, best time to go, best day this week, when will deer move, best sit, hunting forecast
 section: The forecast
 order: 40
@@ -10,31 +10,31 @@ disclaimers: forecast-limits, regs, not-legal-advice
 ---
 1. Choose the [cameras](choose-properties-and-cameras.md) and the [animal](choose-the-animal.md).
 2. Click **This week**.
-3. Read the **Best sits**: the next 7 days, one line a day, each with its best 2 hours to sit, the weather, and the
-   property (when your selection covers several). On the right:
-   - **35%** is the chance a deer (or the animal you picked) comes by a camera in those 2 hours;
-   - **give or take 15%** is the margin for error: points up or down, so 35% means somewhere from 20% to 50%. It comes
-     from how far the same count missed on past weeks of your own photos. A big margin is normal: animals don't keep a
-     schedule.
-4. Pick the order: **By day** (the days in order) or **Best first** (the highest chance on top, numbered; days with
-   the same % share a number). The days are often only a few points apart: number 1 is a best guess, not a clear
-   winner. This browser remembers it.
-5. Click a day to see it in the grid: it switches to that property, outlines the best 2 hours, and shows the count
-   behind the % (*Deer came 7–9 AM on 8 of the last 28 days your cameras ran.*) and the best 2 hours in
-   the other half of the day (*Evening, 3:30–5:30 PM: 5%, give or take 8%*). Tap **✕** to close it. The last day may not
-   have its hours yet: then those words open right under its row.
+3. Read **When deer are moving**: how often deer (or the animal you picked) came lately, morning and evening, with the
+   better one on top. Nothing here is a prediction: it's a count of your own photos.
+   - **39%** with **7 of 18 mornings** under it: on 7 of the last 18 days a camera ran in those hours, one came by.
+   - The hours beside it (*6:30–8:30 AM*) are the first 2 hours of shooting light, and in the evening the last 2.
+   - **down from before** or **up from before**: clearly fewer or more than in the weeks before that.
+   - Click a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
+     from 20% to 55% over the long run*).
+   - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
+4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
+   in daylight, a small ring one at night, and the lighter band is shooting light. Striped means no camera was running.
+   Click a line to open that day in the [season log](look-back-at-the-season-log.md).
+5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
+   light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
+   day for its [hours](read-the-week-grid.md). A day without a **›** has no hours yet.
 
 Other words you may see there:
 
-- **No day really stands out this week**: the days are too close to call. Go when it suits you.
-- **Counting photos through Dec 26**: the newest photo the list uses. Pull your cards and it catches up.
-- **No % yet**, with the reason: too few days with your cameras running, or photos too old to say much about this week.
-- **Checked through Nov 9 …**, under the week grid: the grid's hours wait for a camera's next card. Pull it and the newer
-  photos count. Took that camera down for good? Press **Log it**.
+- **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
+- **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
+- **Checked through Nov 9 …**, under the days: the hours wait for a camera's next card. Pull it and the newer photos
+  count. Took that camera down for good? Press **Log it**.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](../images/web-best-sits-and-week.webp)
 
-- It's a rough guide, not a promise.
-- The math behind the chance and its margin: [how the forecast's odds are worked out](../forecast-math.md).
-- No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
-- For every hour, see [the week grid](read-the-week-grid.md).
+- It's a guide, not a promise.
+- How the counts and the hours' chances are worked out: [the forecast's math](../forecast-math.md).
+- Nothing there? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
+- With a share key, the 14 days show only if the key may see the season log.

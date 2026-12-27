@@ -34,7 +34,7 @@ your state's regulations.
   - [Choose the animal the page is about](#choose-the-animal-the-page-is-about)
   - [Read today's sunrise, shooting light and moon](#read-todays-sunrise-shooting-light-and-moon)
   - [Find the best times to sit this week](#find-the-best-times-to-sit-this-week)
-  - [Read the hour-by-hour week grid](#read-the-hour-by-hour-week-grid)
+  - [Read a day's hours](#read-a-days-hours)
   - [Find out why there's no forecast or no best sits](#find-out-why-theres-no-forecast-or-no-best-sits)
   - [See when each animal shows up (patterns)](#see-when-each-animal-shows-up-patterns)
   - [Read how the numbers are made](#read-how-the-numbers-are-made)
@@ -494,38 +494,38 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 ### Find the best times to sit this week
 
-*Click This week: the Best sits list the next 7 days, each with its best 2 hours in shooting light and the chance in %.*
+*Click This week: how often deer came in the morning and the evening lately, every visit of the last 14 days, and the week's weather, wind and shooting light.*
 
 1. Choose the [cameras](#choose-which-properties-and-cameras-to-look-at) and the [animal](#choose-the-animal-the-page-is-about).
 2. Click **This week**.
-3. Read the **Best sits**: the next 7 days, one line a day, each with its best 2 hours to sit, the weather, and the
-   property (when your selection covers several). On the right:
-   - **35%** is the chance a deer (or the animal you picked) comes by a camera in those 2 hours;
-   - **give or take 15%** is the margin for error: points up or down, so 35% means somewhere from 20% to 50%. It comes
-     from how far the same count missed on past weeks of your own photos. A big margin is normal: animals don't keep a
-     schedule.
-4. Pick the order: **By day** (the days in order) or **Best first** (the highest chance on top, numbered; days with
-   the same % share a number). The days are often only a few points apart: number 1 is a best guess, not a clear
-   winner. This browser remembers it.
-5. Click a day to see it in the grid: it switches to that property, outlines the best 2 hours, and shows the count
-   behind the % (*Deer came 7–9 AM on 8 of the last 28 days your cameras ran.*) and the best 2 hours in
-   the other half of the day (*Evening, 3:30–5:30 PM: 5%, give or take 8%*). Tap **✕** to close it. The last day may not
-   have its hours yet: then those words open right under its row.
+3. Read **When deer are moving**: how often deer (or the animal you picked) came lately, morning and evening, with the
+   better one on top. Nothing here is a prediction: it's a count of your own photos.
+   - **39%** with **7 of 18 mornings** under it: on 7 of the last 18 days a camera ran in those hours, one came by.
+   - The hours beside it (*6:30–8:30 AM*) are the first 2 hours of shooting light, and in the evening the last 2.
+   - **down from before** or **up from before**: clearly fewer or more than in the weeks before that.
+   - Click a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
+     from 20% to 55% over the long run*).
+   - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
+4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
+   in daylight, a small ring one at night, and the lighter band is shooting light. Striped means no camera was running.
+   Click a line to open that day in the [season log](#look-back-at-what-your-cameras-saw-season-log).
+5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
+   light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
+   day for its [hours](#read-a-days-hours). A day without a **›** has no hours yet.
 
 Other words you may see there:
 
-- **No day really stands out this week**: the days are too close to call. Go when it suits you.
-- **Counting photos through Dec 26**: the newest photo the list uses. Pull your cards and it catches up.
-- **No % yet**, with the reason: too few days with your cameras running, or photos too old to say much about this week.
-- **Checked through Nov 9 …**, under the week grid: the grid's hours wait for a camera's next card. Pull it and the newer
-  photos count. Took that camera down for good? Press **Log it**.
+- **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
+- **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
+- **Checked through Nov 9 …**, under the days: the hours wait for a camera's next card. Pull it and the newer photos
+  count. Took that camera down for good? Press **Log it**.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](images/web-best-sits-and-week.webp)
 
-- It's a rough guide, not a promise.
-- The math behind the chance and its margin: [how the forecast's odds are worked out](forecast-math.md).
-- No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
-- For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
+- It's a guide, not a promise.
+- How the counts and the hours' chances are worked out: [the forecast's math](forecast-math.md).
+- Nothing there? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
+- With a share key, the 14 days show only if the key may see the season log.
 
 > **Good to know**
 >
@@ -535,11 +535,12 @@ Other words you may see there:
 
 [Back to contents](#contents)
 
-### Read the hour-by-hour week grid
+### Read a day's hours
 
-*Under This week, every hour of the next 7 days is a colored square: red is the best time to sit, blue is slow, and the good hours show their chance.*
+*Under This week, click a day to see its hours as colored blocks: red is the best time to sit, blue is slow, each with the server's rough chance.*
 
-1. Click **This week** and scroll to the grid below the best sits.
+1. Click **This week**, scroll to **Next 7 days** and click a day. Its hours open in the list's place, as in step 3.
+   With several properties, the buttons above pick which one.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
    numbers and a note saying **No % yet**? The server shows a chance only once it has checked its forecast
@@ -547,7 +548,7 @@ Other words you may see there:
    Just updated the server, changed a setting or brought in an SD card? The note says **Checking the forecast
    against your photos…** for about a minute; the numbers come back by themselves. While a card's photos are
    still being read it says how many it's waiting for, and the most that can take.
-3. On a phone or tablet, **tap a day** (anywhere on its row, marked **›**). That day opens in the grid's place as big
+3. **Click or tap a day** (anywhere on its row, marked **›**). That day opens in the list's place as big
    hour blocks, three to a row: each shows the hour, its word (**quiet**, **usual**, **busy** or **best**, in the
    grid's colors) and the chance, such as **24%** (before the server has checked its percentages: how it compares
    with usual, such as **3 times usual**). The shooting-light hours come first; tap **Show … hours outside shooting light** for the rest.
@@ -555,20 +556,23 @@ Other words you may see there:
      times better than usual, about 25%. 27°F, cloudy, light wind.* Tap the block again, or **✕**, to close them.
    - **‹** and **›** at the top go to the day before and after. **✕ Close** (or your phone's Back button) goes back to
      the 7 days.
-4. With a mouse, **click a square** for that hour in words, in a small bubble next to it. Click **✕** to close it.
-5. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
+
+**Before the counts by time of day**, the server showed all 7 days as one grid of squares. If you still see it:
+
+1. With a mouse, **click a square** for that hour in words, in a small bubble next to it. Click **✕** to close it.
+2. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
    the night hours too (then swipe the grid sideways), and **Daylight hours only** to go back.
-6. Optional: check **show night hours** to rate the hours outside shooting light too.
-7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
+3. Optional: check **show night hours** to rate the hours outside shooting light too.
+4. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a day in the Best sits list? Its best 2 hours are outlined and the first one's details are open
+5. Clicked a best sit? Its 2 hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
 
 ![On a phone: one day opened from the grid, with ✕ Close, the day before and after, and its shooting-light hours as big colored blocks, each with its hour, word and chance; one hour's words open under its row](images/web-week-day-phone.webp)
 
-- Boxed squares (and boxed hour blocks) are each day's best 2 hours, for the days whose best sit is at the property shown. Faded squares are outside shooting light.
+- Boxed squares (and boxed hour blocks) are the best sits. Faded squares are outside shooting light.
 - A ▼ in the hour labels marks a feeder drop.
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
@@ -2621,12 +2625,10 @@ this is the way to add a device from your phone).
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: one line a day for the next 7 days, with the day's best 2 hours and the weather on the left. On
-   the right, the chance the animal comes by a camera in those 2 hours (such as **35%**) and its margin for error
-   (**give or take 15%**: points up or down, so somewhere from 20% to 50%).
-4. **By day** shows the days in order; **Best first** puts the highest chance on top (a best guess: the days are often only a few
-   points apart). The phone remembers it.
-5. Tap a day (the whole row is one button; the **›** says so) to see its hours below and the count behind the %.
+3. Read **When deer are moving**: how often one came lately, morning and evening, such as **39%**, *7 of 18 mornings*. It's a
+   count of your photos, not a prediction. Tap a row for what's behind it.
+4. **Deer times, last 14 days** shows every visit: big dots in daylight, small rings at night. Tap a line for that day.
+5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day to see its hours.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](images/app-forecast-camera.webp)
 
