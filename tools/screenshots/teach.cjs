@@ -21,21 +21,24 @@ async function main() {
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
   await page.goto(base + "/#teach");
-  await page.locator(".tcrop img").waitFor();
+  await page.locator(".tfull img").waitFor();
   await settle();
   // label a few made-up crops so the progress bars show something
   for (const lab of ["buck", "doe", "doe", "buck", "doe", "fawn", "doe", "buck"]) {
     await page.click(`button[data-label="${lab}"]`);
-    await page.locator(".tcrop img").waitFor();
+    await page.locator(".tfull img").waitFor();
     await settle();
   }
+  // on to a photo of several animals, one of them answered, for the picture
+  for (let i = 0; i < 40 && !(await page.locator("#tof").textContent()); i++) { await page.click('button[data-label="skip"]'); await settle(); }
+  if (await page.locator("#tof").textContent()) { await page.click('button[data-label="buck"]'); await settle(); }
   await page.locator("#teach").scrollIntoViewIfNeeded();
-  await shot("web-teach-label", page.locator("#teach > .card").first());
+  await shot("web-teach-label", page.locator("#teach .tmain"));
   await page.click("#ttrain");
   await page.locator("#toasts .toast.ok").waitFor();
   await page.waitForTimeout(4000);
   await settle();
-  await shot("web-teach-train", page.locator("#teach > .card").nth(1));
+  await shot("web-teach-train", page.locator("#ttraincard"));
   await ctx.close();
 
   // Desktop shots that need animal-looking photos (the cartoon silhouettes): the Bucks and Photos sections and the

@@ -62,7 +62,7 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 ![The report in the dark theme](docs/images/web-report-dark.webp)
 
-<img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: progress bars for bucks, does and fawns, a crop of a deer, the model's guess, and big Buck, Doe, Fawn and other buttons">
+<img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: a photo with an outline around one animal, the model's guess, and big Buck, Doe, Fawn and other buttons">
 
 </details>
 

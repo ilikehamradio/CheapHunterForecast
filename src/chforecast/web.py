@@ -499,10 +499,8 @@ def share_photo(con, p: access.Principal, pid) -> None:
         raise HTTPException(403, NOT_YOURS)
 
 
-def render(source, path: str, box, size: int, crop: bool) -> bytes:
-    """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px.
-    Always re-encoded from the pixels alone: no EXIF, GPS, maker notes, comments or ICC profile from the original
-    file reach the browser (Pillow's save writes only what it's given)."""
+def load_photo(source, path: str) -> Image.Image:
+    """The photo, read from the source and turned upright; Unavailable (the reason without secrets) when it can't be."""
     try:
         raw = source.read(path)
     except pool.Cancelled:
@@ -510,9 +508,16 @@ def render(source, path: str, box, size: int, crop: bool) -> bytes:
     except Exception as e:
         raise Unavailable(*photocache.classify(source, e)) from None
     try:
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        return ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
     except Exception:
         raise Unavailable(photocache.UNREADABLE, "a photo file couldn't be read as an image") from None
+
+
+def render(source, path: str, box, size: int, crop: bool) -> bytes:
+    """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px.
+    Always re-encoded from the pixels alone: no EXIF, GPS, maker notes, comments or ICC profile from the original
+    file reach the browser (Pillow's save writes only what it's given)."""
+    im = load_photo(source, path)
     if crop:
         if box:
             im = inside_crop(im, box, pad=0.35)   # kept inside the photo: no black bands at the edges

@@ -260,7 +260,7 @@ async function list(el, job, b) {
   try { c = await api("api/v1/recheck/changes?job=" + encodeURIComponent(job) + "&limit=100"); } catch (e) { return; }
   b.textContent = "Hide them";
   const items = c.items || [], shots = items.map(x => ({pid: x.photo_id, cap: nm(x.old) + " → " + nm(x.new)}));
-  box.innerHTML = '<ul class="mchanges">' + items.map((x, i) => '<li><a class="mchg" href="#" data-i="' + i + '"><img loading="lazy" alt="" src="web/api/teach/crop/' + x.det_id + '"><span><s>' + esc(nm(x.old)) + "</s>" + esc(pct(x.old_prob))
+  box.innerHTML = '<ul class="mchanges">' + items.map((x, i) => '<li><a class="mchg" href="#" data-i="' + i + '"><img loading="lazy" alt="" src="web/api/teach/crop/' + x.det_id + '?view=small"><span><s>' + esc(nm(x.old)) + "</s>" + esc(pct(x.old_prob))
     + " → <b>" + esc(nm(x.new)) + "</b>" + esc(pct(x.new_prob)) + (x.owner ? ' <small class="note">you fixed it since</small>' : x.now && x.now !== x.new ? ' <small class="note">now ' + esc(nm(x.now)) + "</small>" : "") + "</span></a></li>").join("") + "</ul>"
     + (c.total > items.length ? '<p class="note">Showing the newest ' + items.length + " of " + n(c.total) + ".</p>" : "");
   box.querySelectorAll("a.mchg").forEach(a => a.onclick = e => { e.preventDefault(); if (window.chfOpenBox) window.chfOpenBox(shots, +a.dataset.i); });

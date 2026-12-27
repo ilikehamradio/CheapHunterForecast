@@ -11,7 +11,7 @@ const FIRST = 6;                                    // photos shown before "Show
 const photos = n => n + (n === 1 ? " photo" : " photos");
 const when = (ts, time) => { const d = new Date(ts + "Z"); return Number.isNaN(+d) ? "" : d.toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"})
   + (time ? ", " + d.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit", timeZone: "UTC"}) : ""); };
-const crop = det => "web/api/teach/crop/" + det;
+const crop = det => "web/api/teach/crop/" + det + "?view=small";
 
 function tile(x, on, canOpen) {
   return '<div class="sametile"><button type="button" class="samepick" data-det="' + x.det_id + '" aria-pressed="' + !!on + '" aria-label="' + esc(when(x.ts, true)) + '">'

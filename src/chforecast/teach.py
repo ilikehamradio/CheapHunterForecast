@@ -21,14 +21,16 @@ when the admin asked to relabel them with this server's model (RELABEL_META).
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
+import math
 import os
 from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import ImageOps
+from PIL import Image, ImageDraw
 
 from . import db, labelhist, models, pipeline, recount, training
 from .config import Settings
@@ -67,14 +69,37 @@ def valid_label(label: str, classes: list[str]) -> bool:
 
 
 # --------------------------------------------------------------------------- what to label next
-def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
-    """Unlabeled counted animal boxes with an embedding, deer first, least certain first."""
+def box_of(r) -> tuple[float, float, float, float] | None:
+    """A stored box clipped to the photo (0..1 of it, x, y, w, h); None for one with junk values, or that lies outside
+    the photo: there's nothing of it to show."""
+    try:
+        x, y, w, h = (float(r[k]) for k in ("x", "y", "w", "h"))
+    except (TypeError, ValueError):
+        return None
+    if not all(map(math.isfinite, (x, y, w, h))) or w <= 0 or h <= 0:
+        return None
+    x1, y1, x2, y2 = max(0.0, x), max(0.0, y), min(1.0, x + w), min(1.0, y + h)
+    return (x1, y1, x2 - x1, y2 - y1) if x2 - x1 > 1e-4 and y2 - y1 > 1e-4 else None
+
+
+def candidates(con, classifier, s: Settings, limit: int = 12, skip_photos=()) -> list[dict]:
+    """Unlabeled counted animal boxes with an embedding, deer first, least certain first. skip_photos: photos the page
+    is done with, or couldn't show."""
     rows = con.execute(
-        "SELECT d.det_id, d.photo_id, d.label, d.conf, e.vec, p.ts, p.camera FROM detections d "
+        "SELECT d.det_id, d.photo_id, d.label, d.conf, d.x, d.y, d.w, d.h, e.vec, p.ts, p.camera FROM detections d "
         "JOIN embeddings e USING (det_id) JOIN photos p USING (photo_id) "
         "LEFT JOIN user_labels u ON u.det_id = d.det_id "
         "WHERE d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND u.label_id IS NULL AND p.status = 'done' "
         "ORDER BY d.det_id DESC LIMIT ?", (s.min_animal_conf, MAX_POOL)).fetchall()
+    # a second box on an animal that's already named isn't asked about ("not an animal" was about that box alone)
+    named: dict[int, list] = {}
+    for u in con.execute("SELECT d.photo_id, d.x, d.y, d.w, d.h FROM user_labels u JOIN detections d USING (det_id) "
+                         "WHERE u.label != 'none'"):
+        if box := box_of(u):
+            named.setdefault(u["photo_id"], []).append(box)
+    skip = set(skip_photos)
+    rows = [r for r in rows if r["photo_id"] not in skip and (box := box_of(r)) is not None
+            and not any(pipeline.same_animal(box, o) for o in named.get(r["photo_id"], ()))]
     if not rows:
         return []
     classes, W, b = classifier.head()
@@ -116,13 +141,16 @@ def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
 def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
     """The counted animal boxes of one photo, for the photo viewer's "Wrong animal?": every box with an embedding
     (labeled ones too, with the label given, so a wrong label can be changed), biggest first, and how many boxes
-    are still waiting for theirs (backfill)."""
+    are still waiting for theirs (backfill). x, y, w, h: the box, 0..1 of the photo as shown. same: the other boxes on
+    the same animal (pipeline.same_animal), so the page asks about each animal once."""
     rows = con.execute(
-        "SELECT d.det_id, d.photo_id, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
+        "SELECT d.det_id, d.photo_id, d.x, d.y, d.w, d.h, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
         "JOIN photos p USING (photo_id) LEFT JOIN embeddings e USING (det_id) "
         "LEFT JOIN user_labels u ON u.det_id = d.det_id "
         "WHERE d.photo_id = ? AND d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND p.status = 'done' "
         "ORDER BY area DESC, d.det_id", (photo_id, s.min_animal_conf)).fetchall()
+    boxes = {r["det_id"]: box_of(r) for r in rows}
+    rows = [r for r in rows if boxes[r["det_id"]]]
     ready = [r for r in rows if r["vec"] is not None]
     out = []
     if ready:
@@ -133,26 +161,83 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
             j = int(P[i].argmax())
             out.append({"det_id": r["det_id"], "photo_id": r["photo_id"], "ts": r["ts"], "camera": r["camera"],
                         "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
-                        "deer_prob": round(float(P[i, dd].sum()) if dd else 0.0, 2), "label": r["mine"]})
+                        "deer_prob": round(float(P[i, dd].sum()) if dd else 0.0, 2), "label": r["mine"],
+                        **{k: round(v, 5) for k, v in zip("xywh", boxes[r["det_id"]])},
+                        "same": [o["det_id"] for o in ready if o is not r
+                                 and pipeline.same_animal(boxes[r["det_id"]], boxes[o["det_id"]])]})
     return {"crops": out, "waiting": len(rows) - len(ready)}
 
 
-def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
-    """The box's square crop (with some context) from the server's own photo, as JPEG."""
-    import io
+# the pictures: view -> longest side in pixels (docs/api.md, Teach)
+VIEWS = {"": 960, "all": 1600, "photo": 1920, "small": 360}
+AROUND = 0.4                    # shown around an animal, on every side, as a share of its box
+LEAST = 0.25                    # the least of the photo's width and height shown, so a far-off animal has surroundings
+WIDEST, NARROWEST, TALL = 16 / 9, 4 / 3, 3 / 4     # the picture's shape; TALL: as narrow as it gets for a tall animal
 
-    from PIL import Image
-    r = con.execute("SELECT p.path, p.source_id, d.x, d.y, d.w, d.h FROM detections d JOIN photos p USING (photo_id) "
+
+def crop_row(con, det_id: int):
+    """(path, storage id, photo id, box or None) of an animal box; LookupError when there's no such box."""
+    r = con.execute("SELECT p.path, p.source_id, p.photo_id, d.x, d.y, d.w, d.h FROM detections d JOIN photos p USING (photo_id) "
                     "WHERE d.det_id = ? AND d.cat = 'animal' AND p.status = 'done'", (det_id,)).fetchone()
     if r is None:
         raise LookupError("no such box")
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(pipeline._reader(source, r["source_id"]).read(r["path"]))))
-    im = im.convert("RGB")
-    im = models.inside_crop(im, (r["x"], r["y"], r["w"], r["h"]), pad=0.25)
-    im.thumbnail((size, size))
+    return r["path"], r["source_id"], r["photo_id"], box_of(r)
+
+
+def counted_boxes(con, s: Settings, photo_id: int) -> list[tuple]:
+    rows = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' AND conf >= ? "
+                       "AND flag IS NULL", (photo_id, s.min_animal_conf))
+    return [b for b in map(box_of, rows) if b]
+
+
+def view_area(boxes: list[tuple], W: int, H: int) -> tuple[int, int, int, int]:
+    """The part of a W x H photo (left, top, right, bottom, in pixels) that shows these boxes whole, each with AROUND of
+    its size on every side as far as the photo goes, in about the shape the page has room for."""
+    x1 = min(max(0.0, x - AROUND * w) for x, y, w, h in boxes) * W
+    y1 = min(max(0.0, y - AROUND * h) for x, y, w, h in boxes) * H
+    x2 = max(min(1.0, x + w + AROUND * w) for x, y, w, h in boxes) * W
+    y2 = max(min(1.0, y + h + AROUND * h) for x, y, w, h in boxes) * H
+    w, h = max(x2 - x1, LEAST * W), max(y2 - y1, LEAST * H)
+    narrow = TALL if len(boxes) == 1 and boxes[0][3] * H > 1.2 * boxes[0][2] * W else NARROWEST
+    w, h = max(w, h * narrow), max(h, w / WIDEST)
+    w, h = min(W, math.ceil(w)), min(H, math.ceil(h))
+    # grown around the middle, then moved to stay inside the photo
+    left = min(max(0, math.floor((x1 + x2 - w) / 2)), W - w)
+    top = min(max(0, math.floor((y1 + y2 - h) / 2)), H - h)
+    return left, top, left + w, top + h
+
+
+def draw_outline(im: Image.Image, box, area) -> None:
+    """A thin light line with dark edges around the animal, a little outside its box so it covers no antlers."""
+    (l, t, r, b), (x, y, w, h) = area, box
+    sx, sy = im.width / (r - l), im.height / (b - t)
+    gap, line = max(5, round(max(im.size) / 160)), max(2, round(max(im.size) / 400))
+    at = [(x - l) * sx - gap, (y - t) * sy - gap, (x + w - l) * sx + gap, (y + h - t) * sy + gap]
+    at = [max(line + 1, at[0]), max(line + 1, at[1]), min(im.width - line - 2, at[2]), min(im.height - line - 2, at[3])]
+    if at[2] <= at[0] or at[3] <= at[1]:
+        return
+    d = ImageDraw.Draw(im)
+    d.rectangle([at[0] - line, at[1] - line, at[2] + line, at[3] + line], outline=(20, 20, 20), width=line * 2 + 1)
+    d.rectangle(at, outline=(255, 255, 255), width=line)
+
+
+def crop_jpeg(im: Image.Image, box, boxes=(), view: str = "", outline: bool = True) -> tuple[bytes, tuple]:
+    """One of VIEWS of an upright photo, for the animal in box (boxes: every counted one, for "all"), as JPEG, and the
+    part of the photo it shows (x, y, w, h, 0..1). Written from the pixels alone: none of the file's hidden details."""
+    W, H = im.size
+    if view == "small":
+        im, area, outline = models.inside_crop(im, box, pad=0.25), None, False
+    else:
+        px = (box[0] * W, box[1] * H, box[2] * W, box[3] * H)
+        area = (0, 0, W, H) if view == "photo" else view_area([box, *(boxes if view == "all" else ())], W, H)
+        im = im.crop(area)
+    im.thumbnail((VIEWS[view], VIEWS[view]))
+    if outline:
+        draw_outline(im, px, area)
+    im.info = {}
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=85)
-    return buf.getvalue()
+    return buf.getvalue(), area and (area[0] / W, area[1] / H, (area[2] - area[0]) / W, (area[3] - area[1]) / H)
 
 
 # --------------------------------------------------------------------------- labels

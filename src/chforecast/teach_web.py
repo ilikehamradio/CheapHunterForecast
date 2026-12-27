@@ -3,11 +3,14 @@ leave this server except to the admin's own browser.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import Field
 
 from .body import Body
-from . import corrections, db, teach
+from . import corrections, db, photocache, teach, web
+
+CANT_OPEN = "This photo can't be opened right now."
+SKIP_MOST = 1000                # photo ids the page may leave out of /next
 
 
 class LabelIn(Body):
@@ -51,21 +54,51 @@ def router(service, admin) -> APIRouter:
         return state()
 
     @r.get("/next")
-    def next_crops(limit: int = 12):
-        return {"crops": teach.candidates(service.reader(), clf(), s, max(1, min(limit, 48)))}
+    def next_crops(limit: int = 12, skip_photos: str = ""):
+        skip = [int(x) for x in skip_photos.split(",")[-SKIP_MOST:] if x.isdecimal() and x.isascii()]
+        return {"crops": teach.candidates(service.reader(), clf(), s, max(1, min(limit, 48)), skip)}
 
     @r.get("/photo/{photo_id}")
     def photo_crops(photo_id: int):
         # the photo viewer's "Wrong animal?": this photo's animals, to label first
         return teach.photo_crops(service.reader(), clf(), s, photo_id)
 
-    @r.get("/crop/{det_id}")
-    def crop(det_id: int):
+    def picture(path, sid, box, boxes, view, outline):
+        """The picture, or None when the photo can't be read (why: the web app's banner and the log, like any photo)."""
         try:
-            data = teach.crop_jpeg(service.reader(), service.storages, det_id)
+            im = web.load_photo(service.source_for(sid), path)
+        except web.Unavailable as e:
+            service.photo_trouble.failed(e.kind, e.reason)
+            return None
+        service.photo_trouble.ok()
+        return teach.crop_jpeg(im, box, boxes, view, outline)
+
+    # async, with the read on the photo threads (web.off_loop): a slow photo source holds up no other page
+    @r.get("/crop/{det_id}")
+    async def crop(det_id: int, request: Request, view: str = "", outline: int = 1):
+        if view not in teach.VIEWS:
+            raise HTTPException(422, "view is all, photo, small, or left out")
+        never = {"Cache-Control": "no-store"}
+        con = service.reader()
+        try:
+            path, sid, pid, box = teach.crop_row(con, det_id)
         except LookupError:
-            raise HTTPException(404, "no such box")
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+            raise HTTPException(404, "no such box", headers=never)
+        got = None
+        if box is not None:                      # None: its stored place is junk, or outside the photo
+            boxes = teach.counted_boxes(con, s, pid) if view == "all" else []
+            try:
+                got = await web.off_loop(request, picture, path, sid, box, boxes, view, bool(outline))
+            except web.Gone:
+                return web.gone()
+        if got is None:
+            raise HTTPException(503, CANT_OPEN, headers=never)
+        data, area = got
+        # not for long: a box's number can be used again after a restore
+        head = {"Cache-Control": "private, max-age=600"}
+        if area:
+            head["X-CHF-Area"] = ",".join(f"{v:.5f}" for v in area)
+        return Response(data, media_type="image/jpeg", headers=head)
 
     @r.post("/label")
     def label(body: LabelIn):

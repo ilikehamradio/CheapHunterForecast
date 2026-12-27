@@ -170,6 +170,18 @@ button.sit:hover .see{text-decoration:underline}
 .dtnone{position:absolute;z-index:2;inset:4px 0;display:flex;justify-content:center;background:repeating-linear-gradient(135deg,var(--surface-1) 0 5px,var(--grid) 5px 7px);font-size:12px;color:var(--text-secondary)}.dtnone span{align-self:center;padding:0 6px;background:var(--surface-1)}
 .dtkey{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:12px;color:var(--text-secondary)}.dtkey span{display:inline-flex;align-items:center;gap:6px}.dtkey .dtdot{position:static;transform:none}
 .dtsw{width:14px;height:12px;border:1px solid var(--border);border-radius:2px}.dtsw:not(.dtoff){background:var(--band)}.dtkey .dtoff{position:static}
+/* a wide screen: what the cameras saw on the left, the coming days on the right, headings and cards level. The property
+   tabs are the top of the right card, so the two cards start on the same line */
+@media (min-width:1100px){
+  #week:has(>.wkcard.facts:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s5);align-items:start}
+  #week:has(>.wkcard.facts:not([hidden]))>*{grid-column:1/-1;min-width:0}
+  #week:has(>.wkcard.facts:not([hidden]))>#best{grid-column:1}#week>.wkcard.facts:not([hidden]){grid-column:2;margin:0}
+  #week:has(>.wkcard.facts:not([hidden]))>#best>h3:first-child,#week>.wkcard.facts>#weekh{margin-top:var(--s3)}
+  #week:has(>.wkcard.facts:not([hidden])) :is(.facts1,#weeklist,.wkdaybox){max-width:none}
+  .wkcard.facts>#weektabs:not(:empty){background:var(--surface-1);border:1px solid var(--border);border-bottom:0;border-radius:10px 10px 0 0;padding:12px 12px 4px}
+  .wkcard.facts>#weektabs:not(:empty)>*{margin-bottom:0}
+  .wkcard.facts>#weektabs:not(:empty)~:is(#weeklist,.wkdaybox){border-top:0;border-radius:0 0 10px 10px}
+}
 .wkcard.facts .wkdaybox{font-size:14px}.wkcard.facts .wkdaybox p{margin:0}.dffacts{display:grid;gap:8px;margin:12px 0 0}.dffacts>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}
 .dffacts dt{color:var(--text-secondary)}.dffacts dd{margin:0;overflow-wrap:anywhere}.dfsub{margin:16px 0 8px;font-size:15px}
 .dfhours{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}.dfhours li{display:flex;align-items:center;gap:8px;min-height:22px;color:var(--text-secondary)}
@@ -410,12 +422,38 @@ table.summary td code{overflow-wrap:normal;word-break:normal}
 .tbar{position:relative;background:var(--grid);border-radius:6px;height:26px;overflow:hidden}
 .tbar i{position:absolute;inset:0 auto 0 0;background:var(--series-1);opacity:.35}
 .tbar span{position:relative;z-index:1;font-size:13.5px;line-height:26px;padding:0 9px;font-weight:600}
-.tcrop{text-align:center;margin:10px 0 4px}.tcrop img{width:min(360px,100%);aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--grid)}
-.tguess{text-align:center;margin:2px 0 10px}
+/* the photo, whole, in a space that stays the same size from one photo to the next, so the buttons never move */
+.tcols{display:grid;gap:var(--s4);grid-template-columns:minmax(0,1fr)}.tcols>*{min-width:0}.tside{display:grid;gap:var(--s4);align-content:start}
+.tside h3{margin:0 0 var(--s2)}.tside .note:last-child{margin-bottom:0}
+.task{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 var(--s3);min-height:26px}.task h3{margin:0}.task .note{font-size:14px}
+.tpic{container-type:size;width:100%;aspect-ratio:3/2;max-height:58vh;margin:var(--s2) 0;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--q0)}
+.tshot{position:relative;flex:none;overflow:hidden;border-radius:6px;width:min(100cqw,calc(100cqh*var(--ar,1.5)));aspect-ratio:var(--ar,1.5)}
+.tfull{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}.tfull img{display:block;width:100%;height:100%;object-fit:contain}
+.tfull:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+.tsay{margin:0;padding:var(--s4);text-align:center;color:var(--text-secondary)}.tsay p{margin:0 0 var(--s3);color:var(--text-primary)}
+/* the asked-about animal: a light line with dark edges, just outside its box; the others the same, thin and faint */
+.tbox{position:absolute;min-width:0;padding:0;border:1px solid rgba(255,255,255,.7);border-radius:4px;background:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);cursor:pointer}
+.tbox.on{border:2.5px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.75),inset 0 0 0 1px rgba(0,0,0,.6);pointer-events:none;z-index:1}
+.tbox:hover{border-color:#fff}.tbox:focus-visible{outline:3px solid #6aabf1;outline-offset:1px}
+.tbox:not(.on)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.tans{position:absolute;left:0;bottom:0;padding:1px 6px;border-radius:0 6px 0 3px;background:rgba(17,17,17,.82);color:#fff;font:600 12.5px/1.45 system-ui,sans-serif;white-space:nowrap}
+.tguess{text-align:center;margin:2px 0 10px;min-height:2.9em}
 .tbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-.tbtns .tbtn{min-height:52px;font-size:17px;font-weight:600}
+.tbtns .tbtn{min-height:48px;font-size:17px;font-weight:600}
+@media (max-width:480px){.tguess{min-height:4.35em}}
+@media (min-width:700px){.tbtns{grid-template-columns:repeat(4,minmax(0,1fr))}.tbtns .tbtn{font-size:16px;padding:6px 8px}}
+@media (min-width:1100px){#teach{max-width:none}.tcols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+/* the whole photo, large (howto-zoom.js, the same as on the How-to pages) */
+.zoombox{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(10, 12, 9, 0.92);touch-action:none;overscroll-behavior:contain;user-select:none}
+.zoombox[hidden]{display:none}
+.zoombox img{max-width:96vw;max-height:92vh;border-radius:6px;transform-origin:center;cursor:zoom-in;background:#fff}
+.zoombox.zoomed img{cursor:grab}
+.zoombox .zoomx{position:absolute;top:10px;right:10px;width:48px;height:48px;border:0;border-radius:50%;background:rgba(255, 255, 255, 0.92);color:#111;font:24px/48px system-ui, sans-serif;cursor:pointer}
+.zoombox .zoomx:focus-visible{outline:3px solid #8fc27f;outline-offset:2px}
+.zoombox .zoomtip{position:absolute;bottom:10px;left:0;right:0;width:fit-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 12px;border-radius:999px;background:rgba(10, 12, 9, 0.75);text-align:center;font-size:14px;color:#e4e6df;pointer-events:none}
+html.zoomopen, html.zoomopen body{overflow:hidden}
 .tbtns .tbtn.ghost{background:none}
-#teach .row select{font-size:16px;min-height:44px}
+#teach .row select{font-size:16px;min-height:44px}#tundo{min-height:44px}
 /* the "animals in your area" checklist (species.js), in the setup wizard and Settings */
 .spcheck{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 14px}
 .spcheck li{border-bottom:1px solid var(--grid)}
@@ -630,7 +668,7 @@ border-radius:999px;padding:3px 10px}
 .setnav{position:sticky;top:calc(var(--tabsh,52px) + var(--s3));display:flex;flex-direction:column;gap:2px}
 .setnav a{display:block;padding:7px 12px;border-radius:8px;color:var(--text-primary);text-decoration:none;font-size:14px}
 .setnav a:hover{background:var(--chip)}.setnav a[aria-current]{background:var(--chip);font-weight:650}
-.setmain{max-width:880px}
+.setcol:not(:has(>.setpart)){max-width:880px}
 #setgrid:not(.allsec) .setmain>.setsec:not(.cur){display:none}
 .setsec{margin:0 0 var(--s6);scroll-margin-top:calc(var(--tabsh,52px) + var(--s3))}
 .setsec .sechd{margin:0 0 var(--s1);font-size:20px}.setsec>.note,.setsec>summary .note{margin:0 0 var(--s4)}
@@ -638,7 +676,11 @@ details.setsec>summary{list-style:none;cursor:pointer;color:inherit}details.sets
 details.setsec>summary .sechd::after{content:"Show ▸";font-size:13px;font-weight:600;color:var(--link);margin-left:var(--s3)}
 details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
 .setcol{display:flex;flex-direction:column;gap:var(--s4)}
-.setcol>.card{padding:var(--s4) 18px}
+/* a section of several cards is two columns on a wide screen, each its own stack: opening something in one never moves a
+   card to the other side, and Tab goes down the first, then the second */
+.setpart{display:flex;flex-direction:column;gap:var(--s4);min-width:0}
+@media (min-width:1100px){.setcol:has(>.setpart){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+:is(.setcol,.setpart)>.card{padding:var(--s4) 18px}
 .scard>h3{margin:0 0 var(--s3);font-size:17px}
 .helplist{list-style:none;margin:0;padding:0}.helplist li{margin:0 0 var(--s3)}.helplist li:last-child{margin-bottom:0}.helplist>li>a{font-size:15px}.helplist .note{display:block;margin-top:2px}
 .scard h4{margin:var(--s4) 0 var(--s2)}.scard hr{border:0;border-top:1px solid var(--border);margin:var(--s4) 0}
@@ -668,15 +710,24 @@ details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
   .setnav a{white-space:nowrap;border-radius:999px;background:var(--chip);padding:6px 12px;font-size:13.5px}
   .setnav a[aria-current]{background:var(--text-primary);color:var(--surface-1)}
   .setsec{scroll-margin-top:calc(var(--tabsh,52px) + 60px)}
-  .setmain{max-width:none}
+  .setcol:not(:has(>.setpart)){max-width:none}
 }
 @media (max-width:560px){
-  .setcol>.card{padding:var(--s3)}
+  :is(.setcol,.setpart)>.card{padding:var(--s3)}
   .scard table.form:not(.conns):not(.mtable),.scard table.form:not(.conns):not(.mtable) tbody,.scard table.form:not(.conns):not(.mtable) tr,.scard table.form:not(.conns):not(.mtable) td{display:block;width:auto}
   .scard table.form:not(.conns):not(.mtable) td:first-child:not(:only-child){width:auto;padding-bottom:var(--s1);border-bottom:0}
   .scard table.form:not(.conns):not(.mtable) td{padding:6px 10px;border-bottom:0}
   .scard table.form:not(.conns):not(.mtable) tr{border-bottom:1px solid var(--grid)}.scard table.form:not(.conns):not(.mtable) tr:last-child{border-bottom:0}
 }
+/* the same in the cards of a two-column section: a label squeezed beside its field takes more room than one above it */
+@media (min-width:1100px){.setpart .card{container-type:inline-size}}
+@container (max-width:44em){
+  .scard table.form:not(.conns):not(.mtable):not(.visitlog),.scard table.form:not(.conns):not(.mtable):not(.visitlog) tbody,.scard table.form:not(.conns):not(.mtable):not(.visitlog) tr,.scard table.form:not(.conns):not(.mtable):not(.visitlog) td{display:block;width:auto}
+  .scard table.form:not(.conns):not(.mtable):not(.visitlog) td:first-child:not(:only-child){width:auto;padding-bottom:var(--s1);border-bottom:0}
+  .scard table.form:not(.conns):not(.mtable):not(.visitlog) td{padding:6px 10px;border-bottom:0}
+  .scard table.form:not(.conns):not(.mtable):not(.visitlog) tr{border-bottom:1px solid var(--grid)}.scard table.form:not(.conns):not(.mtable):not(.visitlog) tr:last-child{border-bottom:0}
+}
+@container (max-width:20em){.scard table.visitlog,.scard table.visitlog :is(tbody,tr,td){display:block;width:auto}}
 .scard p.note:empty{display:none}
 
 /* ---- the scenic header banner (index.html #chf-art, plain.js heroArt): a dawn sky here, the hills, sun, treeline and
@@ -788,7 +839,7 @@ dialog.fcremove label{display:inline-block;margin:6px 0}
 .fc-lab{font-weight:600;font-size:13px}
 .fc-ctl{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
 table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-width:340px;margin:0;height:28px;accent-color:var(--series-1);touch-action:pan-y}
-.facing-num{display:inline-flex;align-items:center;gap:var(--s2);white-space:nowrap}
+.facing-num{display:inline-flex;flex-wrap:wrap;max-width:100%;align-items:center;gap:var(--s2);white-space:nowrap}
 .fc-sub{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
 .fc-row.unset .facing-range{opacity:.5}
 .fc-word.err{color:var(--up)}

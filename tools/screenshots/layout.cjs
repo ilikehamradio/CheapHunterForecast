@@ -172,13 +172,13 @@ function filePickersInPage(sel) {
   return bad;
 }
 
-// Runs in the page: Settings is sections of one column of cards (app.js renderSettings). No card or section may
+// Runs in the page: Settings is sections of cards (app.js renderSettings). No card or section may
 // be empty, nothing of zero size (a hidden leftover) may sit in a column and leave a gap, the cards of one column
 // share one width, and the Location & time section shows the time zone.
 function settingsInPage() {
   const bad = [], vis = (el) => el.checkVisibility({ visibilityProperty: true });
   const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).join(".") : "");
-  for (const col of document.querySelectorAll("#setgrid, #setgrid .setmain, #setgrid .setcol")) {
+  for (const col of document.querySelectorAll("#setgrid, #setgrid .setmain, #setgrid .setcol, #setgrid .setpart")) {
     if (!vis(col)) continue;
     for (const el of col.children) {
       const r = el.getBoundingClientRect();
@@ -196,7 +196,10 @@ function settingsInPage() {
   for (const sec of document.querySelectorAll("#setgrid .setsec")) {
     const id = sec.dataset.sec;
     if (!document.querySelector(`#setnav a[href="#settings/${id}"]`)) bad.push(`section ${id} has no link in the section list`);
-    if (!sec.querySelector(".setcol > .card")) bad.push(`section ${id} has no card`);
+    if (!sec.querySelector(":is(.setcol, .setpart) > .card")) bad.push(`section ${id} has no card`);
+    // a section of several cards: two columns side by side on a wide screen, one after the other on others
+    const [a, b] = [...sec.querySelectorAll(".setpart")].filter(vis).map((x) => x.getBoundingClientRect());
+    if (b && (innerWidth >= 1100 ? Math.abs(a.top - b.top) > 1 || b.left <= a.right : b.top < a.bottom)) bad.push(`section ${id}: its two halves aren't ${innerWidth >= 1100 ? "side by side" : "one under the other"}`);
   }
   const ids = [...document.querySelectorAll("#setgrid [id]")].map((e) => e.id), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
   if (dup.length) bad.push(`drawn twice: ${[...new Set(dup)].join(", ")}`);

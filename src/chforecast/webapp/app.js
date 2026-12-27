@@ -1674,12 +1674,14 @@ function watchLabels(root) {
   LABEL_OBS = new MutationObserver(() => labelFields($("setgrid"))); LABEL_OBS.observe(root, {childList: true, subtree: true});
 }
 function card(title, body) { return '<div class="card scard"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
-// Settings: sections of one column of cards each, with a section list beside it (wrapped buttons above it on phones).
+// Settings: sections of cards, with a section list beside it (wrapped buttons above it on phones).
 // #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
 const SET_SECTIONS = [["phone", "Connect your phone"], ["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
   ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"], ["help", "Help"]];
 const secTitle = id => SET_SECTIONS.find(s => s[0] === id)[1];
+// body: the section's cards; [left, right] when there are several: two columns on a wide screen, one after the other on others
 function setSection(id, blurb, body, folded) {
+  if (Array.isArray(body)) body = body.map(b => '<div class="setpart">' + b + "</div>").join("");
   const head = '<h2 class="sechd">' + esc(secTitle(id)) + '</h2><p class="note">' + esc(blurb) + "</p>";
   return folded !== undefined ? '<details class="setsec" id="set-' + id + '" data-sec="' + id + '"' + (folded ? "" : " open") + '><summary>' + head + '</summary><div class="setcol">' + body + "</div></details>"
     : '<section class="setsec" id="set-' + id + '" data-sec="' + id + '">' + head + '<div class="setcol">' + body + "</div></section>";
@@ -1968,22 +1970,22 @@ function renderSettings() {
   $("setgrid").classList.toggle("allsec", store.get("allsec") === "1");
   $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
     + setSection("phone", "See the forecast and your photos in the CheapHunter app on your phone.", card("Connect your phone (CheapHunter app)", pairCard(wait)))
-    + setSection("status", "What the server is doing right now, and new versions.", card("Server", '<div id="server">' + wait + "</div>") + card("Updates", '<div id="updcard" class="updcard">' + wait + "</div>"))
+    + setSection("status", "What the server is doing right now, and new versions.", [card("Server", '<div id="server">' + wait + "</div>"), card("Updates", '<div id="updcard" class="updcard">' + wait + "</div>")])
     + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",
-      card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
-      + card("Folders & cameras", '<div id="fccard" class="fccard">' + wait + "</div>")
-      + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>") + here)
+      [card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
+      + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>"),
+      card("Folders & cameras", '<div id="fccard" class="fccard">' + wait + "</div>") + here])
     + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
-      card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", '<div id="camsbox" class="keepbox">' + cams + "</div>")
-      + card("Things that aren’t animals", '<div id="samecard" class="samecard">' + wait + "</div>")
-      + card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>'))
+      [card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", '<div id="camsbox" class="keepbox">' + cams + "</div>")
+      + card("Things that aren’t animals", '<div id="samecard" class="samecard">' + wait + "</div>"),
+      card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>')])
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
     + setSection("sharing", "Read-only access for a hunting buddy.", card("Share read-only access", '<div id="share">' + wait + "</div>"))
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
     + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
-      card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
-      + card("Sync photos with storage", '<div id="synclive" class="srclive"></div><div id="synccard">' + wait + "</div>"), !(ST && !ST.detector_installed))
+      [card("Detection and counting", '<div id="config-det">' + wait + "</div>"), card("Detection models", '<div id="mdcard"></div>')
+      + card("Sync photos with storage", '<div id="synclive" class="srclive"></div><div id="synccard">' + wait + "</div>")], !(ST && !ST.detector_installed))
     + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD()))
     + "</div>";
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
