@@ -43,7 +43,8 @@ disclaimers: privacy, forecast-limits
 - **Every animal is there**, also one you unchecked in [Animals in your
   area](choose-the-animals-in-your-area.md) or one the server can't tell apart yet (a dog, a cat). It counts under its
   own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
-- **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
+- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The ones you
+  have already stay as they are, also the photo right beside it. The server also
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it
   also [trains itself](train-it-or-go-back-to-the-starter.md) again, and keeps the new training unless it does
@@ -64,7 +65,7 @@ disclaimers: privacy, forecast-limits
 Each fix is stored on your server with who made it (web or app), when, and what the photo said before. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
 Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
-leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as
+leans strongly toward your answer. That is for photos that come in after the fix, never for the ones stored before it. Every 5 fixes the server trains on all your answers (the same training as
 [Teach](teach-it-bucks-and-does.md)), then checks every stored photo again, a batch at a time, at low priority.
 Photos it hasn't fingerprinted yet are checked when the models fill them in.
 

@@ -276,6 +276,35 @@ def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> set
     return out
 
 
+def behind(con, sel, cut: str, now: datetime) -> list[dict]:
+    """The cameras whose newest photo here is more than ACTIVE_GAP_H old (and less than PENDING_DAYS): [{"camera",
+    "name", "property_id", "last_photo"}], the longest wait first. Only what the server has: a camera that sent nothing
+    may have seen nothing, or its card isn't in yet, and nothing here tells which. Not one logged as taken down, nor one
+    without a photo. cut: photos dated later (a wrong clock) don't count."""
+    rows = [r for r in con.execute(
+        "SELECT c.camera, c.name, c.property_id, (SELECT max(p.ts) FROM photos p WHERE p.camera = c.camera AND p.status = "
+        f"'done' AND {db.TS_OK} AND p.ts <= ?) AS last_photo FROM cameras c", (cut,)) if r["camera"] in sel and r["last_photo"]]
+    last = {r["camera"]: db.parse_ts(r["last_photo"]) for r in rows}
+    down = taken_down(con, {}, last, cut)
+    return sorted(({**{k: r[k] for k in ("camera", "property_id", "last_photo")}, "name": r["name"] or r["camera"]}
+                   for r in rows if r["camera"] not in down
+                   and timedelta(hours=ACTIVE_GAP_H) < now - last[r["camera"]] <= timedelta(days=PENDING_DAYS)),
+                  key=lambda x: (x["last_photo"], x["camera"]))
+
+
+def behind_note(rows: list[dict], most: int = 3) -> str | None:
+    """Which cameras these counts wait for, in plain words with the day of each one's newest photo. None: none."""
+    if not rows:
+        return None
+    said = [f"{r['name']}’s newest photo is from {db.parse_ts(r['last_photo']):%b} {db.parse_ts(r['last_photo']).day}"
+            for r in rows[:most]]
+    if len(rows) > most:
+        n = len(rows) - most
+        said.append(f"{n} more camera{'' if n == 1 else 's'} {'is' if n == 1 else 'are'} behind too")
+    text = said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
+    return text + f". Any photos {'it' if len(rows) == 1 else 'they'} took since aren’t in yet, so these counts leave them out."
+
+
 def gone_note(p: "Prop") -> str | None:
     """What's true for a busy camera that stopped and isn't waited for (Prop.gone), in plain words: the day its
     photos stop and why nothing is held back for it. No camera is named. None: no such camera."""

@@ -9,7 +9,8 @@ image: web-patterns.webp
 disclaimers: forecast-limits
 ---
 1. Click **Patterns**.
-2. **The tiles** at the top: photos, animal visits (one per stop-by) and the days the cameras were on so far.
+2. **The tiles** at the top: photos, animal visits (one per stop-by) and the days the cameras were on so far. Photos dated
+   in the future aren't counted; a line under the tiles names the camera, so you can [fix its clock](fix-a-camera-clock.md).
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.

@@ -14,7 +14,7 @@ armadillo. Turn off the animals that don't live there.
 1. Open **Settings → Animals**.
 2. **Uncheck** the animals that don't live where your cameras are. Deer (bucks, does and fawns) and "not an animal"
    are always on.
-3. Click **Save**. It says **Animals saved: relabeling your photos**.
+3. Click **Save**. It says **Animals saved: relabeling your photos**. Leaving the page before you save asks first.
 
 ![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unchecked, and a Save button](../images/settings-species.webp)
 

@@ -26,6 +26,8 @@ disclaimers: file-moves, as-is
 - An upload never overwrites or deletes anything. Pick the same photos again later and only the new ones are sent.
 - A photo the server has already (sent before, or from an SD card or another storage, under any name) is
   "already there" and isn't saved or counted again.
+- **A photo without a date isn't saved.** The server has to know when it was taken. At the end the page lists these photos by
+  name. Edited photos, and ones sent in a message, often lose their date: pick the one from the camera's card.
 - **Stop** keeps the photos sent so far.
 - With several storages, **Save to** picks where they go.
 - Only you, the owner, can upload. A share key never can.

@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from . import connect, db, imports, pipeline, sharelink, storage
+from . import connect, db, extract, imports, pipeline, sharelink, storage
 from .imports import Import, Tracker
 from .sources import DATE_DIR, camera_of, spec_parts
 
@@ -111,6 +111,8 @@ NOT_THERE = ("Your photo storage can't be used right now ({why}), so uploads can
              "Settings → Photos → Photo source first.")
 NEEDS_ACK = ("Before the server first writes to this storage, read and accept the warning about it "
              f"(version {WRITE_WARNING_VERSION}).")
+NO_DATE = ("The photo has no date in it, so the server can't tell when it was taken. It wasn't saved. Photos that were "
+           "edited or sent in a message often lose their date: pick the one from the camera's card.")
 FULL = "The storage is full. Photos uploaded so far are kept; free up space and try again."
 
 RESULTS = ("added", "already", "not_photo", "too_big", "failed")
@@ -619,6 +621,9 @@ class Uploads:
             return {**out, "result": "failed",
                     "message": "The photo is cut short (its end is missing), so it wasn't saved. Copy it off the "
                                "card again and send it again."}
+        if not extract.has_time(tmp, clean):
+            self._count(b, "failed", size, f"{clean}: {NO_DATE}")
+            return {**out, "result": "failed", "reason": "no_date", "message": NO_DATE}
         con = self.service.reader()
         if con.execute("SELECT 1 FROM uploaded_files WHERE target = ? AND sha256 = ?", (t.key, sha)).fetchone() \
                 or self._same_name_and_size(con, cam, clean, size) \
@@ -653,7 +658,9 @@ class Uploads:
         _store would skip them. One query for the whole list, whatever its length."""
         b = self.get(imp_id)
         b.last = time.monotonic()
-        rows = self.service.reader().execute("SELECT path, size FROM photos WHERE camera = ?", (b.imp.camera,))
+        # (one without a date, saved by an older version, is sent again: the answer then says what's wrong with it)
+        rows = self.service.reader().execute("SELECT path, size FROM photos WHERE camera = ? AND NOT (status = 'error' "
+                                             "AND COALESCE(error, '') LIKE '%no time in EXIF%')", (b.imp.camera,))
         there = {(PurePosixPath(p).name, n) for p, n in rows}
         out = [i for i, (name, size) in enumerate(files) if (safe_name(name), size) in there]
         if out:                              # counted as skipped, like a photo sent and found there

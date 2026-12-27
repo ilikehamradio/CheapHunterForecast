@@ -316,6 +316,9 @@ const pctNoteHtml = m => m && m.pct_reason === "no_location"
 // to the visit log
 const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note)
   + (!GUEST && F.fit_hint ? " " + esc(F.fit_hint) + ' <a class="btn bannerbtn" href="#settings/cameras">Log it</a>' : "") + "</p>" : "";
+// a camera whose newest photos aren't in: its name and the day of its newest one, beside the counts (behind_note; the
+// owner's only)
+const behindHtml = () => !GUEST && F && typeof F.behind_note === "string" && F.behind_note ? '<p class="note behindnote">' + esc(F.behind_note) + "</p>" : "";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -368,7 +371,7 @@ function renderFacts(m) {
   // only a key that may see when animals came gets the chart (the server leaves it out too)
   const draw = can("activity") ? T.chart(m.recent, name) : null, list = T.week(days, nowT());
   const paint = () => {
-    morph($("best"), "<h3>" + esc(T.title(name)) + '</h3><div class="card nopad facts1">' + T.movingHtml(m, rows, partOpen, multi, name) + "</div>"
+    morph($("best"), "<h3>" + esc(T.title(name)) + '</h3><div class="card nopad facts1">' + T.movingHtml(m, rows, partOpen, multi, name) + "</div>" + behindHtml()
       + (draw ? "<h3>" + esc(T.timesTitle(name)) + '</h3><div class="card nopad facts1">' + T.chartHtml(draw, name, T.lastDaylight(m.last_daylight)) + "</div>" : ""));
     $("best").querySelectorAll("[data-part]").forEach(b => b.onclick = () => { partOpen = partOpen === b.dataset.part ? null : b.dataset.part; paint(); });
     $("best").querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { if (location.hash !== "#log") history.replaceState(null, "", "#log"); seeDay(b.dataset.dt, "day"); $("log").scrollIntoView({block: "start"}); });
@@ -1301,7 +1304,8 @@ function renderPatterns() {
   let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p>'
     + (!S.first ? '<p class="note">' + esc(nothingFrom()) + " Patterns show up here once photos come in.</p>" : '<div class="tiles">'
     + (T.photos == null ? "" : tile(T.photos, "photos")) + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
-    + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
+    + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>")
+    + (S.future_note ? '<p class="note futurenote">' + esc(S.future_note) + "</p>" : "");
   if (S.summary.length) {
     h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.' + (S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"
       + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>How often</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
@@ -2164,6 +2168,8 @@ function bindGeo(f, msg) {
       {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
 }
 // why every property needs its location, in the words used everywhere it's asked for
+// a property without its own location: the one it uses meanwhile (location_from; places.py), and only with none "needed"
+const locFrom = p => p.lat != null ? "" : p.location_from === "default" ? "uses the server’s location" : p.location_from === "cameras" ? "uses its cameras’ location" : null;
 const LOC_WHY = "Needed for sunrise, sunset, weather and the rut date. A rough spot is fine.";
 async function loadProps() {
   PROPS = await api("api/v1/properties");
@@ -2178,14 +2184,14 @@ function drawProps(focus) {
   const geoBtn = GEO_OK() ? '<button class="btn" type="button" data-geo>📍 Use my location</button>' : "";
   const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
     + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (p.lat == null ? '<p class="err locneed">Location needed: add where this property is. You can save other changes without it.</p>' : "")
+    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (locFrom(p) ? '<p class="note locuse">This property ' + esc(locFrom(p)) + (p.location_from === "default" ? " (Settings → Location &amp; time)" : "") + ". Add its own if it’s somewhere else; its typical rut date comes from its own.</p>" : p.lat == null ? '<p class="err locneed">Location needed: add where this property is. You can save other changes without it.</p>' : "")
     + '<p class="note">' + LOC_WHY + "</p>" + window.chfLatLon.hint() + "</td></tr>" + rutRow(p)
     + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-propclose>Close</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
       : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
       : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>';
   const row = p => { const open = PROP_OPEN === p.property_id, id = p.property_id;
-    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + (p.lat == null ? ' · <span class="err">location needed</span>' : "") + '</span><span class="sksum">' + esc(rutSum(propRut(p))) + "</span></span>"
+    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + (locFrom(p) ? " · " + esc(locFrom(p)) : p.lat == null ? ' · <span class="err">location needed</span>' : "") + '</span><span class="sksum">' + esc(rutSum(propRut(p))) + "</span></span>"
       + (propRut(p).peak_text ? '<b class="proprut">' + esc(propRut(p).peak_text) + "</b>" : "")
       + '<button class="btn" type="button" data-propedit aria-expanded="' + open + '" aria-controls="prb' + id + '" aria-describedby="prh' + id + '">' + (open ? "Close" : "Edit") + "</button></div>"
       + (open ? '<div class="skbody" id="prb' + id + '" role="region" aria-labelledby="prh' + id + '">' + form(p) + "</div>" : "") + "</div>"; };
@@ -2965,17 +2971,23 @@ function relabelText(d) {
   if (d.reclassify_pending) return "Relabeling your photos from the stored crops…";
   const l = d.last_reclassify; return l ? "Last relabel: " + l.changed.toLocaleString() + " boxes changed, " + l.photos_recounted.toLocaleString() + " photos recounted." : "";
 }
+// while photos are relabeled the card follows; with picks not saved yet it waits, and keeps them
+function speciesAgain() {
+  const f = $("spform"); if (!$("species")) return;
+  if (f && window.chfUnsaved.formDirty(f)) { spTimer = setTimeout(speciesAgain, 3000); return; }
+  loadSpecies();
+}
 async function loadSpecies() {
   const box = $("species"); if (!box) return;
   let d; try { d = await api("web/api/admin/species"); } catch (err) { TOAST.loadFailed(box, err, loadSpecies); return; }
   if (!box.isConnected) return;     // Settings was drawn again meanwhile (reload): that draw's own loadSpecies fills the new card
   box.innerHTML = '<p class="note">Uncheck animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it checked.</p>'
     + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
-    + window.chfSpecies.html(d)
-    + '<div class="row"><button class="btn primary" type="button" id="spsave">Save</button>'
-    + '<span class="msg" id="spmsg"></span></div><p class="note" id="sprelabel">' + esc(relabelText(d)) + "</p>";
-  clearTimeout(spTimer); if (d.reclassify_pending) spTimer = setTimeout(() => { if ($("species")) loadSpecies(); }, 3000);
-  $("spsave").onclick = async () => { const msg = $("spmsg"), off = window.chfSpecies.off(box);
+    + '<form id="spform" data-unsaved>' + window.chfSpecies.html(d)
+    + '<div class="row"><button class="btn primary" type="submit" id="spsave">Save</button>'
+    + '<span class="msg" id="spmsg"></span></div></form><p class="note" id="sprelabel">' + esc(relabelText(d)) + "</p>";
+  clearTimeout(spTimer); if (d.reclassify_pending) spTimer = setTimeout(speciesAgain, 3000);
+  $("spform").onsubmit = async e => { e.preventDefault(); const msg = $("spmsg"), off = window.chfSpecies.off(box);
     if (JSON.stringify(off) === JSON.stringify(window.chfSpecies.offNow(d))) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     msg.textContent = "";
     try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}, btn: $("spsave"), ok: "Animals saved: relabeling your photos"}); await loadSpecies(); }

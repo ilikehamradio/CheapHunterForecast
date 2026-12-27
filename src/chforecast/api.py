@@ -858,7 +858,8 @@ def create_app(service) -> FastAPI:
                 r = c.execute("SELECT note, lat, lon, rut_peak, rut_source, rut_preset, rut_region FROM properties "
                               "WHERE property_id = ?", (pl.property_id,)).fetchone()
                 d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"], rut=rut_out(r, pl),
-                         default=pl.property_id == places.DEFAULT_PROPERTY)
+                         default=pl.property_id == places.DEFAULT_PROPERTY,
+                         location_from=pl.source)        # own, default (the server's), cameras or null (none to use)
                 d["delete_blocked"] = why_not_delete(c, pl.property_id)
             out.append(d)
         return out

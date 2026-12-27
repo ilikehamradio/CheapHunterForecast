@@ -475,6 +475,8 @@ class Service:
         self.last_learn = {"at": db.now_local(self.settings.zone), **res}
         if res["trained"]:
             self._remember_heads()
+            with con:
+                db.set_meta(con, recheck.TRAINED_META, clf.fingerprint)
             self.request_reclassify()                 # a new head: the worker relabels every box (_apply_head)
         elif teach.has_embedder(clf):
             recheck.request(con, recheck.EVERY, "Checking your photos again with what you taught it",
@@ -1277,12 +1279,14 @@ class Service:
         changed = False
         if self._reclassify_wanted.is_set():
             self._reclassify_wanted.clear()
+            # trained by the server itself after a fix: the photos beside a fix stay as they are (recheck.beside_fixes)
+            trained = db.get_meta(con, recheck.TRAINED_META) == fp
             mask = json.dumps(getattr(clf, "species_off", []))
             job = self.jobs.begin("relabel", "Updating animal labels",
                                   con.execute("SELECT count(*) FROM embeddings").fetchone()[0])
             try:
-                res = teach.reclassify(con, clf, known=known, foreign=foreign,
-                                       on_progress=lambda d, n: job.update(d, n))
+                res = recheck.relabel(con, clf, self.settings, known=known, foreign=foreign, trained=trained,
+                                      on_progress=lambda d, n: job.update(d, n))
                 with con:
                     db.set_meta(con, SPECIES_META, mask)
                     db.set_meta(con, teach.LABELS_META, fp)
@@ -1301,7 +1305,7 @@ class Service:
         try:
             while (not self._stop.is_set() and pipeline.next_queued(con, self.storages.skip()) is None
                    and not self._reclassify_wanted.is_set()):
-                done = teach.backfill(con, self.storages, clf, self.settings, failed=self._backfill_failed,
+                done = teach.backfill(con, self.storages, recheck.OnItsOwn(clf), self.settings, failed=self._backfill_failed,
                                       known=known, foreign=foreign)
                 if not done:
                     break

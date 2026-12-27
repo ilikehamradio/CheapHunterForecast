@@ -522,7 +522,7 @@ def future_note(rows: list[dict]) -> str | None:
     names = ", ".join(r["name"] for r in rows[:3]) + (" and others" if len(rows) > 3 else "")
     newest = max(r["newest"] for r in rows)[:10]
     return (f"{n} photo{'s' if n != 1 else ''} from {names} {'are' if n != 1 else 'is'} dated in the future "
-            f"(as late as {newest}): that camera's clock is wrong. They're left out of the forecast. Set the date "
+            f"(as late as {newest}): that camera's clock is wrong. They're left out of the forecast and Patterns. Set the date "
             "and time on the camera; to move the photos it already took, use Offset in Settings > Cameras & "
             "properties > Cameras > Photo times wrong?")
 
