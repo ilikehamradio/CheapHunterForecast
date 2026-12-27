@@ -105,23 +105,37 @@ function dayCaption(o) {
   const noPhotos = o.photos ? "" : "Photos aren’t shared with this key.";
   const pick = "Pick any day on the calendar to see its " + what + ".";
   const why = o.auto === "today" ? "Today is picked to start. " + pick
-    : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + what + ". " + pick : "";
-  // with All, the heading starts with the picked animal's visits (o.cal: counted as on the calendar, a buck and a doe that
-  // came together once), then the rest, adding up to All: "2 deer visits · 1 other animal visit"
+    : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + (o.all ? "" : o.noun + " ") + what + ". " + pick : "";
+  // with All, the heading starts with the deer visits (o.cal: counted as on the calendar, a buck and a doe that came
+  // together once), then the rest, adding up to All: "2 deer visits · 1 other animal visit"
   const allHead = () => o.cal == null ? visits(o.n) + ", all animals"
     : (o.cal ? o.cal + " " + o.noun + " visit" + (o.cal === 1 ? "" : "s") : "No " + o.noun + " visits")
       + (o.others ? " · " + o.others + " other animal visit" + (o.others === 1 ? "" : "s") : "");
   if (o.n) return {title, head: o.all ? allHead() : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
-  if (o.others) return {title, head: "No " + o.noun + " " + what + " found for " + o.day,
-    note: join("Other animals were spotted that day: pick All or one of them above to see their " + what + ".", noPhotos)};
+  const nothing = "The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.";
+  if (!o.all) return {title, head: "No " + o.noun + " on this day", note: join(o.others ? "Other animals were spotted that day." : nothing, noPhotos)};
   return {title, head: "No " + (o.photos ? "animal photos" : "visits") + " found for " + o.day,
-    note: join("The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.", noPhotos)};
+    note: join(nothing, noPhotos)};
 }
 // One day's visits as the calendar counts them, oldest first: [visit, group, kinds of deer]. Each "All deer" visit is
 // one card; the kinds of deer seen in it are the kinds' own visits that start inside it at one of its cameras (a buck
 // and a doe that came together: ["buck", "doe"]). A visit with one kind uses that kind's own visit (its photo, its
 // "Probably buck"). Other animals' visits as they are. Without an "All deer" list, every kind's visits on their own.
 // log, groups: the season data's (S.log, S.groups); DEER_KINDS: the kinds of deer; d: "YYYY-MM-DD".
+// an animal's name inside a sentence ("7 doe visits", "No doe on this day"); deer of unknown sex never read as all deer
+const animalWord = name => /^deer \(sex unknown\)$/i.test(String(name).trim()) ? "unknown-sex deer" : animalNoun(name);
+// which chips fit in so many rows of width px (their places, in order), leaving room for a "More" chip when some
+// don't; the picked one is always among them. No layout (every width 0): all of them. The app's chipsThatFit is the same.
+function chipsThatFit(widths, width, gap, rows, more, picked) {
+  const rowsOf = ws => { let r = 1, x = 0; for (const w of ws) { if (x && x + gap + w > width + 0.5) { r++; x = w; } else x += (x ? gap : 0) + w; } return r; };
+  const all = widths.map((_, i) => i);
+  if (rowsOf(widths) <= rows) return all;
+  for (let n = widths.length - 1; n > 0; n--) {
+    const idx = picked >= n ? all.slice(0, n).concat(picked) : all.slice(0, n);
+    if (rowsOf(idx.map(i => widths[i]).concat(more)) <= rows) return idx;
+  }
+  return picked > 0 ? [0, picked] : [0];
+}
 function dayUnits(log, groups, DEER_KINDS, d) {
   const on = g => onDay(log, g, d), out = [];
   const kinds = DEER_KINDS.filter(g => own(log, g)), deer = own(log, "deer_all") ? on("deer_all") : null;
@@ -343,6 +357,6 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
-root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort, own, bare};
 })(typeof window !== "undefined" ? window : globalThis);

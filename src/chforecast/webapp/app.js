@@ -50,10 +50,11 @@ let S = null, F = null, ST = null, CFG = null, LOADED_AT = null, photoCheck = nu
 let GUEST = null;
 const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);
 let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
-// the Season log's day panel: dayPicked once a day is clicked on the calendar (until then the page picks the newest
-// day with a visit); dayMode is what its photos show: "all" animals (the All pill), "one" (the animal picker's),
-// "all" again with each day opened (and at first), "one" once the animal picker or a chip is used.
-let dayPicked = false, dayMode = "all";
+// the Season log's day panel: dayPicked once a day is clicked on the calendar or an animal is picked (until then the
+// page picks the newest day with a visit; dayAuto says which: "today" or "latest"). logAnimal is the season log's own
+// pick under "Animals spotted" ("all", or one animal), apart from the animal picker at the top: the calendar's numbers,
+// its sentence and colors, the day below and the ranges follow it, and it stays through other days, months and ranges.
+let dayPicked = false, dayAuto = "", logAnimal = "all", logAnimalName = "", chipsOpen = false;
 const galleryShown = chfPlain.bare();          // by animal group (a label: never a plain object, see plain.js)
 
 // "now" in the server's time zone, as wall-clock UTC millis
@@ -178,7 +179,7 @@ function bindPicker(root) {
   root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   const m = root.querySelector("#more"); if (m) m.onchange = () => { if (m.value) setAnimal(m.value); };
 }
-function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }
+function setAnimal(a) { animal = a; renderReport(); }
 
 // ------------------------------------------------------------------ today
 function renderToday() {
@@ -709,71 +710,115 @@ let calMonth = null, calFocus = null;
 // (the cameras saw a person, or a trip you logged: a card pull, a refill, a check). No camera mark: the count already
 // says there are photos.
 const PTAG = '<span class="ptag">people</span>';
-function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) { const d = v[0].slice(0, 10); (byDay[d] = byDay[d] || []).push(v); } return byDay; }
-// every animal's visits per day (All deer repeats its kinds: left out, as in the day panel), and how many of them
-// have a photo this viewer may see (a share key without the photos scope gets none: the server sends no photo ids)
-function anyIndex() { const n = {}, ph = {};
-  for (const g of S.groups) { if (g === "deer_all") continue;
-    for (const v of S.log[g] || []) { const d = v[0].slice(0, 10); n[d] = (n[d] || 0) + 1; if (v[4] != null) ph[d] = (ph[d] || 0) + 1; } }
+// visits per day as the calendar counts them, and how many of them have a photo this viewer may see (a share key without
+// the photos scope gets none: the server sends no photo ids). g "all": every animal (a buck and a doe that came
+// together are one visit: dayUnits), else that animal's own visits
+function logCounts(g) { const n = chfPlain.bare(), ph = chfPlain.bare(), add = (d, v) => { n[d] = (n[d] || 0) + 1; if (v[4] != null) ph[d] = (ph[d] || 0) + 1; };
+  if (g !== "all") { (Object.hasOwn(S.log, g) ? S.log[g] || [] : []).forEach(v => add(v[0].slice(0, 10), v)); return {n, ph}; }
+  const ds = new Set(); for (const k of S.groups) for (const v of S.log[k] || []) ds.add(v[0].slice(0, 10));
+  ds.forEach(d => dayUnits(d).forEach(([v]) => add(d, v)));
   return {n, ph}; }
+// the picked animal inside a sentence ("doe"), and "Animals spotted" for a period: All, then each animal with its visits
+// (per: {group: visits}), most first; the picked one is there even with 0. At most two rows, the rest behind "More"
+const logWord = () => logAnimal === "all" ? "animal" : chfPlain.animalWord(logAnimalName);
+const ALLBTN = '<div class="row allrow"><button type="button" class="btn" data-lg="all">All animals</button></div>';
+function animalChips(per, all, period) {
+  const xs = Object.entries(per).sort((a, b) => b[1] - a[1]); if (logAnimal !== "all" && !per[logAnimal]) xs.push([logAnimal, 0]);
+  const chip = (g, l) => '<button type="button" class="chip" data-lg="' + esc(g) + '" aria-pressed="' + (logAnimal === g) + '">' + esc(l) + "</button>";
+  return '<div class="animals" role="group" aria-label="Animals spotted in ' + esc(period) + '"><span class="lbl">Animals spotted:</span><div class="chips daychips">'
+    + chip("all", "All " + all) + xs.map(([g, n]) => chip(g, (g === logAnimal ? logAnimalName : nameOf(g)) + " " + n)).join("")
+    + '<button type="button" class="chip" data-lgmore aria-expanded="' + chipsOpen + '">' + (chipsOpen ? "Less" : "More") + "</button></div></div>";
+}
+function fitChips(root) {
+  root.querySelectorAll(".animals .chips").forEach(box => {
+    const cs = [...box.querySelectorAll("[data-lg]")], more = box.querySelector("[data-lgmore]"); if (!box.clientWidth) return;
+    cs.concat(more).forEach(c => c.hidden = false);
+    const w = c => c.getBoundingClientRect().width, gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+    const fit = chfPlain.chipsThatFit(cs.map(w), box.clientWidth, gap, 2, w(more), cs.findIndex(c => c.dataset.lg === logAnimal)), rest = cs.length - fit.length;
+    if (!chipsOpen) cs.forEach((c, i) => c.hidden = !fit.includes(i));
+    more.hidden = !rest; more.setAttribute("aria-label", chipsOpen ? "Show fewer animals" : "Show " + rest + " more animals");
+  });
+}
+addEventListener("resize", () => fitChips($("log")));
+function pickLogAnimal(g) {
+  if (g === logAnimal) return;
+  logAnimal = g; logAnimalName = g === "all" ? "" : nameOf(g); rangeShown = RPAGE;
+  if (selDay) { dayPicked = true; dayAuto = ""; }     // the day shown stays, now that an animal was picked for it
+  renderLog();
+  // drawn again: the keyboard stays on the animal picked
+  if (document.activeElement === document.body) { const c = $("log").querySelector((logView === "range" ? "#rangecard" : "#cal") + ' .animals [aria-pressed="true"]'); if (c) c.focus({preventScroll: true}); }
+}
+function bindChips(root) {
+  root.querySelectorAll("[data-lg]").forEach(b => b.onclick = () => pickLogAnimal(b.dataset.lg));
+  root.querySelectorAll("[data-lgmore]").forEach(b => b.onclick = () => { chipsOpen = !chipsOpen; renderLog(); });
+  fitChips(root);
+}
 function renderLog() {
   if (!$("cal")) return;    // a shared view without activity
   // a picked property or camera with nothing yet says so, with the way back (not "no photos processed" on a busy server)
-  if (!S.first && picked()) { logShow(false); morph($("logsum"), ""); morph($("cal"), '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>");
+  if (!S.first && picked()) { logShow(false); morph($("cal"), '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>");
     showAllButtons($("cal")); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
-  if (!S.first) { logShow(false); morph($("logsum"), ""); morph($("cal"), '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons())); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  if (!S.first) { logShow(false); morph($("cal"), '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons())); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   // a range of days as one list (Last 14 days to start), or the calendar below
   logShow(true);
   if (logView === "range") { renderRange(); return; }
   $("daycard").hidden = false;
-  const C = window.chfPlain.CAL, byDay = logIndex(), A = anyIndex(), tIso = iso(today()), R = C.calRange(S.first, S.last, tIso);
+  const C = window.chfPlain.CAL, A = logCounts("all"), L = logAnimal === "all" ? A : logCounts(logAnimal), tIso = iso(today()), R = C.calRange(S.first, S.last, tIso);
   const covered = new Set(Object.keys(S.days).filter(d => S.days[d][0] > 0)), withData = new Set();
   covered.forEach(d => withData.add(C.monthOf(d))); Object.keys(A.n).forEach(d => withData.add(C.monthOf(d)));
   if (calMonth == null || calMonth < R.min || calMonth > R.max) calMonth = Math.min(R.max, Math.max(R.min, C.monthOf(tIso)));
   const m = calMonth, thisM = C.monthOf(tIso), mName = C.monthName(m), weeks = C.monthWeeks(m), photos = can("photos");
   const pdays = {}; for (const e of PEOPLE) { const d = iso(e); (pdays[d] = pdays[d] || []).push(e); }
-  const mx = Math.max(1, ...Object.values(byDay).map(x => x.length));   // the whole season's: a color means the same in every month
+  const mx = Math.max(1, ...Object.values(L.n));   // the picked animal's, over the whole season: a color means the same in every month
   // the day the panel shows: the one clicked while its month is shown; else the month's start day (today, or the
   // latest day with photos), which the panel names as picked to start
-  let auto = "";
-  if (!dayPicked || !selDay || C.monthOf(selDay) !== m) { const s = C.startDay(m, tIso, new Set(Object.keys(A.n)), covered); selDay = s.day; auto = s.auto; dayPicked = false; }
-  // the month's summary: visits, days the cameras were on, busiest day and week (weeks with 4+ days of 12+ camera hours)
-  let visits = 0, seen = 0, covDays = 0, best = null; const wk = [];
+  if (!dayPicked || !selDay || C.monthOf(selDay) !== m) {
+    let s = C.startDay(m, tIso, new Set(Object.keys(L.n)), covered);
+    // none of the picked animal this month: the day All would open on, which says there's none of it
+    if (!s.auto && logAnimal !== "all") s = {day: C.startDay(m, tIso, new Set(Object.keys(A.n)), covered).day, auto: ""};
+    selDay = s.day; dayAuto = s.auto; dayPicked = false; }
+  // the month's summary: the picked animal's visits, the days a camera was on (a visit means one was),
+  // busiest day and week (weeks with 4+ days of 12+ camera hours)
+  let visits = 0, seen = 0, covDays = 0, best = null, all = 0; const wk = [], per = chfPlain.bare();
   for (const w of weeks) { let c = 0, cd = 0;
-    for (const d of w) { if (!d) continue; const n = (byDay[d] || []).length; visits += n;
-      if (day(d)[0] > 0) { covDays++; if (n) seen++; } if (day(d)[0] >= 12) { cd++; c += n; } if (n && (!best || n > best[1])) best = [d, n]; }
+    for (const d of w) { if (!d) continue; const n = L.n[d] || 0; visits += n; if (n) seen++; all += A.n[d] || 0;
+      for (const g of S.groups) { if (g === "deer_all") continue; const k = chfPlain.onDay(S.log, g, d).length; if (k) per[g] = (per[g] || 0) + k; }
+      if (day(d)[0] > 0 || A.n[d]) covDays++; if (day(d)[0] >= 12) { cd++; c += n; } if (n && (!best || n > best[1])) best = [d, n]; }
     wk.push([w, c, cd]); }
-  const bw = wk.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0], noun = animal === "deer_all" ? "deer" : esc(nameOf(animal).toLowerCase());   // "deer visits", never the filter's name
-  morph($("logsum"), !visits && !covDays ? "No photos found in <b>" + mName + "</b>."
-    : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on <b>" + seen + "</b> of " + covDays + " days the cameras were on in <b>" + mName + "</b>"
+  const bw = wk.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
+  const noun = esc(logWord()), of = (covDays === 1 ? "the one day" : "the " + covDays + " days") + " a camera was on in <b>" + mName + "</b>";
+  const sum = !covDays ? "No photos found in <b>" + mName + "</b>." : !visits ? "No " + noun + " visits on " + (covDays === 1 ? "" : "any of ") + of
+    : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on " + (covDays === 1 ? "" : "<b>" + seen + "</b> of ") + of
       + (best ? " · busiest day: <b>" + fmtDay(pt(best[0] + "T00:00")) + "</b> (" + best[1] + ")" : "")
-      + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : ""));
+      + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : "");
   // the month and year pickers, ‹ ›, and the way back to this month (the cameras: the page's one "Cameras:" picker at the top)
   const opt = (v, l, dis, sel) => '<option value="' + v + '"' + (sel ? " selected" : "") + (dis ? " disabled" : "") + ">" + l + "</option>";
   const y = Math.floor(m / 12), years = []; for (let k = Math.floor(R.min / 12); k <= Math.floor(R.max / 12); k++) years.push(k);
   const yHas = k => [...withData].some(x => Math.floor(x / 12) === k), what = photos ? "photos" : "visits";
   $("logtitle").textContent = "Season log: " + what + " by day";
-  let h = '<h3 class="calhead">' + (TOUCH() ? "Tap" : "Click") + " a day to see its " + what + "</h3>"
-    + '<div class="calnav" role="group" aria-label="Month to show"><div class="calrow">'
+  let h = '<div class="calnav" role="group" aria-label="Month to show"><div class="calrow">'
     + '<button type="button" class="btn calstep" data-step="-1" aria-label="Previous month" title="Previous month"' + (m <= R.min ? " disabled" : "") + ">‹</button>"
     + '<select id="calmonth" aria-label="Month">' + C.MONTHS.map((nm, i) => { const k = y * 12 + i, out = k < R.min || k > R.max; return opt(k, nm + (out || withData.has(k) ? "" : " (none)"), out, k === m); }).join("") + "</select>"
     + '<select id="calyear" aria-label="Year">' + years.map(k => opt(k, k + (yHas(k) ? "" : " (none)"), false, k === y)).join("") + "</select>"
     + '<button type="button" class="btn calstep" data-step="1" aria-label="Next month" title="Next month"' + (m >= R.max ? " disabled" : "") + ">›</button></div>"
-    + (m === thisM ? '<span class="calnow">This month</span>' : '<button type="button" class="btn" id="calthis">Back to this month</button>') + "</div>";
+    + (m === thisM ? '<span class="calnow">This month</span>' : '<button type="button" class="btn" id="calthis">Back to this month</button>') + "</div>"
+    // right under the month: everything below it is about the animal picked here
+    + (all || logAnimal !== "all" ? animalChips(per, all, mName) : "")
+    + '<h3 class="calhead">' + (TOUCH() ? "Tap" : "Click") + " a day to see its " + what + '</h3><p class="logsum" id="logsum">' + sum + "</p>";
   h += '<table class="cal" role="grid" aria-label="' + esc(mName) + ", " + (photos ? "photos" : "visits") + ' by day"><thead><tr>'
     + MON.map(x => '<th scope="col">' + x + "</th>").join("") + "</tr></thead><tbody>";
   const focusDay = selDay && C.monthOf(selDay) === m ? selDay : weeks.flat().find(d => d && d <= tIso);
   for (const [w] of wk) { h += "<tr>";
     for (const d of w) {
       if (!d) { h += '<td class="out"></td>'; continue; }
-      const t = pt(d + "T00:00"), cov = day(d)[0], n = (byDay[d] || []).length, ph = A.ph[d] || 0, isT = d === tIso, future = d > tIso;
-      const q = n ? Math.max(1, Math.min(5, Math.ceil(5 * n / mx))) : 0, cls = future ? "fut" : cov === 0 && !n ? "nocov" : "hq" + q;
-      const said = fmtDay(t) + (isT ? " (today)" : "") + ": " + (future ? "still to come" : n + " " + nameOf(animal).toLowerCase() + " visit" + (n === 1 ? "" : "s")
-        + (ph ? " · " + ph + " photo" + (ph === 1 ? "" : "s") : "") + (cov === 0 && !n && !A.n[d] ? " · no photos for 3 days or more around it" : cov && cov < 24 ? " (camera likely on " + cov + " h)" : "")
+      const t = pt(d + "T00:00"), cov = day(d)[0], n = L.n[d] || 0, ph = L.ph[d] || 0, isT = d === tIso, future = d > tIso;
+      const q = n ? Math.max(1, Math.min(5, Math.ceil(5 * n / mx))) : 0, off = cov === 0 && !A.n[d], cls = future ? "fut" : off ? "nocov" : "hq" + q;
+      const said = fmtDay(t) + (isT ? " (today)" : "") + ", " + (future ? "still to come" : n + " " + logWord() + " visit" + (n === 1 ? "" : "s")
+        + (ph ? " · " + ph + " photo" + (ph === 1 ? "" : "s") : "") + (off ? " · no photos for 3 days or more around it" : cov && cov < 24 ? " (camera likely on " + cov + " h)" : "")
         + (pdays[d] ? " · someone was at the camera" : ""));
       h += '<td role="gridcell" class="cd ' + cls + (d === selDay ? " sel" : "") + (isT ? " now" : "") + '" data-d="' + d + '" tabindex="' + (d === focusDay ? 0 : -1) + '"'
         + (future ? ' aria-disabled="true"' : ' aria-selected="' + (d === selDay) + '"') + ' aria-label="' + esc(said) + '" title="' + esc(said) + '">'
-        + '<span class="dn">' + +d.slice(8) + "</span>" + (n ? '<span class="cn">' + n + "</span>" : "") + (pdays[d] ? PTAG : "") + "</td>"; }
+        + '<span class="dn">' + +d.slice(8) + "</span>" + (n ? '<span class="cn">' + n + "</span>" : future || off ? "" : '<span class="cn zero">0</span>') + (pdays[d] ? PTAG : "") + "</td>"; }
     h += "</tr>"; }
   h += "</tbody></table>";
   const lo = q => Math.floor(mx * (q - 1) / 5) + 1, keys = [];
@@ -782,15 +827,15 @@ function renderLog() {
   // day's outline need no key: the card beside the calendar names the day it shows)
   h += '<div class="legend2"><span>Visits that day (red = busiest):</span>' + keys.join("") + "</div>"
     + '<p class="note calkey">' + (GUEST ? "" : "<span>" + PTAG + " = someone was at the camera</span>")
-    + '<span><i class="nocovkey"></i> Gray = no photos those days</span></p>';
-  morph($("cal"), h);
-  const go = k => { calMonth = Math.min(R.max, Math.max(R.min, k)); dayPicked = false; dayMode = "all"; renderLog(); };
+    + '<span><i class="nocovkey"></i> Gray = no photos those days</span><span><span class="zerokey">0</span> = camera on, no ' + (logAnimal === "all" ? "animals" : noun) + "</span></p>";
+  morph($("cal"), h); bindChips($("cal"));
+  const go = k => { calMonth = Math.min(R.max, Math.max(R.min, k)); dayPicked = false; renderLog(); };
   $("cal").querySelectorAll("[data-step]").forEach(b => b.onclick = () => { calFocus = b.dataset.step; go(m + +b.dataset.step); });
   $("calmonth").onchange = e => { calFocus = "calmonth"; go(+e.target.value); };
   $("calyear").onchange = e => { calFocus = "calyear"; go(+e.target.value * 12 + m % 12); };
   if ($("calthis")) $("calthis").onclick = () => { calFocus = "1"; go(thisM); };
   const cells = [...$("cal").querySelectorAll("td.cd")], at = d => cells.find(x => x.dataset.d === d);
-  cells.forEach(td => { const pick = () => { if (td.classList.contains("fut")) return; calFocus = "day"; selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog(); };
+  cells.forEach(td => { const pick = () => { if (td.classList.contains("fut")) return; calFocus = "day"; selDay = td.dataset.d; dayPicked = true; dayAuto = ""; renderLog(); };
     td.onclick = pick;
     td.onkeydown = e => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); return; }
@@ -804,7 +849,7 @@ function renderLog() {
   else if (f === "calmonth" || f === "calyear") $(f).focus({preventScroll: true});
   else if (f) { const b = $("cal").querySelector('[data-step="' + f + '"]:not(:disabled)') || $("calmonth"); b.focus({preventScroll: true}); }
   if (!selDay) { renderNoMonth(m, withData, R, go); return; }
-  renderDay(selDay, byDay, pdays, auto, C.MONTHS[m % 12]);
+  renderDay(selDay, pdays, dayAuto, C.MONTHS[m % 12]);
 }
 // ------------------------------------------------------------------ season log: a range of days as one list
 // The Season log always opens on Last 14 days (the app's the same): the animals spotted in the range, counted in
@@ -812,7 +857,7 @@ function renderLog() {
 // calendar. Last 7 and 30 days, the whole season, Custom (From and To) and the calendar are a click each. Nothing is
 // remembered; the view goes in the address (?range=30, ?view=calendar), so a link or a reload opens it.
 const RANGE = window.chfPlain.RANGE, RPAGE = 24;
-let logView = "range", logRange = "14", logCustom = {}, rangeGroup = "all", rangeShown = RPAGE, rangeObs = null;
+let logView = "range", logRange = "14", logCustom = {}, rangeShown = RPAGE, rangeObs = null;
 (() => { const v = RANGE.parseView(new URLSearchParams(location.search)); logView = v.view; logRange = v.range; logCustom = v.custom; })();
 const rangeSpanNow = () => RANGE.rangeSpan(logRange, iso(today()), S.first, S.last, logCustom);
 // the switch (drawn once, then only its pressed state changes: the button clicked keeps the keyboard), Custom's dates,
@@ -820,7 +865,7 @@ const rangeSpanNow = () => RANGE.rangeSpan(logRange, iso(today()), S.first, S.la
 function logShow(on) {
   const v = $("logview"), c = $("logcustom"), range = on && logView === "range";
   v.hidden = !on; c.hidden = !(range && logRange === "custom");
-  $("logwrap").hidden = range; $("logsum").hidden = range; $("rangecard").hidden = !range;
+  $("logwrap").hidden = range; $("rangecard").hidden = !range;
   if (!on) return;
   if (!v.children.length) {
     const chip = (id, label) => '<button type="button" class="chip" data-view="' + id + '">' + label + "</button>";
@@ -849,8 +894,10 @@ function showLogInAddress() {
   } catch (e) { /* an address the browser won't take: the view still shows */ }
 }
 // a day on the calendar (its month, that day picked): from a range's "See this day", or the photo viewer's
-function seeDay(d, focus) {
-  logView = "calendar"; calMonth = window.chfPlain.CAL.monthOf(d); selDay = d; dayPicked = true; dayMode = "all"; calFocus = focus || null;
+// (keep: from the season log itself, so the animal picked there stays; from elsewhere it's every animal)
+function seeDay(d, focus, keep) {
+  if (!keep) { logAnimal = "all"; logAnimalName = ""; }
+  logView = "calendar"; calMonth = window.chfPlain.CAL.monthOf(d); selDay = d; dayPicked = true; dayAuto = ""; calFocus = focus || null;
   showLogInAddress(); renderLog();
 }
 function renderRange() {
@@ -861,24 +908,20 @@ function renderRange() {
     units.push([d, u]); deer += u.filter(x => x[2]).length;
     for (const g of S.groups) { if (g === "deer_all") continue; const n = chfPlain.onDay(S.log, g, d).length; if (n) per[g] = (per[g] || 0) + n; }
   }
-  const all = units.reduce((n, [, u]) => n + u.length, 0), spotted = Object.entries(per).sort((a, b) => b[1] - a[1]);
-  if (rangeGroup !== "all" && !per[rangeGroup]) rangeGroup = "all";
-  const g1 = rangeGroup, list = g1 === "all" ? units.flatMap(([, u]) => u.slice().reverse())
+  const all = units.reduce((n, [, u]) => n + u.length, 0);
+  const g1 = logAnimal, list = g1 === "all" ? units.flatMap(([, u]) => u.slice().reverse())
     : days.flatMap(d => chfPlain.onDay(S.log, g1, d).slice().reverse().map(v => [v, g1, DEER_KINDS.includes(g1) ? [g1] : null]));
   const shown = list.slice(0, rangeShown), words = RANGE.rangeWords(logRange);
   const visits = (k, w) => k + " " + (w || "") + "visit" + (k === 1 ? "" : "s");
   const hasDeer = S.groups.some(g => g === "deer_all" || DEER_KINDS.includes(g));
-  const head = g1 !== "all" ? nameOf(g1) + " · " + visits(list.length)
+  const head = g1 !== "all" ? (list.length ? logAnimalName + " · " + visits(list.length) : "No " + logWord() + " in " + words)
     : !hasDeer ? visits(all) + ", all animals" : (deer ? visits(deer, "deer ") : "No deer visits") + (all - deer ? " · " + visits(all - deer, "other animal ") : "");
   let h = '<div class="dayhead"><h3 id="rangetitle">' + esc(RANGE.fmtSpan(sp.from, sp.to, tIso)) + (selLabel() ? " · " + esc(selLabel()) : "") + "</h3></div>";
   if (!list.length && g1 === "all") {
     h += '<h4 class="rangeempty">No animal visits in ' + esc(words) + '</h4><p class="note">The cameras may have been running but caught no animals, or the latest photos haven’t been added yet.</p><div class="row">'
       + (logRange !== "season" ? '<button type="button" class="btn" data-view="season">Whole season</button>' : "") + '<button type="button" class="btn" data-view="calendar">Open the calendar</button></div>';
   } else {
-    h += '<div class="chips daychips" role="group" aria-label="Animals spotted in ' + esc(words) + '"><span class="lbl">Animals spotted:</span>'
-      + '<button type="button" class="chip" data-rg="all" aria-pressed="' + (g1 === "all") + '">All ' + all + "</button>"
-      + spotted.map(([g, n]) => '<button type="button" class="chip" data-rg="' + esc(g) + '" aria-pressed="' + (g1 === g) + '">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>"
-      + '<div class="daycap"><h4>' + headParts(head) + '</h4><p class="note">Newest first. ' + (photos ? (TOUCH() ? "Tap" : "Click") + " a photo to see it large." : "Photos aren’t shared with this key.") + "</p></div>";
+    h += animalChips(per, all, words) + '<div class="daycap"><h4>' + headParts(head) + "</h4>" + (list.length ? '<p class="note">Newest first. ' + (photos ? (TOUCH() ? "Tap" : "Click") + " a photo to see it large." : "Photos aren’t shared with this key.") + "</p>" : ALLBTN) + "</div>";
     const lst = [], byD = [];
     for (const x of shown) { const d = x[0][0].slice(0, 10); if (!byD.length || byD[byD.length - 1][0] !== d) byD.push([d, []]); byD[byD.length - 1][1].push(x); }
     h += byD.map(([d, xs]) => { const t = pt(d + "T00:00"), nm = fmtDay(t) + (d === tIso ? " (today)" : "");
@@ -894,8 +937,8 @@ function renderRange() {
 // the range card's buttons; the next page of cards as its end comes near (no click), "Show more" for keyboards
 function bindRange(lst) {
   const el = $("rangecard");
-  el.querySelectorAll("[data-rg]").forEach(b => b.onclick = () => { if (rangeGroup === b.dataset.rg) return; rangeGroup = b.dataset.rg; rangeShown = RPAGE; renderRange(); });
-  el.querySelectorAll("[data-see]").forEach(b => b.onclick = () => { seeDay(b.dataset.see); $("daycard").scrollIntoView({block: "start", behavior: "smooth"}); });
+  bindChips(el);
+  el.querySelectorAll("[data-see]").forEach(b => b.onclick = () => { seeDay(b.dataset.see, null, true); $("daycard").scrollIntoView({block: "start", behavior: "smooth"}); });
   el.querySelectorAll("[data-view]").forEach(b => b.onclick = () => pickLogView(b.dataset.view));
   bindShots(el, lst);
   const more = $("rangemore"), next = () => { rangeShown += RPAGE; renderRange(); };
@@ -1109,26 +1152,21 @@ const dayUnits = d => chfPlain.dayUnits(S.log, S.groups, DEER_KINDS, d);
 // the day heading's parts ("3 deer visits · 1 other animal visit"), each kept whole on
 // a narrow screen when it fits (.hp: inline-block), so a line never ends in the middle of "1 other animal visit"
 const headParts = s => s.split(" · ").map((p, i, a) => '<span class="hp">' + esc(p) + (i < a.length - 1 ? " ·" : "") + "</span>").join(" ");
-function renderDay(d, byDay, pdays, start, month) {
-  const t = pt(d + "T00:00"), vs = (byDay[d] || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), w = day(d), cov = w[0], s = sunOf(t);
-  // the animals spotted that day, every one, after All. Unless All is picked, the one matching the animal picker at the
-  // top is lit (each kind of deer for "All deer"); a click switches that picker, and the whole page follows it.
-  const lit = g => g === animal || (animal === "deer_all" && DEER_KINDS.includes(g));
-  const cameBy = S.groups.filter(g => g !== "deer_all")
-    .map(g => [g, (S.log[g] || []).filter(v => v[0].startsWith(d)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-  // All: every visit that day, counted the way the calendar counts. Deer come from "All deer": a buck and a doe that
-  // came together are one deer visit and one card ("Buck + Doe"), as on the calendar; the Buck and Doe pills still
-  // count it under each kind. Other animals: their own visits. [visit, its group, the kinds of deer in it]
-  const all = cameBy.length > 0 && dayMode === "all", units = dayUnits(d), total = units.length;
-  const shown = all ? units : vs.map(v => [v, null, null]);
+function renderDay(d, pdays, start, month) {
+  const t = pt(d + "T00:00"), w = day(d), cov = w[0], s = sunOf(t);
+  // the visits shown are the animal's picked under "Animals spotted" over the calendar. All: every visit that day,
+  // counted the way the calendar counts. Deer come from "All deer": a buck and a doe that came together are one deer
+  // visit and one card ("Buck + Doe"). [visit, its group, the kinds of deer in it]
+  const all = logAnimal === "all", units = dayUnits(d), total = units.length;
+  const shown = all ? units : chfPlain.onDay(S.log, logAnimal, d).slice().sort((a, b) => a[0] < b[0] ? -1 : 1).map(v => [v, null, null]);
   const per = [...Array(24)].map(() => 0); shown.forEach(([v]) => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
   const auto = AUTO(), fedDay = AF() && (auto === null || t >= auto);
   // the panel's title and the heading over the photos (plain.js): "Photos from Thu Dec 24 (today)"; "camera likely on"
   // is the server's guess from photo times (photos at least every 3 days), never a record of the camera being switched on
-  // the heading adds up to All: the picked animal's visits first (each deer visit once, as on the calendar), then the rest
-  const mine = units.filter(([, g, ks]) => g === animal || (ks && (animal === "deer_all" || ks.includes(animal)))).length, others = total - mine;
-  const cap = chfPlain.dayCaption({day: fmtDay(t), group: nameOf(animal), noun: animal === "deer_all" ? "deer" : nameOf(animal).toLowerCase(), all,
-    n: shown.length, cal: all ? mine : vs.length, auto: start, month, today: d === iso(today()), photos: can("photos"), others});
+  // under All the heading adds up: the deer visits first (each once, as on the calendar), then the rest
+  const deer = units.filter(([, , ks]) => ks).length, hasDeer = S.groups.some(g => g === "deer_all" || DEER_KINDS.includes(g));
+  const cap = chfPlain.dayCaption({day: fmtDay(t), group: logAnimalName, noun: all ? "deer" : logWord(), all,
+    n: shown.length, cal: hasDeer ? deer : null, auto: start, month, today: d === iso(today()), photos: can("photos"), others: all ? total - deer : total});
   let h = '<div class="dayhead"><h3>' + esc(cap.title) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera likely on " + cov + " of 24 hours" : "Camera likely on all day") : "No photos for 3 days or more around this day")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
@@ -1137,17 +1175,13 @@ function renderDay(d, byDay, pdays, start, month) {
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
     + '<div class="legend2"><span>Visits that hour: fewer<span class="ramp">' + [1, 2, 3, 4, 5].map(q => '<i class="hq' + q + '"></i>').join("") + '</span>more ·</span><span class="ltkey"></span><span>shooting light</span>' + (fedDay ? '<span><i class="dmark">▼</i> feeder drop</span>' : "") + "</div>";
-  if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Animals spotted that day"><span class="lbl">Animals spotted:</span>'
-    + '<button type="button" class="chip" data-all="1" aria-pressed="' + all + '" title="Show every animal’s visits that day">All ' + total + "</button>"
-    + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + esc(g) + '" aria-pressed="' + (!all && lit(g)) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
-  h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + headParts(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + "</div>";
+  h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + headParts(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + (all || shown.length ? "" : ALLBTN) + "</div>";
   const list = [];
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
-    return shotHtml(v, cap, list, g || animal, ks); }).join("") + "</div>";
-  setKeeping($("daycard"), h); $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
-  $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
+    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g || logAnimal) + "<br><small>" + esc(cams) + "</small>";
+    return shotHtml(v, cap, list, g || logAnimal, ks); }).join("") + "</div>";
+  setKeeping($("daycard"), h); $("daycard").querySelectorAll("[data-lg]").forEach(b => b.onclick = () => pickLogAnimal(b.dataset.lg)); bindShots($("daycard"), list);
 }
 
 // ------------------------------------------------------------------ patterns
@@ -1362,10 +1396,10 @@ function boxActs() {
   if ($("lbday")) $("lbday").hidden = !x.t;
 }
 if ($("lbday")) $("lbday").onclick = () => {
-  if (!BOX) return; const t = BOX.list[BOX.i].t; if (!t) return;
+  if (!BOX) return; const {t, g} = BOX.list[BOX.i]; if (!t) return;
   const d = t.slice(0, 10); closeBox(false);
   if (location.hash !== "#log") history.replaceState(null, "", "#log");
-  seeDay(d, "day"); $("log").scrollIntoView({block: "start"});
+  seeDay(d, "day", g === logAnimal); $("log").scrollIntoView({block: "start"});
 };
 // "Wrong animal?" in the viewer: the picker under the photo (fixanimal.js), for this photo's animals (the ones it was
 // shown as, when it came from a card). A tap closes it; the viewer stays on the photo and says what it counts as now,
