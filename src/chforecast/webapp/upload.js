@@ -93,6 +93,10 @@ async function send(id, file, onProgress, run) {
   } finally { clearTimeout(timer); if (x) run.xhrs.delete(x); }
 }
 
+// what happens to the new photos next: without the animal models they wait, and nothing is being checked yet
+const nextWords = info => info.detector_installed === false ? "The new photos are saved. They wait in line until the animal-spotting models are downloaded (Settings → Advanced → Detection models)."
+  : "The new photos are being checked for animals now: they show up here as they’re done.";
+
 function render(el, opts) {
   opts = opts || {};
   // Save to (several storages): the camera's own storage when it can take uploads, else the default storage, until
@@ -406,7 +410,7 @@ function render(el, opts) {
     let h = '<div class="banner' + (r.fatal || r.counts.failed ? " bad" : "") + ' upsum"><p><b>' + esc(summary(r.counts)) + ".</b>"
       + (left ? " " + plural(left, "photo wasn’t", "photos weren’t") + " sent." : "") + "</p>";
     if (r.fatal) h += '<p class="err">' + esc(r.fatal) + "</p>";
-    if (r.counts.added && !r.fatal) h += '<p class="note">The new photos are being checked for animals now: they show up here as they’re done.</p>';
+    if (r.counts.added && !r.fatal) h += '<p class="note">' + nextWords(INFO) + "</p>";
     if (r.slow) h += '<p class="note">The photos were slow to read. If they’re in a network or cloud folder (a NAS, a synced drive), copy them to this computer first, then upload them from there.</p>';
     if (r.failed.length) h += "<details><summary>Which ones didn’t upload</summary><ul>" + r.failed.slice(0, 50).map(x => "<li>" + esc(x.file.name) + (x.why ? ": " + esc(x.why) : "") + "</li>").join("") + "</ul></details>";
     const again = r.failed.map(x => x.file).concat(r.todo.slice(r.next));

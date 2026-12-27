@@ -89,9 +89,9 @@ function stepLocation() {
     + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" data-ll="lat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
     + '<p class="note">It’s saved for your first property too. Hunt more than one place? Each property gets its own location in Settings.</p>',
-    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>'
+    // the first step after the claim: there's nothing to go back to
+    '<button class="btn primary" type="button" id="snext">Save and continue</button>'
     + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>', true);
-  bindBack();
   $("srestore").onclick = stepRestore;
   if (geo) $("sgeo").onclick = () => { err(""); $("sgeo").disabled = true; $("sgeo").textContent = "Finding you…";
     navigator.geolocation.getCurrentPosition(p => { $("slat").value = round2(p.coords.latitude); $("slon").value = round2(p.coords.longitude); $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; },

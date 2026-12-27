@@ -3624,7 +3624,7 @@ window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
 async function signOutOwner(btn) {
   try { await api("web/api/logout", {method: "POST", body: {}, btn, ok: "Signed out of this browser"}); clearInterval(timer); showLogin(); } catch (err) { oops(err); }
 }
-function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }
+function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = (window.chfBackup && window.chfBackup.signInNote()) || (window.chfGuest && window.chfGuest.message()); if (m) $("loginerr").textContent = m; $("token").focus(); }
 // the sign-in's two choices only change the help under the box; the key itself decides what opens
 document.querySelectorAll('#loginform [name="who"]').forEach(r => r.onchange = () => {
   const friend = document.querySelector('#loginform [name="who"]:checked').value === "friend";
@@ -3632,7 +3632,7 @@ document.querySelectorAll('#loginform [name="who"]').forEach(r => r.onchange = (
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
   if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
-  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}, btn: sub(e), ok: null, toast: false}); $("token").value = ""; if (G) G.forget(); start(); }
+  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}, btn: sub(e), ok: null, toast: false}); $("token").value = ""; if (G) G.forget(); if (window.chfBackup) window.chfBackup.signInNote(true); start(); }
   catch (err) { $("loginerr").textContent = err.message === "signed out" ? "Wrong access key." : err.message; } };
 $("theme").onclick = () => { const d = document.documentElement, cur = d.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   n = cur === "dark" ? "light" : "dark"; d.dataset.theme = n; store.set("theme", n); };

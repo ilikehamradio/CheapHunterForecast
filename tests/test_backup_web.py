@@ -486,3 +486,22 @@ def test_serve_applies_a_pending_restore_first(svc, tmp_path, monkeypatch):
     with pytest.raises(Stop):
         cli.main(["serve"])
     assert seen["props"] == ["Main property", "River farm"]
+
+
+def test_restore_messages_are_whole_sentences_and_the_sign_in_says_which_key():
+    """A refusal's reason ends with a period before "Nothing on this server was changed."; and after a restore that
+    changes the key, the sign-in (which the page's own refreshes can bring up first) says which key to use."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js, app = (web / "backup.js").read_text(), (web / "app.js").read_text()
+    assert js.count('+ sentence(m) + " Nothing on this server was changed."') == 2 and '+ m + " Nothing' not in js
+    line = next(x for x in js.splitlines() if x.startswith("const sentence = "))
+    if shutil.which("node"):
+        out = subprocess.run(["node", "-e", line + 'console.log(sentence("it is damaged") + "|" + sentence("Try again!"))'],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        assert out == "it is damaged.|Try again!"
+    assert "if (b.token_changes) SIGN_IN = " in js and "the server this backup came from" in js
+    login = next(x for x in app.splitlines() if x.startswith("function showLogin()"))
+    assert "window.chfBackup.signInNote()" in login and "window.chfBackup.signInNote(true); start();" in app

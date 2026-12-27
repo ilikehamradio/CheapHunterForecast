@@ -77,6 +77,13 @@ def test_only_at_home_fills_in_the_home_address():
                    "loopback_none": "", "saved_web": ""}
 
 
+def test_first_step_has_no_back_button():
+    """There's nothing before it once the server is claimed: Back threw an error there, and Save and continue then
+    showed the same step again. The steps after it go back one."""
+    assert "backBtn()" not in body(SETUP, "stepLocation") and "bindBack()" not in body(SETUP, "stepLocation")
+    assert "backBtn()" in body(SETUP, "stepTz") and "bindBack()" in body(SETUP, "stepTz")
+
+
 def test_address_step_asks_where_the_phone_will_use_it():
     f = body(SETUP, "stepUrl")
     assert 'page("url", "Where will your phone use it?"' in f

@@ -16,6 +16,13 @@ const T = window.chfToast;
 const pwText = (e, again) => e.body && e.body.password === "needed" ? "This backup is protected with a password. Type it in “Backup password” and press " + again + " again."
   : e.body && e.body.password === "wrong" ? "That password isn’t right for this backup. Check it (it’s case-sensitive) and try again." : "";
 
+// the server's reason as a whole sentence, before another one
+const sentence = m => /[.!?]$/.test(m) ? m : m + ".";
+// after a restore that changes the admin access key, the sign-in says which key (app.js showLogin): its page's own
+// refreshes find themselves signed out, so the sign-in can show before the "Done" below is read
+let SIGN_IN = "";
+const signInNote = done => { if (done) SIGN_IN = ""; return SIGN_IN; };   // done: signed in, so it's not said again
+
 function downloadHtml() {
   return '<h4>Download a backup</h4>'
     + '<p class="note">One file with everything this server knows: settings, properties, cameras, visits and forecasts, share keys, the admin access key your app is paired with, your storage sign-ins, and what you taught it. <b>Not included:</b> your photos (they stay where they are) and the detection models (download them again with one button under Detection models).</p>'
@@ -100,7 +107,7 @@ function bindMerge(el) {
     msg.textContent = "Uploading… 0%";
     let j;
     try { j = await upload(f, $("mgpass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the file and comparing its photos with this server’s…"; },
-      "web/api/admin/merge/check", false, $("mggo"), null, (m, e) => pwText(e, "Check the file") || "Couldn’t check the file: " + m + " Nothing on this server was changed."); }
+      "web/api/admin/merge/check", false, $("mggo"), null, (m, e) => pwText(e, "Check the file") || "Couldn’t check the file: " + sentence(m) + " Nothing on this server was changed."); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("mgpass").focus(); return; }
     $("mgpass").value = ""; msg.textContent = "";
     showPreview(j);
@@ -219,16 +226,17 @@ function bindRestore(el, opts) {
     msg.textContent = "Uploading… 0%";
     let b;
     try { b = await upload(f, $("rspass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the backup…"; }, null, true, $("rsgo"),
-      "The backup checks out", (m, e) => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + m + " Nothing on this server was changed.")); }
+      "The backup checks out", (m, e) => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + sentence(m) + " Nothing on this server was changed.")); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("rspass").focus(); return; }
     $("rspass").value = ""; $("rsgo").disabled = true;
     const signin = b.token_changes ? " Afterward, sign in with the admin access key of the server this backup came from." : "";
     if (!b.restarting) { msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restart the server to finish (in Portainer: Containers → cheaphunter-forecast → Restart)." + signin; return; }
     msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restoring: the server is restarting, and this page reloads by itself in a moment." + signin;
+    if (b.token_changes) SIGN_IN = "The server is running with the backup. Sign in with the admin access key of the server this backup came from.";
     if (opts.onRestored) opts.onRestored(b);
     waitForRestart(msg, b.token_changes);
   }
 }
 
-window.chfBackup = {render};
+window.chfBackup = {render, signInNote};
 })();
