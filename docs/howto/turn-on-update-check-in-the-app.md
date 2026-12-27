@@ -10,7 +10,7 @@ disclaimers: privacy
 ---
 Admin access key only.
 
-1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right.
+1. In the app, tap **Forecast** on the map's toolbar, then the menu (**☰**) at the top right, then **Server**.
 2. Under **Server tools**, turn **Check for new versions** on or off. It's the server's own setting: the same as **Settings → Status →
    Updates** in the web app. Off by default.
 3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of

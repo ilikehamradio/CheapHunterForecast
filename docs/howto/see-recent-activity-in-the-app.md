@@ -1,6 +1,6 @@
 ---
 title: See the last 14 days, any range and the season log in the app
-summary: Further down the app's Forecast screen, the Season log opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.
+summary: In the app, tap Forecast, the menu (☰) at the top right, then Season log: it opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.
 keywords: season log, last 14 days, last 7 days, last 30 days, whole season, custom, date range, recent activity, app, sightings, visits, photos in app, android
 synonyms: what came in this week on my phone, sightings on phone, see photos in the app, app season log, recent visits, recent activity
 section: The CheapHunter app
@@ -8,7 +8,7 @@ order: 30
 image: app-activity.webp
 disclaimers: activity-sharing, live-locations, photos-sharing
 ---
-1. On the app's Forecast screen, scroll to **Activity** and tap **Season log**.
+1. On the app's Forecast screen, tap the menu (**☰**) at the top right, then **Season log**.
 2. It opens on **Last 14 days**: the animals spotted over the last two weeks, counted in visits like the calendar,
    then each visit newest first, under its day. **See this day** opens that day on the calendar.
 3. For other days, tap **Last 7 days**, **Last 30 days**, **Whole season** or **Custom** (pick **From** and **To**;

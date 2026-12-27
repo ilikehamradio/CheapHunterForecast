@@ -185,14 +185,15 @@ function upload(file, pw, onProgress, url, confirm, btn, ok, plain) {
   return T.send(url || "web/api/admin/restore", {method: "POST", raw: file, headers, progress: onProgress, btn, ok, plain, timeout: 0});
 }
 
-async function waitForRestart(msg, signIn) {
-  // the server stops (health fails), then comes back; then reload, or first say to sign in with the restored token
+async function waitForRestart(msg, signIn, run) {
+  // the server stops (health fails), then comes back; then reload, or first say to sign in with the restored token. A
+  // restart too quick to be seen failing shows as another run (health says which; run: the one that took the backup)
   let down = false; const t0 = Date.now();
   while (Date.now() - t0 < 180000) {
     await sleep(1500);
-    let ok = false; try { await T.send("api/v1/health", {cache: "no-store", response: true}); ok = true; } catch (e) { ok = false; }
+    let ok = false, now = ""; try { const h = await T.send("api/v1/health", {cache: "no-store"}); ok = true; now = h && h.run; } catch (e) { ok = false; }
     if (!ok) down = true;
-    if (ok && (down || Date.now() - t0 > 30000)) {
+    if (ok && (down || (run && now && now !== run) || Date.now() - t0 > 30000)) {
       if (!signIn) { location.href = "./"; return; }
       msg.className = "msg okmsg";
       msg.innerHTML = "Done: the server is running with the backup. Sign in with the admin access key of the server this backup came from (the one you saved when you set it up). Your CheapHunter app keeps working if it was paired with that server."
@@ -234,7 +235,7 @@ function bindRestore(el, opts) {
     msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restoring: the server is restarting, and this page reloads by itself in a moment." + signin;
     if (b.token_changes) SIGN_IN = "The server is running with the backup. Sign in with the admin access key of the server this backup came from.";
     if (opts.onRestored) opts.onRestored(b);
-    waitForRestart(msg, b.token_changes);
+    waitForRestart(msg, b.token_changes, b.run);
   }
 }
 

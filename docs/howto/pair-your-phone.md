@@ -39,7 +39,8 @@ disclaimers: http, secrets
 
 ![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](../images/settings-pairing-http.webp)
 
-**Server** at the top right of the app's Forecast screen opens the **Forecast server** screen: under **Connected**,
+In the app, the menu (**☰**) at the top right of the Forecast screen, then **Server**, opens the **Forecast server** screen
+(on a wide screen, and in older versions of the app, **Server** is a button at the top). Under **Connected**:
 the server, whether the key is the admin key or a share key, and the connection (**Home network only**, **Secure** or
 **Not secure**). Under **Test or disconnect**: **Test the connection** and **Disconnect from this server**; below
 that, **Connect to another server**. It can't reach the server? Is the phone on the

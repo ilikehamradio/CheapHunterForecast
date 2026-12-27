@@ -185,7 +185,7 @@ would be read as cameras before you use it. More in the
   their terms, attribution, limits, and exactly what is sent.
 
 <p>
-<img src="docs/images/app-forecast.webp" width="260" alt="The app's Forecast screen: the Upload and Server buttons, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
+<img src="docs/images/app-forecast.webp" width="260" alt="The app's Forecast screen: the menu button at the top right, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
 <img src="docs/images/settings-pairing.webp" width="420" alt="The web app's Connect your phone card: a big QR code for the CheapHunter app with one line of steps, and the other ways folded under it">
 </p>
 

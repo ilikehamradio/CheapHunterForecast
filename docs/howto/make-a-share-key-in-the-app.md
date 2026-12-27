@@ -1,6 +1,6 @@
 ---
 title: Make a share key in the CheapHunter app
-summary: Paired as admin, tap Forecast on the app's toolbar, Server at the top right, Share with someone, check what they can see, and tap Make a key to send.
+summary: Paired as admin, tap Forecast on the app's toolbar, the menu (☰) at the top right, Server, Share with someone, check what they can see, and tap Make a key to send.
 keywords: share key, app, share with someone, make a key to send, phone, share with a buddy
 synonyms: share from my phone, give buddy access from the app, make a key on phone, share forecast from app
 section: The CheapHunter app
@@ -10,7 +10,7 @@ disclaimers: activity-sharing, secrets
 ---
 The app's form uses the same words as the web page's **Share with a buddy**.
 
-1. In the app (paired as admin): **Forecast** on the map's toolbar, **Server** at the top right, **Share with someone**.
+1. In the app (paired as admin): **Forecast** on the map's toolbar, the menu (**☰**) at the top right, **Server**, **Share with someone**.
 2. Under **Buddy's name**, type a name.
 3. Under **What can they see?**, **Best times to hunt** is checked. Check **Which days animals came** only if you
    mean to: the app shows the state-law note and asks you to tap **Turn on**.

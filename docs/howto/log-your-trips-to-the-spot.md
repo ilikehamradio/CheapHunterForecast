@@ -41,4 +41,4 @@ you did. It has the same form.
   Log it and the check catches up**, with a **Log it** button that brings you here. A date in the future
   isn't taken for **Took the camera down**: check the year.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
-- The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
+- The CheapHunter app asks the same on its Forecast screen: tap the menu (**☰**) at the top right, then **I was at a camera**.

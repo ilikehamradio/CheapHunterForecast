@@ -988,7 +988,8 @@ a very different spot may need more. Forecasts stay estimates either way.
 ![Under a photo fixed to Not an animal: 10 more photos may show the same thing, pictures of a stump with check marks, Show all 10 and Clear 6 photos](images/web-same-offer.webp)
 
 **See or remove what it remembers**: **Settings → Cameras & properties → Things that aren't animals** lists them by
-camera, with how many photos are left out.
+camera, with how many photos are left out. Click a thing's picture to see the whole photo, with the thing outlined;
+**✕**, Esc or Back closes it.
 
 ![The Things that aren't animals card: a stump on the Water hole camera, 9 photos left out, Remove, and I moved this camera](images/settings-same.webp)
 
@@ -1667,11 +1668,11 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 ### Upload photos from your phone (CheapHunter app)
 
-*Connected with the admin key, tap Forecast on the app's toolbar, Server at the top right, then Upload photos, pick the photos and the camera.*
+*Connected with the admin key, tap Forecast on the app's toolbar, the menu (☰) at the top right, then Upload photos; pick the photos and the camera.*
 
 1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
-2. In the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Upload photos**
-   under **Server tools**.
+2. In the CheapHunter app, tap **Forecast** on the map's toolbar, the menu (**☰**) at the top right, then **Upload photos**
+   (it's also under **Server** → **Server tools**).
 3. Under **Which camera are they from?**, pick the **Camera** (or **New camera…**). Tap **Choose photos (one or
    many)** and pick them (from the gallery or a card reader).
 4. Tap **Upload … photos** and keep the screen open. The app sends two at a time and tries each again when the
@@ -2168,7 +2169,7 @@ you did. It has the same form.
   Log it and the check catches up**, with a **Log it** button that brings you here. A date in the future
   isn't taken for **Took the camera down**: check the year.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
-- The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
+- The CheapHunter app asks the same on its Forecast screen: tap the menu (**☰**) at the top right, then **I was at a camera**.
 
 [Back to contents](#contents)
 
@@ -2449,7 +2450,7 @@ your server it prints the short photos note and needs `--accept-photo-warning`; 
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
    - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
-     connected to another server? **Server** at the top right first), or
+     connected to another server? the menu (**☰**) at the top right, then **Server**, first), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it. If you didn't copy it, the page reminds you once that it can't be
    shown again (fine if they scanned the QR code).
@@ -2651,7 +2652,8 @@ whole message and tap **Connect**.
 
 ![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](images/settings-pairing-http.webp)
 
-**Server** at the top right of the app's Forecast screen opens the **Forecast server** screen: under **Connected**,
+In the app, the menu (**☰**) at the top right of the Forecast screen, then **Server**, opens the **Forecast server** screen
+(on a wide screen, and in older versions of the app, **Server** is a button at the top). Under **Connected**:
 the server, whether the key is the admin key or a share key, and the connection (**Home network only**, **Secure** or
 **Not secure**). Under **Test or disconnect**: **Test the connection** and **Disconnect from this server**; below
 that, **Connect to another server**. It can't reach the server? Is the phone on the
@@ -2745,9 +2747,9 @@ this is the way to add a device from your phone).
 
 ### See the last 14 days, any range and the season log in the app
 
-*Further down the app's Forecast screen, the Season log opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.*
+*In the app, tap Forecast, the menu (☰) at the top right, then Season log: it opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.*
 
-1. On the app's Forecast screen, scroll to **Activity** and tap **Season log**.
+1. On the app's Forecast screen, tap the menu (**☰**) at the top right, then **Season log**.
 2. It opens on **Last 14 days**: the animals spotted over the last two weeks, counted in visits like the calendar,
    then each visit newest first, under its day. **See this day** opens that day on the calendar.
 3. For other days, tap **Last 7 days**, **Last 30 days**, **Whole season** or **Custom** (pick **From** and **To**;
@@ -2778,11 +2780,11 @@ this is the way to add a device from your phone).
 
 ### Make a share key in the CheapHunter app
 
-*Paired as admin, tap Forecast on the app's toolbar, Server at the top right, Share with someone, check what they can see, and tap Make a key to send.*
+*Paired as admin, tap Forecast on the app's toolbar, the menu (☰) at the top right, Server, Share with someone, check what they can see, and tap Make a key to send.*
 
 The app's form uses the same words as the web page's **Share with a buddy**.
 
-1. In the app (paired as admin): **Forecast** on the map's toolbar, **Server** at the top right, **Share with someone**.
+1. In the app (paired as admin): **Forecast** on the map's toolbar, the menu (**☰**) at the top right, **Server**, **Share with someone**.
 2. Under **Buddy's name**, type a name.
 3. Under **What can they see?**, **Best times to hunt** is checked. Check **Which days animals came** only if you
    mean to: the app shows the state-law note and asks you to tap **Turn on**.
@@ -2841,7 +2843,7 @@ To change or revoke it later, tap the key under **Your share keys**
 *Connected with the admin key, the app's Server settings shows the web app's Settings in the app, without showing your access key.*
 
 1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
-2. In the app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Server settings** under
+2. In the app, tap **Forecast** on the map's toolbar, the menu (**☰**) at the top right, then **Server**, then **Server settings** under
    **Server tools**.
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
@@ -2867,7 +2869,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 Admin access key only.
 
-1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right.
+1. In the app, tap **Forecast** on the map's toolbar, then the menu (**☰**) at the top right, then **Server**.
 2. Under **Server tools**, turn **Check for new versions** on or off. It's the server's own setting: the same as **Settings → Status →
    Updates** in the web app. Off by default.
 3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of
@@ -3199,8 +3201,8 @@ it. A server updated from an older version offers it once.
 ![The Detection models card after the move to BioCLIP 2: the notice with OK got it, Checking older photos with the new model at 40% with the animals done, changed so far and time left, Pause, the Expert threshold with how many photos it would read, and See what changed with Show them and Undo this check](images/settings-models-recheck.webp)
 
 - Your own labels and [fixes](#fix-a-wrong-animal) are never changed by it.
-- **See what changed** lists each run: **Show them** shows every animal it relabeled, old against new (click one to
-  open the photo), and **Undo this check** puts back the labels it replaced. Your fixes made since stay.
+- **See what changed** lists each run: **Show them** shows every animal it relabeled, old against new (click one's
+  picture to see the whole photo), and **Undo this check** puts back the labels it replaced. Your fixes made since stay.
 - The CheapHunter app shows the same progress, with Pause and Resume, on its Server screen.
 - It all runs on your own server: no photo or label is sent anywhere.
 

@@ -9,7 +9,7 @@ image: app-paired.webp
 disclaimers: secrets
 ---
 1. Connect the app with the admin key ([how](pair-your-phone.md)).
-2. In the app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Server settings** under
+2. In the app, tap **Forecast** on the map's toolbar, the menu (**☰**) at the top right, then **Server**, then **Server settings** under
    **Server tools**.
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.

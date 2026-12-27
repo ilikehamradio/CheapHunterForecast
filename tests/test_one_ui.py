@@ -9,7 +9,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import __version__, access, nextui
+from chforecast import __version__, access, admin_web, nextui
 from chforecast.api import create_app
 from tests.conftest import api_routes
 
@@ -315,7 +315,7 @@ def test_health_says_which_app_build_the_new_pages_are(client, ui):
         assert client.get("/api/v1/health").json()["ui_build"] is None, junk
     (ui / ".app-commit").write_text("0123456789ABCDEF0123456789abcdef01234567\n")
     assert client.get("/api/v1/health").json() == {"ok": True, "version": __version__, "api_version": 1,
-                                                    "ui_build": "0123456789ab"}
+                                                    "ui_build": "0123456789ab", "run": admin_web.RUN}
     (ui / "index.html").unlink()                                             # no pages: no build to name
     assert client.get("/api/v1/health").json()["ui_build"] is None
 

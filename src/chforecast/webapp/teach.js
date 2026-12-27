@@ -154,20 +154,31 @@ async function undo() {
   } catch (e) { if (e.status === 404) { last.pop(); draw(); } /* toasted */ }
   finally { busy = false; }
 }
-// the whole photo, large, in the How-to pages' picture zoom (howto-zoom.js): ✕, Esc and Back close it. It opens on the
-// picture that's here, and the whole photo takes its place when it's in
-let pushed = false;
-function whole(near) {                       // near: the close-up's button; that animal alone, large
-  const Z = window.chfZoom; if (!Z || !P) return;
-  const p = P, back = near || $("tfull"), im = new Image();
-  Z.open({src: near ? near.firstChild.src : p.url, alt: near ? "The outlined animal, close up" : "The whole photo", isConnected: true, focus: () => { p.wide = false; if (pushed) { pushed = false; history.back(); } setTimeout(() => { if (back && back.isConnected) back.focus({preventScroll: true}); }); }});   // (after Back has settled)
-  p.wide = true;
-  if (!pushed) { history.pushState({chfTeachPhoto: true}, ""); pushed = true; }
-  im.onload = () => { const pic = document.querySelector(".zoombox img"); if (p.wide && pic) pic.src = im.src; };
-  im.onerror = () => { if (p.wide) window.chfToast.err((near ? "The close-up" : "The whole photo") + " can’t be opened right now."); };
-  im.src = "web/api/teach/crop/" + p.cur.det_id + (near ? "?outline=0" : "?view=photo");
+// A picture large, in the How-to pages' picture zoom (howto-zoom.js): ✕, Esc and Back close it, and the focus goes to
+// back. It opens at once on the picture that's here (small), and src takes its place when it's in; one that can't be
+// opened is said there (bad). For this page and the things that aren't animals (same.js)
+let pushed = false, gone = null;           // Back closes it: its own step in the history; what to do once that step is taken back
+function large(small, src, alt, back, bad, closed) {
+  const Z = window.chfZoom; if (!Z) return;
+  let open = true; const im = new Image();
+  const tip = t => { const el = document.querySelector(".zoombox .zoomtip"); if (!el) return; el.setAttribute("role", "status"); if (el._how === undefined) el._how = el.textContent; el.textContent = t || el._how; };
+  Z.open({src: small, alt, isConnected: true, focus: () => { open = false; tip(""); if (closed) closed();
+    const there = () => setTimeout(() => { if (back && back.isConnected) back.focus({preventScroll: true}); });
+    if (pushed) { pushed = false; gone = there; history.back(); } else there(); }});   // (after Back has settled, or the focus is lost)
+  tip("Loading…");
+  if (!pushed) { history.pushState({chfPhoto: true}, ""); pushed = true; }
+  im.onload = () => { const pic = document.querySelector(".zoombox img"); if (open && pic) { pic.src = im.src; tip(""); } };
+  im.onerror = () => { if (open) tip(bad); };
+  im.src = src;
 }
-window.addEventListener("popstate", () => { if (pushed) { pushed = false; window.chfZoom.close(); } });
+function whole(near) {                       // near: the close-up's button; that animal alone, large
+  if (!P) return;
+  const p = P; p.wide = true;
+  large(near ? near.firstChild.src : p.url, "web/api/teach/crop/" + p.cur.det_id + (near ? "?outline=0" : "?view=photo"), near ? "The outlined animal, close up" : "The whole photo", near || $("tfull"),
+    (near ? "The close-up" : "The whole photo") + " can’t be opened right now.", () => { p.wide = false; });
+}
+// (loaded before app.js: a step back that only closes the picture isn't one for the page)
+window.addEventListener("popstate", e => { if (!pushed && !gone) return; e.stopImmediatePropagation(); if (gone) gone(); gone = null; if (pushed) { pushed = false; window.chfZoom.close(); } });
 
 // ---- drawing
 function mineHtml() {
@@ -215,8 +226,6 @@ function shell() {
   const species = T.classes.filter(c => !["buck", "doe", "fawn", "deer", "none"].includes(c) && !off.has(c)).sort();
   const btn = (k, cls) => '<button class="btn tbtn ' + (cls || "") + '" type="button" data-label="' + k + '" disabled>' + esc(nameIt(k)) + "</button>";
   root.innerHTML = '<h2>Teach it bucks and does</h2><div id="tminebox"></div>'
-    + '<p class="note">Name the animals in your own photos, the ones it’s least sure about first. They stay on this server. '
-    + "Not sure? Tap <b>Deer, can’t tell</b> or <b>Skip</b>: a wrong label hurts more than a missing one. Hunting decisions are yours: this only sorts photos.</p>"
     + '<div class="tcols"><div class="card tmain"><div class="task" aria-live="polite"><h3 id="tq"></h3><span class="note" id="tof"></span></div>'
     + '<div class="tpic" id="tpic"></div><p class="note tguess" id="tguess"></p>'
     + '<div class="tbtns" role="group" aria-labelledby="tq">' + btn("buck") + btn("doe") + btn("fawn") + btn("deer") + btn("notdeer") + btn("none") + btn("skip", "ghost")
@@ -224,7 +233,10 @@ function shell() {
     + '<div class="row"><label>Other species <select id="tspecies" disabled><option value="">choose…</option>'
     + species.map(c => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") + "</select></label>"
     + '<button class="btn" type="button" id="tundo" disabled>Undo</button></div>'
-    + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings/animals">Settings → Animals</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "") + "</div>"
+    + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings/animals">Settings → Animals</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "")
+    // under the photo, not over it: the photo, its question and the answers are the first thing on the screen
+    + '<p class="note" id="tabout">Name the animals in your own photos, the ones it’s least sure about first. They stay on this server. '
+    + "Not sure? Tap <b>Deer, can’t tell</b> or <b>Skip</b>: a wrong label hurts more than a missing one. Hunting decisions are yours: this only sorts photos.</p></div>"
     + '<div class="tside"><div class="card" id="tprogcard"></div><div class="card" id="ttraincard"></div></div></div>';
   root.querySelectorAll("button[data-label]").forEach(b => b.onclick = () => tap(b.dataset.label));
   root.querySelector(".tbtns").addEventListener("click", e => { if (tooSoon(e, performance.now())) e.stopPropagation(); }, true);
@@ -309,5 +321,5 @@ async function show(el) {
     step();
   } catch (e) { root.innerHTML = "<h2>Teach it bucks and does</h2><div class=\"banner\">" + esc(e.message) + "</div>"; }
 }
-window.chfTeach = {show, forPhoto, arrange, nextOf, drawn, hit, areaOf, touching, closeUp, tooSoon};
+window.chfTeach = {show, forPhoto, large, arrange, nextOf, drawn, hit, areaOf, touching, closeUp, tooSoon};
 })();

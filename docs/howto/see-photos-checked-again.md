@@ -23,8 +23,8 @@ it. A server updated from an older version offers it once.
 ![The Detection models card after the move to BioCLIP 2: the notice with OK got it, Checking older photos with the new model at 40% with the animals done, changed so far and time left, Pause, the Expert threshold with how many photos it would read, and See what changed with Show them and Undo this check](../images/settings-models-recheck.webp)
 
 - Your own labels and [fixes](fix-a-wrong-animal.md) are never changed by it.
-- **See what changed** lists each run: **Show them** shows every animal it relabeled, old against new (click one to
-  open the photo), and **Undo this check** puts back the labels it replaced. Your fixes made since stay.
+- **See what changed** lists each run: **Show them** shows every animal it relabeled, old against new (click one's
+  picture to see the whole photo), and **Undo this check** puts back the labels it replaced. Your fixes made since stay.
 - The CheapHunter app shows the same progress, with Pause and Resume, on its Server screen.
 - It all runs on your own server: no photo or label is sent anywhere.
 

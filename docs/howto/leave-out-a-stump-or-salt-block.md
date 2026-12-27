@@ -19,7 +19,8 @@ disclaimers: privacy, forecast-limits
 ![Under a photo fixed to Not an animal: 10 more photos may show the same thing, pictures of a stump with check marks, Show all 10 and Clear 6 photos](../images/web-same-offer.webp)
 
 **See or remove what it remembers**: **Settings → Cameras & properties → Things that aren't animals** lists them by
-camera, with how many photos are left out.
+camera, with how many photos are left out. Click a thing's picture to see the whole photo, with the thing outlined;
+**✕**, Esc or Back closes it.
 
 ![The Things that aren't animals card: a stump on the Water hole camera, 9 photos left out, Remove, and I moved this camera](../images/settings-same.webp)
 

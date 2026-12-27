@@ -681,6 +681,37 @@ def test_only_photos_on_the_screen_are_picked_and_nothing_is_cleared_unseen():
     assert "disabled" in every and "sameopen" not in every
     assert "<b>x</b>" not in bad and "1 photo may show it too. See it" in bad and "<img" not in bad and "null" not in bad
     assert "Nothing yet" in empty
+    # its small picture opens the whole photo; a thing without one has nothing to open
+    assert "samepic" in bad and '<button type="button" class="samepic"' not in bad
+
+
+def test_a_things_small_picture_opens_the_whole_photo():
+    """same.js and teach.js large(): opens on the small picture, the whole one takes its place, a photo that can't be
+    opened is said there; closed by its button or by Back, the focus goes back, and the page's own Back isn't touched."""
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    web = Path(statics.__file__).parent / "webapp"
+    js = r"""
+const vm = require("vm"), fs = require("fs"), log = [], pops = []; let made = [], box = null, steps = 0;
+const tip = {textContent: "how", setAttribute() {}}, pic = {src: ""};
+const w = {addEventListener: (k, f) => k === "popstate" && pops.push(f), chfToast: {}, chfZoom: {
+  open(from) { box = from; pic.src = from.src; }, close() { const b = box; box = null; if (b && b.isConnected) b.focus(); }}};
+const pop = () => { let stopped = false; pops.forEach(f => f({stopImmediatePropagation() { stopped = true; }})); return stopped; };
+const env = {window: w, document: {getElementById: () => null, querySelector: q => q.includes("zoomtip") ? tip : pic}, setTimeout: f => f(), Image: class { constructor() { made.push(this); } },
+  history: {pushState() { steps++; }, back() { steps--; log.push("pop stopped " + pop()); }}};
+const c = vm.createContext(env); vm.runInContext(fs.readFileSync(TEACH, "utf8"), c); vm.runInContext(fs.readFileSync(SAME, "utf8"), c);
+const back = {isConnected: true, focus() { log.push("focus"); }}, open = () => w.chfTeach.large("small", "whole", "The whole photo", back, "bad");
+open(); log.push([pic.src, tip.textContent, steps]); made[0].onload(); log.push([pic.src, tip.textContent]); w.chfZoom.close(); log.push(steps);
+open(); made[1].onerror(); log.push([pic.src, tip.textContent]); steps--; log.push("back stopped " + pop(), !!box, tip.textContent);
+made[1].onload(); log.push(pic.src, "page back stopped " + pop());
+log.push(w.chfSame.listHtml([{camera: "a", name: "x", objects: [{object_id: 1, det_id: 7, marked: 1, left_out: 0, more: 0}]}]).match(/<button[^>]*samepic[^>]*><img[^>]*>/)[0]);
+console.log(JSON.stringify(log));
+""".replace("TEACH", json.dumps(str(web / "teach.js"))).replace("SAME", json.dumps(str(web / "same.js")))
+    log = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert log[:5] == [["small", "Loading…", 1], ["whole", "how"], "focus", "pop stopped true", 0]
+    assert log[5:10] == [["small", "bad"], "focus", "back stopped true", False, "how"]
+    assert log[10:12] == ["small", "page back stopped false"]                 # a late answer changes nothing
+    assert 'aria-label="See the whole photo of thing 1"' in log[12] and "crop/7?view=small" in log[12]
 
 
 def test_the_page_asks_for_the_offer_behind_the_save():

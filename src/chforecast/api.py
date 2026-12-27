@@ -723,7 +723,7 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/health")
     def health():
-        return {"ok": True, "version": __version__, "api_version": API_VERSION, "ui_build": nextui.build()}
+        return {"ok": True, "version": __version__, "api_version": API_VERSION, "ui_build": nextui.build(), "run": admin_web.RUN}
 
     @app.get(v1 + "/whoami")
     def whoami(p: access.Principal = Depends(principal)):

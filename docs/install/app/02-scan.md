@@ -5,8 +5,8 @@
 # Scan it with the app
 
 In the CheapHunter app: **Forecast** on the map's toolbar, then **Scan the code**, then **Scan with the camera**, and point the
-phone at the code. (Connected to another server already? Tap **Server** at the top right, then **Scan the code**
-under **Connect to another server**.)
+phone at the code. (Connected to another server already? Tap the menu (**☰**) at the top right, then
+**Server**, then **Scan the code** under **Connect to another server**.)
 
 <img src="../../images/app-pair.webp" width="300" alt="The app's Forecast screen before connecting: How do you want to connect? with three big buttons, Scan the code, Someone sent me a key and Type the address">
 

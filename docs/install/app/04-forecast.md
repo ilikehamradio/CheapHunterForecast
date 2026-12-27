@@ -7,7 +7,7 @@
 The app opens its **Forecast** screen: how often deer came in the morning and the evening lately, and the
 next 7 days.
 
-<img src="../../images/app-forecast.webp" width="300" alt="The app's Forecast screen: the Upload and Server buttons, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
+<img src="../../images/app-forecast.webp" width="300" alt="The app's Forecast screen: the menu button at the top right, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
 
 **What you'll see:** right after setup, little or nothing yet. The forecast fills in as the server works through
 your photos: a few minutes for a few hundred, longer on a Pi. The forecast is a guide, not a promise, and not legal advice:

@@ -417,6 +417,7 @@ table.summary td code{overflow-wrap:normal;word-break:normal}
 .setup label.saved{display:flex;gap:10px;align-items:center;font-weight:600;margin:10px 0;cursor:pointer}.setup label.saved input{width:22px;height:22px}
 @media (max-width:640px){.viz-root:has(#setup:not([hidden])){padding:10px}.setup{margin:46px auto 0;border-radius:12px;padding:18px 15px}}
 /* "Teach it" page (teach.js): big tap targets, phone first */
+#view-teach{min-height:100vh}   /* tall enough to open at its top while it loads (app.js route) */
 #teach{max-width:640px}#teach .card>h3:first-child{margin-top:0}
 .tprog{display:grid;gap:var(--s2);margin:0 0 var(--s2)}
 #teach>.card+.card{margin-top:var(--s3)}
@@ -444,9 +445,10 @@ table.summary td code{overflow-wrap:normal;word-break:normal}
 .tguess{text-align:center;margin:2px 0 10px;min-height:2.9em}
 .tbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .tbtns .tbtn{min-height:48px;font-size:17px;font-weight:600}
-@media (max-width:480px){.tguess{min-height:4.35em}.task{min-height:46px;align-content:start}}
+@media (max-width:480px){.tguess{min-height:4.35em}}@media (max-width:340px){.tguess{min-height:5.8em}}
+@media (max-width:480px){.task{min-height:46px;align-content:start}}
 @media (min-width:700px){.tbtns{grid-template-columns:repeat(4,minmax(0,1fr))}.tbtns .tbtn{font-size:16px;padding:6px 8px}}
-@media (min-width:1100px){#teach{max-width:none}.tcols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+@media (min-width:1100px){#teach{max-width:none}.tpic{max-height:50vh}.tcols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
 /* the whole photo, large (howto-zoom.js, the same as on the How-to pages) */
 .zoombox{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(10, 12, 9, 0.92);touch-action:none;overscroll-behavior:contain;user-select:none}
 .zoombox[hidden]{display:none}
@@ -1037,7 +1039,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 .samecamhead h4{margin:0;font-size:15px;overflow-wrap:anywhere}
 .samelist{list-style:none;margin:8px 0 0;padding:0}
 .samerow{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--grid)}
-.samepic{flex:none;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--chip)}.samepic img{display:block;width:100%;height:100%;object-fit:cover}
+.samepic{flex:none;width:64px;height:64px;min-height:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--chip)}button.samepic{cursor:zoom-in}button.samepic:focus-visible{outline:3px solid var(--link);outline-offset:2px}.samepic img{display:block;width:100%;height:100%;object-fit:cover}
 .sameinfo{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.sameinfo small,.samenum small{color:var(--text-secondary);font-size:12px}
 .sameinfo .linkbtn{text-align:left;margin-top:4px}
 .samenum{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end}.samenum b{font-size:20px;line-height:1.1}.samenum .btn{margin-top:8px}

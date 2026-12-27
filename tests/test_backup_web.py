@@ -177,6 +177,7 @@ def test_cli_backup_restores_in_the_gui_and_restarts(client, svc, tmp_path):
     r = upload(client, out)
     assert r.status_code == 200, r.text
     assert r.json()["restarting"] is True and svc.restarts == [1]
+    assert r.json()["run"] == client.get("/api/v1/health").json()["run"]        # another one answers after the restart
     assert r.json()["env_token"] is True and r.json()["token_changes"] is False   # the fixture sets API_TOKEN
     pending = backup.pending_path(svc.settings)
     assert pending.is_file() and stat.S_IMODE(pending.stat().st_mode) == 0o600
@@ -505,3 +506,30 @@ def test_restore_messages_are_whole_sentences_and_the_sign_in_says_which_key():
     assert "if (b.token_changes) SIGN_IN = " in js and "the server this backup came from" in js
     login = next(x for x in app.splitlines() if x.startswith("function showLogin()"))
     assert "window.chfBackup.signInNote()" in login and "window.chfBackup.signInNote(true); start();" in app
+
+
+def test_the_page_reopens_after_a_restart_too_quick_to_see():
+    """The health answer names the run of the server: another one than the run that took the backup means it's back, even
+    when it was never seen away. A server that doesn't say (or an answer that's junk): away and back, or 30 seconds."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    js = (Path(__file__).resolve().parents[1] / "src/chforecast/webapp/backup.js").read_text()
+    fn = js[js.index("async function waitForRestart("):js.index("function bindRestore(")]
+    node = fn + """
+async function run(answers, id) {
+  let now = 0, n = 0; const location = {href: ""}, msg = {};
+  const f = new Function("sleep", "T", "location", "Date", fnText + "; return waitForRestart;")(async ms => { now += ms; },
+    {send: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a === "down") throw new Error("x"); return a; }}, location, {now: () => now});
+  await f(msg, false, id);
+  return location.href ? now : -1;
+}
+(async () => console.log(JSON.stringify([await run([{run: "a"}, {run: "a"}, {run: "b"}], "a"), await run([{run: "a"}, "down", {run: "b"}], "a"),
+  await run([{run: "a"}], "a"), await run([{ok: true}], "a"), await run([{run: "b"}], undefined), await run([null, "down", null], "a"), await run(["down"], "a")])))();
+"""
+    out = subprocess.run(["node", "-e", "const fnText = " + json.dumps(fn) + ";" + node], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [4500, 4500, 31500, 31500, 31500, 4500, -1]
+    assert "waitForRestart(msg, b.token_changes, b.run)" in js

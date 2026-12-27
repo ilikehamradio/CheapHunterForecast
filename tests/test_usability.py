@@ -108,7 +108,7 @@ def test_admin_pairing_text_holds_what_the_qr_code_holds():
     p = {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com", "token": "made-up-token",
          "role": "admin", "svg": "<svg/>", "warning": None, "rotate_blocked": None}
     text = run_node(defs, "window.chfPlain.pairingText(%s)" % json.dumps(p))
-    assert "tap Forecast (if it's connected to a server already, tap Server at the top right), then Someone sent me a key" in text
+    assert "tap Forecast (if it's connected to a server already, tap Server at the top right or in the ☰ menu there), then Someone sent me a key" in text
     assert "never send it to anyone" in text
     data = json.loads(text[text.index("{"):])
     assert data == {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com",
@@ -185,7 +185,7 @@ def test_steps_in_the_app_use_the_apps_names():
     for src in (APP, SETUP, (WEB / "plain.js").read_text(), docs, (ROOT / "src/chforecast/cli.py").read_text()):
         assert "Trail-cam forecast →" not in src and "then Trail-cam forecast" not in src and "Hunt Wx" not in src
     for src in (APP, (WEB / "plain.js").read_text()):
-        assert "tap Server at the top right), then Someone sent me a key" in src
+        assert "tap Server at the top right or in the ☰ menu there), then Someone sent me a key" in src
     # the app's own words (its "How do you want to connect?"): no gear, no "Or paste the key someone sent you"
     for src in (APP, SETUP, (WEB / "plain.js").read_text()):
         assert "Or paste the key someone sent you" not in src and "then the gear" not in src and "tap the gear" not in src

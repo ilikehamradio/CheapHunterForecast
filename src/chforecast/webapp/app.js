@@ -2520,7 +2520,7 @@ function bindAllCams(f) {
 // The same message the CheapHunter app's Share button sends: plain steps, then the pairing data the app reads from it.
 function shareMessage(p) {
   return "Here's a read-only key for my CheapHunter Forecast server. In the CheapHunter app, tap Forecast "
-    + "(if it's connected to a server already, tap Server at the top right), then Someone sent me a key, "
+    + "(if it's connected to a server already, tap Server at the top right or in the ☰ menu there), then Someone sent me a key, "
     + "and paste this whole message. Or open " + (p.url || "the server's address") + " in a web browser and sign in with the key (the part starting with chs_). "
     + "Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
 }
@@ -3426,7 +3426,16 @@ function startCard() {
 // photos are here, checked or in line (the owner's page only: a shared view doesn't know the line)
 let weekWaits = false;
 const photosWait = () => !GUEST && !!(ST && ST.queue) && (ST.queue.done + ST.queue.pending) > 0;
+// scrolled past them, a notice that comes or goes moves nothing on the screen (Teach's answers stay under the finger)
+let BANNERS_BY = 0;                                  // how far the page was scrolled for that (quietDraw keeps it)
 function renderBanners() {
+  const el = $("banners"), main = $("main"), top = main.getBoundingClientRect().top;
+  const past = scrollY > 0 && el.getBoundingClientRect().bottom < document.querySelector("nav.tabs").offsetHeight + 40;
+  drawBanners();
+  const by = past ? Math.round(main.getBoundingClientRect().top - top) : 0;
+  if (by) { scrollBy(0, by); BANNERS_BY += by; }
+}
+function drawBanners() {
   if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }   // the shared view: its notices, never the server's state
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
@@ -3486,8 +3495,9 @@ function renderHead() { renderTitle(); renderSelPicker(); renderBanners(); rende
 // a quiet redraw of what's on screen: where the page was scrolled to and what had the focus stay as they were
 function quietDraw(draw) {
   const y = scrollY, a = document.activeElement, id = a && a !== document.body ? a.id : "";
+  BANNERS_BY = 0;
   draw();
-  if (Math.abs(scrollY - y) > 1) scrollTo(scrollX, y);
+  if (Math.abs(scrollY - y - BANNERS_BY) > 1) scrollTo(scrollX, y + BANNERS_BY);
   if (id && document.activeElement !== a && $(id)) $(id).focus({preventScroll: true});
 }
 function renderFoot() {
@@ -3614,6 +3624,15 @@ function guard(load, ...ids) {
     ids.forEach(id => TOAST.loadFailed($(id), err, () => { ids.forEach(x => { const el = $(x); if (el && !el.querySelector(".spin")) el.innerHTML = '<p class="spin">Loading…</p>'; }); guard(load, ...ids); })); });
   return p;
 }
+// Teach opens at its own top, and once more when it's drawn: a notice above it may have come in meanwhile (not when the
+// owner has scrolled already)
+function openTeach() {
+  const el = $("teach"), ways = ["wheel", "touchmove", "keydown", "pointerdown"], ac = new AbortController();
+  let moved = false; watchTabs();                                   // (the tab bar has no camera picker here)
+  ways.forEach(k => window.addEventListener(k, () => { moved = true; }, {signal: ac.signal, passive: true}));
+  window.chfTeach.show(el).then(() => { ac.abort(); if (!moved && view() === "teach") el.scrollIntoView(); });
+  el.scrollIntoView();
+}
 const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
 let VIEW = null;
 let LAST_HASH = location.hash;
@@ -3630,7 +3649,8 @@ function route() {
   if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
-  if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
+  // like the other tabs, it opens at its own top (under the tabs): the photo and its answers fit on the first screen
+  if (v === "teach" && window.chfTeach) openTeach();
   if (v === "report" && REPORT_STALE && S) { REPORT_STALE = false; renderReport(); }   // changed while Settings was shown
   if (v === "report" && location.hash === "#upload" && $("upopen")) {   // from setup's "Upload them…": the upload dialog
     history.replaceState(null, "", "#photos"); $("photos").scrollIntoView(); $("upopen").click(); return; }

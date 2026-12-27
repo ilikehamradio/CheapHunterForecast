@@ -314,7 +314,7 @@ function pairingText(p) {
   const d = {v: p.v, kind: p.kind, url: p.url, token: p.token, role: p.role || "admin"};
   if (p.fp) d.fp = p.fp;
   return "To connect my phone to my CheapHunter Forecast server: open CheapHunter, tap Forecast "
-    + "(if it's connected to a server already, tap Server at the top right), then Someone sent me a key, "
+    + "(if it's connected to a server already, tap Server at the top right or in the ☰ menu there), then Someone sent me a key, "
     + "and paste this whole message. It holds the admin access key: never send it to anyone else.\n\n" + JSON.stringify(d);
 }
 // The forecast in plain words: the best-sit cards and the week grid's bubble both use these, so they say the same thing

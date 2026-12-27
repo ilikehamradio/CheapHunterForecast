@@ -1142,13 +1142,14 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? The server didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
-4. The app opens its Forecast screen with when deer are moving and the next 7 days. **Server** at the top right opens the
+4. The app opens its Forecast screen with when deer are moving and the next 7 days. The menu (**☰**) at the top right,
+   then **Server**, opens the
    **Forecast server** screen: under **Connected**, the server, whether the key is the admin key or a share key, and
    the connection (**Connection: Home network only**, **Secure** or **Not secure**); then **Server tools** and
    **Status** for the admin key; and under **Test or disconnect**, **Test the connection** and **Disconnect from
    this server**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Upload and Server buttons, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, the server's address, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the menu button at the top right, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, the server's address, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
 
 Using the forecast in the app (cameras, the season log, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
@@ -1211,7 +1212,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
    - **Copy key** puts just the key on the clipboard (the button says **Copied ✓**).
-   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Scan the code**, and
+   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, then **Scan the code** (connected to another server already? the menu (**☰**) at the top right, then **Server**, first), and
      point it at your screen.
    - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
      for you: you choose how it goes.
@@ -1225,7 +1226,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 Your phone must be paired with the admin key ([step 5](#5-pair-the-cheaphunter-app)). Phones paired with a share
 key don't see these screens.
 
-1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right (**Forecast server**).
+1. In the app, tap **Forecast** on the map's toolbar, then the menu (**☰**) at the top right, then **Server** (the **Forecast server** screen).
 2. Tap **Share with someone**.
 
    <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen connected with the admin key: server, key Admin, connection, and under Server tools the Share with someone row, Make a read-only key for a hunting buddy">

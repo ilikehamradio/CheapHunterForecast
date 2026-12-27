@@ -37,6 +37,7 @@ SOURCES_PREFIX = "/web/api/admin/sources"
 QUIET_PREFIXES = (SOURCES_PREFIX, "/web/api/admin/backup", "/web/api/admin/restore", "/web/api/admin/merge")
 MAX_UPLOAD = 2 * 1024 ** 3                  # a restore upload (a backup without models is far smaller)
 MIN_PASSWORD = 8
+RUN = secrets.token_hex(8)       # this run of the server, in /api/v1/health: another one after a restart (the pages wait for it after a restore)
 CONFIRM = "replace-everything"              # the restore's X-Restore-Confirm header: the web app's big confirm
 
 
@@ -565,7 +566,7 @@ def router(service, admin) -> APIRouter:
                 upload.unlink(missing_ok=True)
             hook = getattr(service, "restart_hook", None)
             service.restore_staged = True
-            return JSONResponse({"ok": True, "restarting": hook is not None, **info},
+            return JSONResponse({"ok": True, "restarting": hook is not None, "run": RUN, **info},
                                 background=BackgroundTask(hook) if hook else None)
         finally:
             restore_lock.release()

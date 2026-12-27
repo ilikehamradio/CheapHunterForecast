@@ -130,9 +130,14 @@ async function offer(saved, host, opts) {
 }
 
 // ------------------------------------------------------------------------------- Settings
+// the whole photo a thing's small picture was cut from, large, the thing outlined (teach.js large)
+function whole(b) {
+  const src = b.querySelector("img").getAttribute("src");
+  window.chfTeach.large(src, src.replace("view=small", "view=photo"), "The whole photo", b, "The whole photo can’t be opened right now. This is just the part around it.");
+}
 function rowHtml(o, i) {
   const seen = o.since ? (when(o.since) === when(o.last) ? when(o.since) : when(o.since) + " to " + when(o.last)) : "";
-  return '<li class="samerow" data-id="' + o.object_id + '"><div class="samepic">' + (o.det_id ? '<img src="' + crop(o.det_id) + '" alt="" loading="lazy">' : "") + "</div>"
+  return '<li class="samerow" data-id="' + o.object_id + '">' + (o.det_id ? '<button type="button" class="samepic" title="See the whole photo" aria-label="See the whole photo of thing ' + (i + 1) + '"><img src="' + crop(o.det_id) + '" alt="" loading="lazy"></button>' : '<div class="samepic"></div>')
     + '<div class="sameinfo"><b>Thing ' + (i + 1) + (o.night ? " (at night)" : "") + "</b><small>" + esc(seen) + (o.ended_at ? ". Not looked for in new photos: the camera was moved" : "") + "</small>"
     + (o.more ? '<button type="button" class="linkbtn samemore">' + photos(o.more) + " may show it too. See " + (o.more === 1 ? "it" : "them") + "</button>" : "") + "</div>"
     + '<div class="samenum"><b>' + (o.left_out + o.marked) + "</b><small>" + (o.left_out + o.marked === 1 ? "photo" : "photos") + " left out</small>"
@@ -154,7 +159,8 @@ async function settings(el, opts) {
   el.innerHTML = listHtml(r.cameras);
   const again = () => settings(el, opts);
   el.querySelectorAll(".samerow").forEach(row => {
-    const id = row.dataset.id, rm = row.querySelector(".samerm"), more = row.querySelector(".samemore");
+    const id = row.dataset.id, rm = row.querySelector(".samerm"), more = row.querySelector(".samemore"), pic = row.querySelector("button.samepic");
+    if (pic) pic.onclick = () => whole(pic);
     rm.onclick = async () => { try { await send("api/v1/objects/" + id, {method: "DELETE", btn: rm, ok: "Removed. Its photos count again.", plain: m => "Couldn’t remove it: " + m}); } catch (e) { /* the toast says why */ } again(); };
     if (more) more.onclick = async () => {
       let o;

@@ -12,7 +12,7 @@ disclaimers: secrets
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
    - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
-     connected to another server? **Server** at the top right first), or
+     connected to another server? the menu (**☰**) at the top right, then **Server**, first), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it. If you didn't copy it, the page reminds you once that it can't be
    shown again (fine if they scanned the QR code).

@@ -297,6 +297,20 @@ def test_a_double_tap_and_a_slow_save_cant_answer_for_another_animal():
     assert ".task{min-height:46px" in CSS                                # a phone: "Animal 2 of 5" on its own line moves no button
 
 
+def test_the_photo_and_its_answers_come_first():
+    """The words about teaching are under the answers, the page opens at Teach's own top, and a notice that comes in
+    above it moves nothing on the screen."""
+    shell = JS[JS.index("function shell()"):JS.index("const NONE")]
+    assert shell.index('id="tq"') < shell.index('id="tpic"') < shell.index('class="tbtns"') < shell.index('id="tabout"')
+    assert "Name the animals in your own photos" in shell and "a wrong label hurts more than a missing one" in shell
+    app = (WEB / "app.js").read_text()
+    go = app[app.index("function openTeach()"):app.index("const view = ()")]
+    assert go.index("watchTabs()") < go.index("el.scrollIntoView()") and "!moved" in go
+    ban = app[app.index("function renderBanners()"):app.index("function drawBanners()")]
+    assert "scrollY > 0" in ban and "scrollBy(0, by)" in ban
+    assert "#view-teach{min-height:100vh}" in CSS
+
+
 def test_wide_screens_get_two_columns_and_narrow_ones_one():
     app = (WEB / "app.js").read_text()
     wide = "".join(re.findall(r"@media \(min-width:1100px\)\{(.*?)\n?\}\n", CSS, re.S))
