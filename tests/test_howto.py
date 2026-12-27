@@ -149,6 +149,7 @@ def test_settings_has_a_help_section_with_the_how_tos_and_the_guide():
         a = re.search(r"""<a href="' \+ (\w+) \+ '"([^>]*) data-test="%s">""" % where, card)
         assert a and a.group(1) == url, where
         assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)
+    assert 'CFG.new_pages ? ' in card and 'href="next/"' in card          # only when this build has the new pages
     assert "help-website" not in card and "http://" not in card
 
 

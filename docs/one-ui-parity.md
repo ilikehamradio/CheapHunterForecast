@@ -54,21 +54,22 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 17 | Settings: Backup & restore, merge | Settings | **Done** | A password is on by default, typed twice, sent in the request body only; restore asks first and says why a file was refused. Bring in results: check the other server's backup (nothing changes), read what would come in, then bring it in, with a progress bar |
 | 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change, and "Open these pages first" |
 | 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer, as on the older pages |
-| 20 | Photos tab (gallery) | `#photos` | **Done** (Download and "Show this day" in the viewer: to do) | The app's own photo card, viewer, correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
+| 20 | Photos tab (gallery) | `#photos` | **Done** | The app's own photo card, viewer, correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
 | 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | The setup link from the installer or the log (`/setup?code=…`) opens the new setup at `/next/setup` with its code when the build has the new pages; `/setup?old=1` is the older page |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
 | 23 | How to | `/howto` | **Done** | A screen in the new pages: the server's own how-tos, searched and shown there, pictures zoom. The words and pictures still describe the older pages: see "Before the older pages are retired" |
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
-| 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | Partly | Sign in: Enter submits; focus rings on the navigation bar |
+| 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
 
 ## The switch
 
 **Settings → Advanced → Open these pages first** (the setting `new_pages`, `NEW_PAGES` in `.env`; off by default).
 It is on both sets of pages; only the owner can change it.
 
-- **Off:** the server's address opens the older pages. The new pages are at `/next/`.
+- **Off:** the server's address opens the older pages. The new pages are at `/next/`; the older pages link to them
+  at the top and in Settings → Help.
 - **On:** the server's address opens the new pages. The older pages are at `/old`, and Settings in the new pages
-  has one row back to them ("Open the older pages"). An address of the older pages that someone saved
+  has one row back to them ("Open the older pages"). `/howto` opens the how-tos in the new pages. An address of the older pages that someone saved
   (ending in `#settings/location`, `#log`, `#teach` and so on) opens the same place in the new pages.
 - A build without the new pages ignores the switch: nobody is sent to pages that aren't there.
 - The switch moves pages only. Every data route, sign-in rule and share-key limit is the same either way.
@@ -84,13 +85,12 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Open the pages as a guest with a share key (only what the key allows)
 - [x] Switch between light and dark (Settings → This browser; follows the device unless you pick)
 - [x] Use it on a phone, a tablet or a computer (bottom bar, or the side menu on wide screens)
-- [ ] Close a sheet or picture with Esc and move through every control with the keyboard alone (Enter submits and
-      focus is shown; Esc isn't wired everywhere)
+- [x] Close a picture or a question with Esc and move through the controls with the keyboard (Enter submits)
 
 ### This week
 
-- [x] See the best times to sit, each with its odds and margin
-- [x] See the week hour by hour
+- [x] See what the cameras saw: counts by part of the day, the last 14 days, the last daylight visit
+- [x] See the coming days, By day or Best first, and open one for its weather, moon and hours
 - [x] Pick which cameras or property count
 - [x] Log a visit to the stand
 - [x] See what needs a look (no location, photos waiting for a camera, a new version) and open the fix
@@ -101,8 +101,8 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Pick a range of days (last 7, 30, a custom range)
 - [x] Open a photo full screen and move to the next one
 - [x] Fix a wrong animal ("Wrong animal?"), also for look-alike photos the server offers
-- [ ] Jump from a photo in the viewer to its day ("Show this day")
-- [ ] Download a photo from the viewer
+- [x] Jump from a photo in the viewer to its day ("Show this day")
+- [x] Download a photo from the viewer (the owner only; never in the phone app)
 
 ### Patterns
 
@@ -126,7 +126,7 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] See how many photos are done, the newest photo and when the forecast was built
 - [x] Turn the daily check for a new version on or off; read how to update; open the release notes
 - [x] Read and close the two owner notices (fixes to check, odd photo times)
-- [ ] Watch what the server is doing right now, step by step ("Is it working?": the live progress line)
+- [x] Watch what the server is doing right now ("Right now" on Status: each running job, its bar, Cancel)
 
 ### Settings: Photos
 
@@ -140,8 +140,7 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Remove a connection
 - [x] Choose the folder, see which cameras it holds, keep the results of photos that are in both
 - [x] Say which camera each folder is, or not to read a folder
-- [ ] Give a folder's new camera a name of your own while picking it (it is named like the folder; rename it in
-      Cameras & properties afterwards)
+- [x] Give a folder's new camera a name of your own while picking it
 - [x] Move loose photos at the top of a place into a folder (Tidy): start, stop, continue, leave them
 - [x] Keep photos on this server; see the room left and the drive's health
 - [x] Read the steps for adding a USB drive (the lines for the format you pick)
@@ -201,5 +200,5 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
       must name a commit that is in the app's public repository.
 - [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they still show the
       older ones; the new How to screen shows them as they are).
-- [ ] The new day list (the forecast's day rows) merged into the new pages.
+- [x] The new day list (the counts, the week, By day | Best first) merged into the new pages.
 - [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).

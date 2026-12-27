@@ -119,7 +119,8 @@ class AppSignin:
 EXPIRED_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign-in expired</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;max-width:36em}h1{font-size:20px}</style>
+<meta name="color-scheme" content="light dark">
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;padding:32px 16px;max-width:480px}h1{font-size:22px}</style>
 </head><body><h1>This sign-in has expired</h1>
 <p>Close this screen and open Server settings again in the CheapHunter app.</p></body></html>
 """

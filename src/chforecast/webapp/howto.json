@@ -52,6 +52,34 @@
    "html": "<p>Open your server's address in a browser. The tabs along the top take you to each part of the page.</p>\n<ol><li><strong>This week</strong>: the best times to sit in the next 7 days, and an hour-by-hour grid.</li><li><strong>Season log</strong>: photos by day. Pick a month, then a day, to see what your cameras saw that day.</li><li><strong>Patterns</strong>: when each animal shows up and what brings it in.</li><li><strong>Photos</strong>: the buck visits first, with when bucks show up, then the less common visitors, rarest first.</li><li><strong>Teach</strong>: teach it bucks and does. The tab shows up once the server has found animals in your photos.</li><li><strong>Settings</strong>: cameras, properties, photos, sharing and the server.</li></ol>\n<p><strong>How it works</strong> (how the numbers are made) is at the bottom of the page: the link in the footer, or\n<strong>Settings → Help</strong>, takes you there.</p>\n<p class=\"shot\"><img src=\"{{IMG}}web-report-hero.webp\" alt=\"The top of the web app: the banner, the tabs with the camera picker at the right, the animal buttons, today's bar and This week\" loading=\"lazy\"></p>\n<ul><li>Each chart has its own color key under it. The colors mean the same everywhere: <strong>blue is quiet, red is busy</strong>.</li><li><strong>Help:</strong> <strong>How to</strong> and <strong>User guide</strong> sit under the title, on every page, and in <strong>Settings → Help</strong>. See <a href=\"#howto/search-the-help\" data-howto=\"search-the-help\">Search the help</a>.</li><li><strong>Light or dark:</strong> tap <strong>◐ Theme</strong> in the top right corner. The browser remembers your choice.</li><li>On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.</li></ul>\n<details>\n<summary>More detail</summary>\n<p class=\"shot\"><img src=\"{{IMG}}web-report-dark.webp\" alt=\"The same report in the dark theme\" loading=\"lazy\"></p>\n<p>Settings shows one section at a time: <strong>Connect your phone</strong>, <strong>Status</strong>, <strong>Photos</strong>, <strong>Cameras &amp; properties</strong>,\n<strong>Location &amp; time</strong>, <strong>Animals</strong>, <strong>Sharing &amp; access</strong>, <strong>Backup &amp; restore</strong>, <strong>Advanced</strong> and <strong>Help</strong>. Pick one in\nthe list on the left (on a phone, the buttons above it, all in view). The address follows it (<code>#settings/location</code>,\nsay), so you can bookmark one. Everything in Settings needs the admin access key.</p>\n<p class=\"shot\"><img src=\"{{IMG}}settings-overview.webp\" alt=\"Settings on a computer: the list of sections on the left, with Connect your phone open beside it\" loading=\"lazy\"></p>\n</details>"
   },
   {
+   "slug": "open-the-new-pages",
+   "title": "Open the new pages first",
+   "summary": "Settings → Advanced → Open the new pages first; your server's address then opens the pages that look like the CheapHunter app.",
+   "keywords": [
+    "new pages",
+    "older pages",
+    "old look",
+    "new look",
+    "switch",
+    "app look",
+    "web app"
+   ],
+   "synonyms": [
+    "make it look like the app",
+    "change the look",
+    "go back to the old page",
+    "where did the old page go",
+    "page looks different"
+   ],
+   "section": "Getting started",
+   "image": "new-pages.webp",
+   "disclaimers": [
+    "forecast-limits"
+   ],
+   "text": "Your server has two sets of pages. The older pages are one long report with tabs. The new pages use the same screens as the CheapHunter app. Both show the same photos, cameras and forecast, and you can use either one. 1. To try the new pages without changing anything, click Open the new pages at the top of the older pages. 2. To make them the ones that open first, go to Settings → Advanced (click it to unfold), then Detection and counting . 3. Turn on Open the new pages first and click Save . To go back: 1. In the new pages, open Settings → Advanced and turn off Open these pages first . It saves by itself. 2. To see the older pages just once, tap Settings → Open the older pages . - The switch is off until you turn it on. Only the owner can change it. - What changes: the address of your server, your bookmarks and Server settings in the CheapHunter app open the new pages. A bookmark to one part, like Settings or the Season log, opens the same part there. - What stays: your photos, settings, share keys and sign-in. Nothing is moved or counted again. - A friend with a share key sees the new pages too, with only what you shared. - The older pages are always at your server's address with /old at the end. More detail The new pages are always at your server's address with /next/ at the end. The switch can also start on from the server's .env file: NEW PAGES=true . The how-tos and their pictures still show the older pages; the settings have the same names in both.",
+   "html": "<p>Your server has two sets of pages. The older pages are one long report with tabs. The new pages use the same screens as\nthe CheapHunter app. Both show the same photos, cameras and forecast, and you can use either one.</p>\n<ol><li>To try the new pages without changing anything, click <strong>Open the new pages</strong> at the top of the older pages.</li><li>To make them the ones that open first, go to <strong>Settings → Advanced</strong> (click it to unfold), then\n<strong>Detection and counting</strong>.</li><li>Turn on <strong>Open the new pages first</strong> and click <strong>Save</strong>.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}new-pages.webp\" alt=\"This week in the new pages: the days ahead, with the main screens in the menu\" loading=\"lazy\"></p>\n<p>To go back:</p>\n<ol><li>In the new pages, open <strong>Settings → Advanced</strong> and turn off <strong>Open these pages first</strong>. It saves by itself.</li><li>To see the older pages just once, tap <strong>Settings → Open the older pages</strong>.</li></ol>\n<ul><li>The switch is <strong>off</strong> until you turn it on. Only the owner can change it.</li><li><strong>What changes:</strong> the address of your server, your bookmarks and <strong>Server settings</strong> in the CheapHunter app open the\nnew pages. A bookmark to one part, like Settings or the Season log, opens the same part there.</li><li><strong>What stays:</strong> your photos, settings, share keys and sign-in. Nothing is moved or counted again.</li><li>A friend with a share key sees the new pages too, with only what you shared.</li><li>The older pages are always at your server's address with <code>/old</code> at the end.</li></ul>\n<details>\n<summary>More detail</summary>\n<p>The new pages are always at your server's address with <code>/next/</code> at the end. The switch can also start on from the\nserver's <code>.env</code> file: <code>NEW_PAGES=true</code>. The how-tos and their pictures still show the older pages; the settings have\nthe same names in both.</p>\n</details>"
+  },
+  {
    "slug": "search-the-help",
    "title": "Search the help (How to)",
    "summary": "Tap How to under the title, type what you want to do, and tap the how-to that comes up.",
@@ -3083,6 +3111,7 @@
   "import-card-found.webp": "1f9dc59cf993",
   "import-copying.webp": "800ddf14c7a6",
   "import-done.webp": "bf9a7186c7c1",
+  "new-pages.webp": "731f47c7d91f",
   "settings-add-device.webp": "452a1a2484dc",
   "settings-backup-downloaded.webp": "ea0d1507df5a",
   "settings-backup-no-password.webp": "43de7cee980e",

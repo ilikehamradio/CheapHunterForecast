@@ -1469,7 +1469,8 @@ function setSection(id, blurb, body, folded) {
 // on GitHub if that can't be reached). Settings is the owner's only, so a share key never sees these links here.
 const GUIDE_SITE = "https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html";
 const GUIDE_GITHUB = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md";
-const HELP_CARD = '<ul class="helplist">'
+const HELP_CARD = () => '<ul class="helplist">'
+  + (CFG && CFG.new_pages ? '<li><a href="next/" data-test="settings-new-pages-link"><b>Open the new pages</b></a><span class="note">The same server in the look of the CheapHunter app. You stay signed in.</span></li>' : "")
   + '<li><a href="#method" data-test="settings-method-link"><b>How it works</b></a><span class="note">How the forecast numbers are made, at the bottom of the report.</span></li>'
   + '<li><a href="howto" data-test="settings-howto-link"><b>How to</b></a><span class="note">Search the how-tos: steps and a picture of the screen for each. On this server, so it works without internet.</span></li>'
   + '<li><a href="' + GUIDE_SITE + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-link"><b>User guide</b></a><span class="note">Every how-to on one page, on the help website. '
@@ -1764,7 +1765,7 @@ function renderSettings() {
     + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
       + card("Sync photos with storage", '<div id="synclive" class="srclive"></div><div id="synccard">' + wait + "</div>"), !(ST && !ST.detector_installed))
-    + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD))
+    + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD()))
     + "</div>";
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
   guard(loadProps, "props"); guard(loadRefills, "refills"); guard(loadPair, "pair"); guard(() => loadShare(), "share"); guard(loadServer, "server", "updcard");
@@ -2697,7 +2698,7 @@ async function loadAdminSettings() {
     : '<input type="' + type + '" id="set-' + k + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
   // the time zone first: it's what people come here for
-  const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
+  const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (f[0] !== "new_pages" || CFG && CFG.new_pages) && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   // Location & time saves each change by itself (one toast each): no Save button, nothing left "not saved"
   morph($("config"), '<form id="setform" data-group="loc"><p class="note">Each change saves by itself and applies right away.</p><table class="form">' + rows("loc") + "</table></form>");
@@ -2713,7 +2714,7 @@ async function loadAdminSettings() {
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
       if ((SET_GROUP[k] || "det") !== f.dataset.group) continue;
-      const el = f.elements[k]; let x = type === "bool" ? el.checked : el.value.trim();
+      const el = f.elements[k]; if (!el) continue; let x = type === "bool" ? el.checked : el.value.trim();
       if (type === "number" || type === "ll") x = x === "" ? null : Number(x);
       if (k === "public_url" && x === "") x = "";
       if (type === "md" && x === (v[k] || "")) continue;
@@ -3426,6 +3427,8 @@ async function start() {
     else $("banners").innerHTML = '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; } return; }
   $("login").hidden = true; $("app").hidden = false; bindLogVisit(); route();
   if (CFG && CFG.in_app && $("hdrphone")) $("hdrphone").remove();   // in the CheapHunter app itself: that phone is connected
+  // the same server in the CheapHunter app's look (/next/), when this build has it
+  if (CFG && CFG.new_pages && !$("newpages")) document.querySelector("#app .helplinks a").insertAdjacentHTML("beforebegin", '<a href="next/" id="newpages" data-test="new-pages-link">Open the new pages</a> · ');
   // F43: the owner's Sign out, in the header too (Settings → Status keeps its own)
   if (!$("hout")) { document.querySelector("header.hero").insertAdjacentHTML("beforeend", '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>');
     $("hout").onclick = () => signOutOwner($("hout")); }   // one click, no confirm (the user's rule: no confirm on a simple step)

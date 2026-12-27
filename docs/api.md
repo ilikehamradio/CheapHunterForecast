@@ -728,7 +728,9 @@ A new server is **closed until it's set up**. Until the first setup step is done
 | `GET /web/api/setup/status` | `{"claimed": false, "home_network": bool, "why": str|null, "locked_seconds": int, "version"}`; once claimed: `{"claimed": true, "signed_in": bool, "owner": bool, "finished": bool|null}` (`owner`: this browser opens the owner's page, with the admin key or the CheapHunter app's session; the web app goes straight to sign-in when it's false) |
 | `POST /web/api/setup/claim` | `{"code": "XXX-XXX-XXX"}`, or `{}` from the home network. 200 `{"ok": true, "how": "code"|"home network"}` makes the admin token, sets the web app's sign-in cookie and opens the server. 403 wrong code (with tries left) or not the home network; 429 locked out (`Retry-After`); 409 already set up |
 | `GET /static/...`, `GET /favicon.ico` | the page's files |
-| `GET /howto` | the How-to help pages (no data) |
+| `GET /howto` | the How-to help pages (no data). While the `new_pages` setting is on: 307 to `/next/howto` |
+| `GET /`, `GET /old` | the older web pages (no data). While `new_pages` is on, `/` is a 307 to `/next/` and `/old` keeps them |
+| `GET /next`, `GET /next/`, `GET /next/assets/{name}`, `GET /next/{path}` | the new pages and their files, when the build has them (`ui_build` in `/api/v1/health`) (no data) |
 
 Everything else, `/api/v1/*` included, returns **503** with
 `{"detail": "This server isn't set up yet. ...", "setup_required": true, "setup_url": "/setup"}`, whatever token

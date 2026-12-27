@@ -1,0 +1,40 @@
+---
+title: Open the new pages first
+summary: Settings → Advanced → Open the new pages first; your server's address then opens the pages that look like the CheapHunter app.
+keywords: new pages, older pages, old look, new look, switch, app look, web app
+synonyms: make it look like the app, change the look, go back to the old page, where did the old page go, page looks different
+section: Getting started
+order: 12
+image: new-pages.webp
+disclaimers: forecast-limits
+---
+Your server has two sets of pages. The older pages are one long report with tabs. The new pages use the same screens as
+the CheapHunter app. Both show the same photos, cameras and forecast, and you can use either one.
+
+1. To try the new pages without changing anything, click **Open the new pages** at the top of the older pages.
+2. To make them the ones that open first, go to **Settings → Advanced** (click it to unfold), then
+   **Detection and counting**.
+3. Turn on **Open the new pages first** and click **Save**.
+
+![This week in the new pages: the days ahead, with the main screens in the menu](../images/new-pages.webp)
+
+To go back:
+
+1. In the new pages, open **Settings → Advanced** and turn off **Open these pages first**. It saves by itself.
+2. To see the older pages just once, tap **Settings → Open the older pages**.
+
+- The switch is **off** until you turn it on. Only the owner can change it.
+- **What changes:** the address of your server, your bookmarks and **Server settings** in the CheapHunter app open the
+  new pages. A bookmark to one part, like Settings or the Season log, opens the same part there.
+- **What stays:** your photos, settings, share keys and sign-in. Nothing is moved or counted again.
+- A friend with a share key sees the new pages too, with only what you shared.
+- The older pages are always at your server's address with `/old` at the end.
+
+<details>
+<summary>More detail</summary>
+
+The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
+server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures still show the older pages; the settings have
+the same names in both.
+
+</details>

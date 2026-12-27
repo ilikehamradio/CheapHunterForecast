@@ -27,7 +27,7 @@ from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, clock, db, devices, forecast, model_download, pairing, photocache, places, views,
+from . import (__version__, access, appsignin, astro, clock, db, devices, forecast, model_download, nextui, pairing, photocache, places, views,
                weather)
 from .models import DEER, LABELS, group_key, inside_crop
 from .sources import pool
@@ -675,7 +675,8 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                 "models": model_download.visible(models_dir),
                 "models_dir": str(models_dir), "version": __version__,
                 # the CheapHunter app's own Server settings (an app session): no "Connect your phone" button there
-                "in_app": bool(who.app)}
+                "in_app": bool(who.app),
+                "new_pages": nextui.installed()}         # this build has the new pages (/next/): the link to them
 
     @r.get("/pairing")
     def get_pairing(who: access.Principal = Depends(admin)):

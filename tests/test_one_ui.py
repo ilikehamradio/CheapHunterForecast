@@ -448,8 +448,10 @@ def test_setup_status_says_nothing_but_whether_there_is_an_owner(client):
 
 
 # CheapHunter src/server/camtools.ts CAMTOOLS_ROUTES, tidy.ts TIDY_ROUTES and what photos.ts PHOTO_ROUTES gained
-# for changing a connection, accepting a share link again and the note on Folders, word for word
+# for changing a connection, accepting a share link again and the note on Folders, and activity.ts JOB_ROUTES
 GAP_OWNER_ROUTES = [
+    "POST /web/api/admin/photos/check/cancel",
+    "POST /web/api/thumbs/warmup/cancel",
     "DELETE /api/v1/objects/cleared/{batch}",
     "DELETE /api/v1/objects/{object_id}",
     "GET /api/v1/camera-views",
@@ -535,6 +537,8 @@ def test_the_address_opens_the_older_pages_until_the_owner_turns_the_new_ones_on
     for path, to in (("/", "/next/"), ("/?view=recent&x=1", "/next/?view=recent&x=1")):
         r = client.get(path, follow_redirects=False)
         assert r.status_code == 307 and r.headers["location"] == to and r.headers["cache-control"] == "no-store"
+    r = client.get("/howto", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/next/howto"
     # the one way back: the older pages at /old, whatever the switch says; their files and data routes don't move
     r = client.get("/old", follow_redirects=False)
     assert r.status_code == 200 and OLD_PAGE in r.text
@@ -595,6 +599,20 @@ def test_an_unclaimed_server_sends_the_setup_link_to_the_new_setup(settings, sou
         assert c.get("/api/v1/status").status_code == 503
     finally:
         pass
+
+
+def test_the_job_a_running_line_offers_to_cancel_is_one_the_new_pages_know():
+    from chforecast import photocheck, warmup
+    assert {"POST /" + photocheck.CANCEL, "POST /" + warmup.CANCEL} <= set(GAP_OWNER_ROUTES)
+
+
+def test_the_older_pages_link_to_the_new_ones_only_when_this_build_has_them(client, ui, tmp_path, monkeypatch):
+    from chforecast import web
+    assert client.get("/web/api/config", headers=ADMIN).json()["new_pages"] is True
+    monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
+    assert client.get("/web/api/config", headers=ADMIN).json()["new_pages"] is False
+    app_js = (web.WEB_DIR / "app.js").read_text()
+    assert 'CFG.new_pages && !$("newpages")' in app_js and 'f[0] !== "new_pages" || CFG && CFG.new_pages' in app_js
 
 
 def test_the_older_pages_list_the_switch_too():

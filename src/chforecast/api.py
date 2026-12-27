@@ -1425,7 +1425,10 @@ def create_app(service) -> FastAPI:
 
     @app.get("/howto", include_in_schema=False)
     def howto(request: Request):
-        # the How-to page: the user guide's how-tos, searchable, from this server (static/howto.json)
+        # the How-to page: the user guide's how-tos, searchable, from this server (static/howto.json). While
+        # the server's address opens the new pages, so does this one ("howto#slug" keeps its place there)
+        if service.settings.new_pages and nextui.installed():
+            return to_next(request, "/howto")
         return web_file(request, web.WEB_DIR / "howto.html", "no-cache", "text/html")
 
     @app.get("/static/howto/{name}", include_in_schema=False)
