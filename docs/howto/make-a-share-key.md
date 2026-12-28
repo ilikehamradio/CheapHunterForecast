@@ -12,8 +12,10 @@ Your buddy gets a key that can only **look** at what you check. It can never rea
 pages, and it can't change anything.
 
 1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
-2. Under **Buddy's name**, type a name, e.g. *Neighbor*.
-3. Under **What can they see?**, tap the rows you want:
+2. Under **Buddy's name**, type a name, e.g. *Neighbor*. **Who are they? (optional)** is a short label only you see,
+   e.g. *Hunting buddy*: tap one or type your own. It doesn't change what they can see.
+3. Leave **What kind of key?** on **Standard**. (**Privileged** is for [the property's
+   owner](share-with-a-property-owner.md).) Under **What can they see?**, tap the rows you want:
    - **Best times to hunt** (when deer are moving and the next 7 days): checked for you.
    - **Which days animals came** (the season log, without photos): only if you mean to share recent visits and
      sightings ([read this first](share-recent-activity.md)).
@@ -33,7 +35,7 @@ pages, and it can't change anything.
 <details>
 <summary>From the terminal (advanced)</summary>
 
-`chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]`,
+`chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...] [--relation TEXT]`,
 `share list`, `share revoke ID` and `share delete ID` do the same. `forecast` is Best times to hunt, `activity` is
 Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`. The first time on
 your server it prints the short photos note and needs `--accept-photo-warning`; after that it doesn't. Examples:

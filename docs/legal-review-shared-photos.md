@@ -53,6 +53,37 @@ season, species and land type. Check your state wildlife agency's current regula
 | **Revocable, not cached** | Photos to a share key are sent with `Cache-Control: no-store`, so revoking the key cuts off what the browser can show. The key travels in a header, never in a link. |
 | **Not authoritative** | The forecast, shooting hours and this feature never claim to say what's legal. The "check your state's regulations" notes stay. |
 
+## Privileged keys
+
+A **Privileged** key is meant for the owner of the property being hunted. The server's owner picks it for one person and
+checks what it can read: forecast, season log, the photos in it, the Gallery, saving and sharing copies, patterns,
+camera places, and photos with people or vehicles. It's a deliberate, documented, opt-in feature, and this is its
+review. A Standard key is as described above, unchanged. What a Privileged key adds, honestly:
+
+| What's new | The risk | What's done about it |
+|---|---|---|
+| **The Gallery**: every photo of its cameras, not only the visits | More recent game photos in someone else's hands. Some states restrict using or sharing trail-camera photos for hunting | Never on by itself: the owner makes this kind of key for one person and picks the property (with several, it has to be said, "all" is never assumed). Nothing is pushed: no polling, alert or live feed. Any item can be unchecked, and the server refuses its routes |
+| **Saving and sharing copies** | A saved copy stays after the key is revoked, and can be passed on, against the state's rules or someone's privacy | The note says so before it's turned on. The person sees a notice with the photos and a line by Save and Share. Copies are always written again from the picture alone: no GPS, camera serial or file name. The untouched file is never sent |
+| **Photos with people or vehicles** | Other people's privacy: they haven't agreed, and state privacy laws may apply | Its own box, off on every new key, never part of "everything", with its own line about other people's privacy. Without it those photos are left out of lists, counts, days and zips, and nothing says they exist. No face or plate is recognized. The detector can miss some, and the note says so |
+| **Camera places** | Where cameras (and so game) are. A place next to live sightings could matter under rules on live game locations | Only its own cameras, never a property's saved location or the owner's camera spots in the app. The places are of cameras on land the person owns, and nothing is live |
+| **"Who are they?"**, on every key | A label about another person | The owner's own words, like the key's name, up to 80 characters. Optional, and only the owner ever sees it: not in what the key gets, its link or its QR code, nor the log. There's no field for a phone number, address or email, nothing is looked up, and there's no export of it. The guide's examples are generic |
+
+- **A note of its own.** The photo note accepted before doesn't cover copies or people, so an owner who accepted it
+  hasn't agreed to this. A second short note, with its own version and record (`privileged_ack`), shows on the form the
+  first time any of the season log, photos, Gallery, saving or people is checked on a Privileged key. Nothing is saved
+  before it's accepted, and the server refuses it whoever asks: the page, the app, the API or the command line. The
+  photo note's version didn't change, so nobody who accepted it is asked again.
+- **What it never gets.** Settings, status, storage, backups, Teach, corrections, uploads, devices, other keys, the
+  owner's notes and trips, when people were at a camera, or anything that changes something. The same central
+  allowlist decides, denies by default, and a test walks every route for a Standard key, a Privileged key and the owner.
+- **Changing it.** The kind of key and every box can be changed at any time, and count on the next request. A value the
+  server doesn't know counts as Standard, the smaller one.
+- **Landowners' data.** The server still never asks for, looks up or stores a landowner's name, address or records. A
+  key's name and label are what the owner types.
+
+Checked against the project's rules: owner data (label only, admin only), hunting laws (opt-in, documented, nothing
+live), privacy (hold-back by default, clean copies), and no new service, data source, dependency or license.
+
 ## The CheapHunter Android app
 
 The CheapHunter Android app's **Season log** shows photos too, for the admin key and for a share key with
@@ -80,5 +111,11 @@ Risk: **low**, with the measures above, for software the owner runs on their own
 viewed on the web page or in the CheapHunter Android app. Photos still go only to a key the owner deliberately
 checks them on, after a documented acceptance that's stored with its version and time, and every other guard is
 unchanged. The remaining risk is how an owner chooses to use it, which the note puts on them. Revisit this review if
-photos are ever pushed live, turned on for keys without the owner checking them, saved or cached on the phone, or
-opened to other websites (CORS), or if the note's wording is cut further.
+photos are ever pushed live, turned on for keys without the owner checking them, or opened to other websites (CORS), or
+if either note's wording is cut further.
+
+**Privileged keys: low**, but closer to the line than Standard ones, because copies can be kept and people can be shown.
+It stays low because each is a separate, informed choice by the owner for one person, refused by the server until the note
+is accepted, with people held back by default, nothing live, and no hidden details. Revisit if Privileged ever becomes the
+default, if people are included without their own box, if untouched files are sent, or if the label grows into contact
+details.

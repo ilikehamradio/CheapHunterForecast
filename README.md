@@ -109,8 +109,9 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   and cameras you choose. A share key works in the CheapHunter app and on the web page, where it opens your own
   page, read-only: the forecast, and the season log and patterns if you allow activity. Some states
   restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
-  turn it on and confirm. Never settings,
-  Teach, notes, locations or anything that changes. Photos
+  turn it on and confirm. A **Privileged** key, meant for the owner of the property you hunt, can look at whatever you
+  check on a list: the Gallery, saved copies, patterns and camera places too. No key ever gets settings,
+  Teach, notes or anything that changes. Photos
   only if you turn on **Trail-camera photos** for that one key, after accepting a short note about state laws once for
   the server (off by default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
@@ -450,11 +451,17 @@ chforecast pair [--rotate]   show the admin token, and the pairing QR code once 
                              (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
 chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]
-                             [--accept-photo-warning]
+                             [--relation TEXT] [--accept-photo-warning]
                              make a share key and show it (and its QR code) once; --property covers every
                              camera on that property, including ones added later; neither: all cameras;
                              photos (needs activity): the first time, prints the short photos note and
                              needs --accept-photo-warning (once for the server)
+chforecast share create LABEL --tier privileged [--scope ...] (--property ID ... | --all-properties)
+                             [--accept-privileged-warning]
+                             a key for a property's owner: everything outside Settings but photos with people
+                             or vehicles, or only the scopes named (forecast, activity, photos, gallery, save,
+                             patterns, places, people); the first time, prints a short note and needs
+                             --accept-privileged-warning (once for the server)
 chforecast share revoke ID   stop a share key working (still listed until deleted)
 chforecast share delete ID   remove a share key for good
 chforecast run-once          poll, process and forecast once, then exit
@@ -533,8 +540,11 @@ chforecast recount [--no-requeue]
   only your server's own page can ask; the answer isn't kept after the screen closes.
 - **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
   no sunrise, sunset, weather or week forecast, and says so in a banner with a button to fix it.
-- The Gallery (`/api/v1/gallery`) is for the admin only: a share key gets nothing from it, with photos turned on or
-  not. Saving gives you your own untouched file; sharing gives a copy written again from the picture alone, without
+- The Gallery (`/api/v1/gallery`) is for the admin, and for a **Privileged** share key you checked it on, after you
+  accepted a short note once. That key gets only its own cameras' photos, without the ones with a person or vehicle
+  (unless you turn those on for that key), and only copies written again from the picture alone, without EXIF, GPS,
+  serial number or file name, when it saves too. A copy someone saved stays with them after you revoke the key. A
+  Standard key gets nothing from it. For you, saving gives you your own untouched file; sharing gives a copy written again from the picture alone, without
   EXIF, GPS or other hidden details, to the app you pick on your own device. The server sends it to no one. No other
   website can use it, unless you list one yourself in `ALLOWED_ORIGINS` (and it still needs the admin key).
 - No other CheapHunter API route (`/api/v1`) serves photos. The web app's own photo routes (`/web/api/photos/...`, for
@@ -543,12 +553,14 @@ chforecast recount [--no-requeue]
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
   CheapHunter web app (iPhone, or any browser) shows no photos; on an iPhone, open this server's web page in Safari.
   A share key never reaches photos
-  unless you turned on **Trail-camera photos** for that key and accepted its warning: then it can open only the photos
-  of the cameras it can see, without a person or vehicle in them, re-encoded with no EXIF, GPS or other hidden
+  unless you turned them on for that key and accepted the note: then it can open only the photos
+  of the cameras it can see, without a person or vehicle in them (unless you turned those on for a Privileged key),
+  re-encoded with no EXIF, GPS or other hidden
   details, and nothing is pushed to anyone (the shared view loads when it's opened). A share key signed in on the
   web page gets the read-only shared view: it calls only share routes (`whoami`, the season statistics filtered
-  to the key's cameras with no notes, locations or people at the camera, `forecast`, and with photos the two photo
-  image routes),
+  to the key's cameras with no notes or people at the camera, and camera places only for a Privileged key you checked
+  them on, `forecast`, and with photos the two photo
+  image routes, or the Gallery's),
   keeps the key in that browser's storage apart from the admin sign-in, and sends it in a header, never in a link.
   The server enforces this with one central allowlist checked before every route (anything else is 403 for a share
   key) and a second check in the photo routes, not just by hiding tabs.
@@ -621,7 +633,8 @@ chforecast recount [--no-requeue]
   information, for hunting, at least in some seasons; you're responsible for following your state's laws; and it
   isn't legal advice. The server records when you accepted it. The person you share with sees a banner that the
   photos are for personal viewing and they must follow their state's laws. See the
-  [legal review of shared photos](docs/legal-review-shared-photos.md). The web page's shared view is your own page,
+  [legal review of shared photos](docs/legal-review-shared-photos.md). A **Privileged** key can show more and let someone
+  keep copies, so it asks for its own short note first. The web page's shared view is your own page,
   read-only, filtered by the server to the key's cameras: see the [legal review of the shared view](docs/legal-review-shared-view.md).
 
 ## Legal and safety notes

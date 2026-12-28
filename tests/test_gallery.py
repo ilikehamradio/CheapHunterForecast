@@ -488,23 +488,25 @@ def test_a_caller_limited_to_some_cameras_gets_only_their_photos(service, source
     nocam = add(c, "x.jpg", None, camera=None)
     for cameras, seen in ((("cam2",), [ids["cam2"]]), ((), [])):
         app = FastAPI()
-        app.include_router(gallery_web.router(service, lambda: access.Principal("share", 1, cameras=cameras)))
+        app.include_router(gallery_web.router(service, lambda: access.Principal(
+            "share", 1, scopes=frozenset(["gallery", "save"]), cameras=cameras, tier=access.PRIVILEGED)))
         lim = TestClient(app)
         assert [p["id"] for p in lim.get(G).json()["photos"]] == seen
         assert lim.get(G, params={"camera": "cam1"}).json()["photos"] == []
         assert lim.get(G + "/days").json()["total"] == len(seen)
         for pid in (*ids.values(), nocam):
             for what in ("thumb", "full", "clean", "original"):
-                assert lim.get(f"{G}/{pid}/{what}").status_code == (200 if pid in seen else 404)
+                assert lim.get(f"{G}/{pid}/{what}").status_code == (200 if pid in seen else 403)
         r = lim.post(G + "/zip", json={"ids": list(ids.values())})
         if seen:
             z = zipfile.ZipFile(io.BytesIO(r.content))
-            assert z.namelist() == ["a.jpg", "Photos not included.txt"] and z.read("a.jpg") == source.files["cam2/a.jpg"]
+            assert z.namelist() == ["trail-photo 2026-11-02 06.41.jpg", "Photos not included.txt"]
         else:
             assert r.status_code == 404
 
 
-def test_the_routes_are_owner_only_and_on_no_share_list(service):
+def test_only_these_routes_and_a_share_key_never_gets_a_zips_address(service):
     have = {(m, p) for m, p in api_routes(create_app(service)) if p.startswith(G)}
     assert have == {("GET", p) for p in READS} | {("POST", G + "/zip"), ("POST", G + "/zip/link"), ("GET", G + "/zip/{key}")}
-    assert not have & (set(access.SHARE_ROUTES) | access.PUBLIC_ROUTES)
+    assert not have & access.PUBLIC_ROUTES
+    assert have - set(access.SHARE_ROUTES) == {("POST", G + "/zip/link"), ("GET", G + "/zip/{key}")}

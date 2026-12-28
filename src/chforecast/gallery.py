@@ -43,7 +43,7 @@ PIXELS_MAX = 64_000_000          # a bigger JPEG is opened at half its size: 64 
 _DATED = "ts IS NOT NULL AND " + db.TS_OK
 _UNDATED = f"(ts IS NULL OR NOT {db.TS_OK})"
 # named, so every SQLite version reads this small index (it holds all the list needs) and not the photos table
-_FROM = "FROM photos INDEXED BY photos_gallery WHERE status = 'done'"
+_FROM = "FROM photos AS p INDEXED BY photos_gallery WHERE status = 'done'"
 
 
 def encode_cursor(ts: str | None, pid: int) -> str:
@@ -78,13 +78,20 @@ def day_after(day: str) -> str | None:
 
 def _cams(cameras) -> tuple[str, list]:
     """cameras: None for every one (photos without a camera too); an empty list is no camera at all, so no photo
-    (NULL matches nothing; an empty list there leaves SQLite without a plan for the named index)."""
+    (IN (NULL): SQLite can't plan an empty list with INDEXED BY)."""
     return ("", []) if cameras is None else (f" AND camera IN ({','.join('?' * len(cameras)) or 'NULL'})", list(cameras))
 
 
-def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=None, before: str | None = None) -> dict:
-    """One page. before: only photos before this day (YYYY-MM-DD), and the undated ones."""
-    cam_sql, cam_args = _cams(cameras)
+def _only(cameras, may) -> tuple[str, list]:
+    """_cams, and `may`: (condition on photos p, its values) for the photos the caller may open (web.open_photo)."""
+    sql, args = _cams(cameras)
+    return (sql + " AND " + may[0], [*args, *may[1]]) if may else (sql, args)
+
+
+def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=None, before: str | None = None,
+         may=None) -> dict:
+    """One page. before: only photos before this day (YYYY-MM-DD), and the undated ones. may: _only."""
+    cam_sql, cam_args = _only(cameras, may)
     rows: list = []
     if cursor is None or cursor[0] is not None:
         where, args = cam_sql, list(cam_args)
@@ -109,9 +116,9 @@ def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=
             "next": encode_cursor(out[-1][1], out[-1][0]) if more else None}
 
 
-def days(con, cameras=None) -> dict:
+def days(con, cameras=None, may=None) -> dict:
     """How many photos each day has, newest first; the undated ones; and all of them together."""
-    cam_sql, args = _cams(cameras)
+    cam_sql, args = _only(cameras, may)
     # the day first, the check once for each photo: a day never counts a photo page() lists as undated
     rows = con.execute(f"SELECT CASE WHEN {_DATED} THEN substr(ts, 1, 10) END AS day, count(*) {_FROM}{cam_sql} "
                        "GROUP BY day ORDER BY day DESC", args).fetchall()
@@ -138,11 +145,11 @@ def photo_row(con, pid: int, cameras=None):
     return None if r is None else (r["path"], r["size"], r["source_id"])
 
 
-def photo_rows(con, ids: list[int], cameras=None) -> dict:
+def photo_rows(con, ids: list[int], cameras=None, may=None) -> dict:
     """photo id -> its row, of those of `ids` that are in the gallery (and on one of `cameras`, _cams)."""
-    cam_sql, args = _cams(cameras)
+    cam_sql, args = _only(cameras, may)
     return {r["photo_id"]: r for r in con.execute(
-        "SELECT photo_id, path, source_id, ts FROM photos WHERE status = 'done' "
+        "SELECT photo_id, path, source_id, ts FROM photos p WHERE status = 'done' "
         f"AND photo_id IN ({','.join('?' * len(ids))}){cam_sql}", (*ids, *args))}
 
 

@@ -55,6 +55,16 @@ for every share key until you check it on that key; the first time, you accept a
 you're responsible for following your state's laws; the person you share with is responsible for following theirs.
 Anyone with the key can save what they see and pass the key on: revoke it to stop it. This isn't legal advice.
 
+## Sharing with a property owner {#privileged-sharing}
+
+Short: A Privileged key can show every photo and let someone keep copies: you accept a short note first, and who you share with is up to you.
+
+A **Privileged** share key can show the season log, every photo in the Gallery and where your cameras are, and it can
+let someone save copies, which stay with them after you revoke the key. Some states limit sharing trail-camera photos
+and recent game sightings for hunting. You accept a short note once before any Privileged key shows those, and you can
+uncheck any of it. Photos with people or vehicles stay out unless you turn them on for that key: those people may not
+know they're in the photos, and privacy laws may apply. Check your state's regulations. This isn't legal advice.
+
 ## Public share links {#share-link}
 
 Short: Anyone with a public share link can see every photo in that folder, with any hidden GPS details.
@@ -131,11 +141,12 @@ token, revoke the share key, or make a new password.
 
 ## The server holds no landowner data {#owner-data}
 
-Short: A property is only your own label, note and location: the server keeps nothing about landowners or other people.
+Short: A property is only your own label, note and location: the server never looks up or asks for anything about landowners.
 
 A property is only your own label, note and optional location. The server never asks for, looks up, stores or
 shares anything about landowners or other people (names, addresses, land records or sale data), and it has no
-mailing or export features for people. That keeps it clear of protected-person address laws such as New Jersey's
+mailing or export features for people. A share key's name and **Who are they?** are your own short labels, seen by you
+alone: leave out phone numbers and addresses. That keeps it clear of protected-person address laws such as New Jersey's
 Daniel's Law.
 
 ## People in your photos {#people}

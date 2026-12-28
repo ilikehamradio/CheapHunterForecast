@@ -91,6 +91,7 @@ your state's regulations.
   - [Train it on your labels, or go back to the starter](#train-it-on-your-labels-or-go-back-to-the-starter)
 - **[Sharing](#sharing)**
   - [Share the forecast with a hunting buddy (share key)](#share-the-forecast-with-a-hunting-buddy-share-key)
+  - [Give a property's owner a Privileged key](#give-a-propertys-owner-a-privileged-key)
   - [Send a share key to the person](#send-a-share-key-to-the-person)
   - [Let a buddy see which days animals came](#let-a-buddy-see-which-days-animals-came)
   - [Let one buddy see your trail-camera photos](#let-one-buddy-see-your-trail-camera-photos)
@@ -874,7 +875,7 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 - A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
   among them.
 - The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
-- In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
+- In a shared view (a share key) these buttons aren't there: these photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
@@ -1826,7 +1827,7 @@ need them and never looks anything up about land or landowners.
 
 > **Good to know**
 >
-> - **The server holds no landowner data:** A property is only your own label, note and location: the server keeps nothing about landowners or other people. [More](#the-server-holds-no-landowner-data)
+> - **The server holds no landowner data:** A property is only your own label, note and location: the server never looks up or asks for anything about landowners. [More](#the-server-holds-no-landowner-data)
 
 [Back to contents](#contents)
 
@@ -1855,7 +1856,7 @@ need them and never looks anything up about land or landowners.
 
 > **Good to know**
 >
-> - **The server holds no landowner data:** A property is only your own label, note and location: the server keeps nothing about landowners or other people. [More](#the-server-holds-no-landowner-data)
+> - **The server holds no landowner data:** A property is only your own label, note and location: the server never looks up or asks for anything about landowners. [More](#the-server-holds-no-landowner-data)
 
 [Back to contents](#contents)
 
@@ -2405,8 +2406,10 @@ Your buddy gets a key that can only **look** at what you check. It can never rea
 pages, and it can't change anything.
 
 1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
-2. Under **Buddy's name**, type a name, e.g. *Neighbor*.
-3. Under **What can they see?**, tap the rows you want:
+2. Under **Buddy's name**, type a name, e.g. *Neighbor*. **Who are they? (optional)** is a short label only you see,
+   e.g. *Hunting buddy*: tap one or type your own. It doesn't change what they can see.
+3. Leave **What kind of key?** on **Standard**. (**Privileged** is for [the property's
+   owner](#give-a-propertys-owner-a-privileged-key).) Under **What can they see?**, tap the rows you want:
    - **Best times to hunt** (when deer are moving and the next 7 days): checked for you.
    - **Which days animals came** (the season log, without photos): only if you mean to share recent visits and
      sightings ([read this first](#let-a-buddy-see-which-days-animals-came)).
@@ -2426,7 +2429,7 @@ pages, and it can't change anything.
 <details>
 <summary>From the terminal (advanced)</summary>
 
-`chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]`,
+`chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...] [--relation TEXT]`,
 `share list`, `share revoke ID` and `share delete ID` do the same. `forecast` is Best times to hunt, `activity` is
 Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`. The first time on
 your server it prints the short photos note and needs `--accept-photo-warning`; after that it doesn't. Examples:
@@ -2439,6 +2442,63 @@ your server it prints the short photos note and needs `--accept-photo-warning`; 
 > - **Keep your admin token and keys private:** The admin token can do everything: keep it private and give others a share key instead. [More](#keep-your-admin-token-and-keys-private)
 > - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
+
+[Back to contents](#contents)
+
+### Give a property's owner a Privileged key
+
+*+ Share with a buddy, pick Privileged, pick their property, check what they may see, accept the note once, Make a key to send.*
+
+A **Privileged** key is one step below you. It's meant for the owner of the property you hunt: it can look at
+everything you check, and it can never change anything or open Settings. Every other key is **Standard** and works as
+it always has.
+
+1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
+2. Type a name. **Who are they? (optional)** is a short label only you see, e.g. *Property owner*. It changes nothing
+   about the key.
+3. Under **What kind of key?**, pick **Privileged**.
+4. With more than one property, pick theirs first. **All my places** works too, but you have to choose it.
+5. Uncheck anything they shouldn't see:
+   - **Forecast**, **Season log and activity**, **Photos in the season log** and **Patterns**.
+   - **Gallery**: every photo by date, with or without animals.
+   - **Save and share photos**: full-size copies from the Gallery, without the hidden details. A copy they saved
+     stays with them.
+   - **Camera places**: where each camera is, and the way it faces.
+   - **Photos with people or vehicles**: starts **off**. Those people may not know they're in your photos, so turn it
+     on only for someone with a good reason to see them.
+6. The first time on your server, a short note about state laws shows under the list. Read it and check
+   *I understand: sharing is my choice and my responsibility.* Nothing is saved until you do.
+7. Click **Make a key to send**, then [send it](#send-a-share-key-to-the-person).
+
+![The form with Privileged picked: the property, the checklist with everything checked but Photos with people or vehicles, and the short state-law note with its box](images/settings-share-privileged.webp)
+
+- Only the property or cameras you pick show, everywhere: photos, days and counts too.
+- They never see Settings, Teach, your notes, your trips to the cameras, when people were at a camera, or your other
+  keys.
+- Photos never carry the GPS position, the camera's serial number or the file's name. What's printed on the picture
+  itself stays.
+- **Change your mind?** Open the key's row, pick the other kind or check different things, and click **Save**. It
+  works at once, with the same key. [Revoking](#change-revoke-or-remake-a-share-key) cuts it off.
+- They're told the photos are for personal use, and that their state's laws apply to them too.
+- Check your state's regulations before you share, and again each season.
+
+<details>
+<summary>From the terminal (advanced)</summary>
+
+`chforecast share create "Clear Creek key" --tier privileged --property 2 --relation "Property owner"` gives everything
+but photos with people or vehicles. Name each `--scope` yourself to give less (`forecast`, `activity`, `photos`,
+`gallery`, `save`, `patterns`, `places`) or to add `people`. With more than one property, name one with `--property` or
+say `--all-properties`. The first time it prints the note and needs `--accept-privileged-warning`.
+
+</details>
+
+> **Good to know**
+>
+> - **Sharing with a property owner:** A Privileged key can show every photo and let someone keep copies: you accept a short note first, and who you share with is up to you. [More](#sharing-with-a-property-owner)
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
+> - **People in your photos:** People in your photos are only counted as disturbance, never recognized; follow privacy laws for anyone your cameras record. [More](#people-in-your-photos)
+> - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
 
 [Back to contents](#contents)
 
@@ -2518,6 +2578,7 @@ What they get, and what they don't:
   stays visible: look at a few of your photos first.
 - **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
   The number of photos on a visit's card counts only the ones they may see.
+- The Gallery isn't part of it: only a [Privileged key](#give-a-propertys-owner-a-privileged-key) can have that.
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 
@@ -2547,7 +2608,8 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 *Click the key's row: change it and Save, Make a new key for a lost one, or Revoke to cut it off at once.*
 
 1. Open **Settings → Sharing & access** and click the buddy's row.
-2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (a note says
+2. **Change it:** change their name, **Who are they?**, the kind of key (**Standard** or
+   [**Privileged**](#give-a-propertys-owner-a-privileged-key)), what they can see or **Which places?**, then click **Save** (a note says
    **Share key saved**). The key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
@@ -2556,7 +2618,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 
 ![The Neighbor key opened: Buddy's name, Best times to hunt and Which days animals came checked with the state-law note, Which places? set to one property, Save, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
 
-- Each row shows when the key was last used.
+- Each row shows the kind of key when it's **Privileged**, your **Who are they?** label, and when the key was last used.
 - After you revoke a key, its page goes back to sign-in with *This share key was revoked or no longer works*, and
   its app says the server no longer accepts it.
 - In the app: tap the key under **Your share keys**, then **Save changes**, **Make a new key** or **Revoke key**.
@@ -2588,7 +2650,9 @@ whole message and tap **Connect**.
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
   also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
-- Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
+- A **Privileged** key (for the property's owner) shows what the owner of the server left checked: it can also have the
+  Gallery, saving and sharing copies, and where the cameras are. What it doesn't have doesn't show.
+- Never there: Settings, Teach, notes, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
 
@@ -3616,7 +3680,7 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 >
 > - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
 > - **Weather data by Open-Meteo:** Weather data by Open-Meteo.com (CC BY 4.0), under its free non-commercial terms. [More](#weather-data-by-open-meteo)
-> - **The server holds no landowner data:** A property is only your own label, note and location: the server keeps nothing about landowners or other people. [More](#the-server-holds-no-landowner-data)
+> - **The server holds no landowner data:** A property is only your own label, note and location: the server never looks up or asks for anything about landowners. [More](#the-server-holds-no-landowner-data)
 > - **People in your photos:** People in your photos are only counted as disturbance, never recognized; follow privacy laws for anyone your cameras record. [More](#people-in-your-photos)
 
 [Back to contents](#contents)
@@ -3791,6 +3855,14 @@ for every share key until you check it on that key; the first time, you accept a
 you're responsible for following your state's laws; the person you share with is responsible for following theirs.
 Anyone with the key can save what they see and pass the key on: revoke it to stop it. This isn't legal advice.
 
+### Sharing with a property owner
+
+A **Privileged** share key can show the season log, every photo in the Gallery and where your cameras are, and it can
+let someone save copies, which stay with them after you revoke the key. Some states limit sharing trail-camera photos
+and recent game sightings for hunting. You accept a short note once before any Privileged key shows those, and you can
+uncheck any of it. Photos with people or vehicles stay out unless you turn them on for that key: those people may not
+know they're in the photos, and privacy laws may apply. Check your state's regulations. This isn't legal advice.
+
 ### Public share links
 
 Anyone who has a public share link (and its password, if it has one) can see every photo in that folder, including
@@ -3853,7 +3925,8 @@ token, revoke the share key, or make a new password.
 
 A property is only your own label, note and optional location. The server never asks for, looks up, stores or
 shares anything about landowners or other people (names, addresses, land records or sale data), and it has no
-mailing or export features for people. That keeps it clear of protected-person address laws such as New Jersey's
+mailing or export features for people. A share key's name and **Who are they?** are your own short labels, seen by you
+alone: leave out phone numbers and addresses. That keeps it clear of protected-person address laws such as New Jersey's
 Daniel's Law.
 
 ### People in your photos

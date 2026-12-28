@@ -14,13 +14,14 @@ share keys) are trimmed and up to 80 characters; a blank one, or only spaces, is
 so an uptime monitor can check `/` or `/api/v1/health` with either. The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
-- **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
+- **A share key** (starts with `chs_`) is read-only. It's **Standard** or, for a property's owner, **Privileged**
+  ([below](#privileged-share-keys)): the same limits, with more it can be given to read. The admin makes one per person in the web app (Settings >
   Share read-only access), in the CheapHunter app (Share with someone, admin pairing only) or with
   `chforecast share create`, checks what it can read, can change that at any time,
   and can revoke it. A share key never reaches settings, pairing, share-key management, the web app's admin routes or any
   route that changes something. That limit is built in, not a per-key setting: one central allowlist
   (`access.SHARE_ROUTES`) is checked before every route, so a share key gets 403 on anything not in the table
-  below as "any key", "forecast", "activity" or "photos", even a route added later. A key limited to properties or cameras
+  below as "any key" or under a scope it has (`forecast`, `activity`, `photos`; on a Privileged key also `gallery` and `save`), even a route added later. A key limited to properties or cameras
   that no longer have any camera sees nothing (never every camera). The key is shown once; the server stores
   only its hash. The web page's read-only shared view (the owner's page without Settings, Teach or any button that
   changes something) uses only these same routes, with the key in the header.
@@ -36,7 +37,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 
 | Route | Who | |
 |---|---|---|
-| `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
+| `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "tier", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit; `tier` *(addition)* is `standard` or `privileged`, and `role` stays `share` for both; the owner's `relation` label is never here), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default`, `delete_blocked` (why it can't be deleted, or `null`), `location_from` *(addition)* (whose location the property uses: `own`, `default` for the server's, `cameras` for its cameras' own, `null` for none, the only case where one is needed) and each camera's `lat`, `lon`, `facing`, `fov` and `range_m` |
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat, lon}` (**lat and lon are required**: sun times, weather and the typical rut date come from them; `0, 0` is refused), rename or relocate (a location can't be removed: `null` is a 422), set `rut_peak` (`"11-15"`: the owner's own peak of the rut) or `rut_reset: true` (back to the typical date for its location; `rut_peak: ""` does the same), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
@@ -154,7 +155,8 @@ GET /api/v1/camera-views
 ```
 
 **A share key never gets `facing`, `fov`, `range_m`, `view`, `views`, `lat` or `lon`** of any camera or property, in
-any response, and can't read or change the groups (`401`/`403`):
+any response (but a Privileged key with `places`: its own cameras' `lat`, `lon`, `facing`, `fov` and `range_m`, in
+`/api/v1/properties` and `/web/api/season`; never `view`, `views` or a property's), and can't read or change the groups (`401`/`403`):
 `/api/v1/properties` (cameras are `{camera, name}` only), `/web/api/season`, `/api/v1/visits`, `/api/v1/sightings` and
 `/api/v1/forecast` leave the fields out altogether (not `null`).
 
@@ -189,6 +191,46 @@ columns; old keys have none, so no photos).
   times), JPEG comment or ICC profile from the original file is sent. Anything printed on the picture itself stays.
 - **No live push.** Nothing is sent to anyone: a client reads photos when it opens or reloads, like the rest of
   the share routes.
+
+### Privileged share keys
+
+*(addition, schema 23)* Every share key has a `tier`: `standard` (every key made before, and the default) or
+`privileged`, one step below the admin, meant for the owner of a property. A Privileged key is read-only like any
+share key: no settings, status, Teach, corrections, uploads, trips or other keys. The owner picks what it can read:
+
+| Scope | Default | What it opens |
+|---|---|---|
+| `forecast` | on | the forecast |
+| `activity` | on | the season log, visits and sightings |
+| `photos` | on | the photos of those visits (needs `activity`) |
+| `gallery` | on | `GET /api/v1/gallery`, `/days`, `/{id}/thumb`, `/{id}/full` |
+| `save` | on | `GET /api/v1/gallery/{id}/clean`, `/original`, `POST /api/v1/gallery/zip` (needs `gallery`) |
+| `patterns` | on | `summary` and `tod` in `/web/api/season` (needs `activity`; a Standard key with `activity` has them) |
+| `places` | on | where its cameras are and how they face |
+| `people` | off | photos where a person or vehicle was spotted, held back otherwise (needs `photos` or `gallery`) |
+
+A scope that isn't on is 403 on its routes and left out of the answers that cover several. `gallery`, `save`,
+`patterns`, `places` and `people` on a Standard key are a 422.
+
+- **For the forms.** `GET /api/v1/share-keys` also returns `tiers` (`[{"id", "name", "text", "items": [{"id", "name",
+  "text", "default", "needs"}]}]`), `people_notice`, `relations` (suggestions), `privileged_note` and
+  `privileged_accepted`; each key has `tier` and `relation`. `scopes` there stays the three Standard ones. A server
+  without `tiers` has no Privileged keys: hide the choice.
+- **Make one:** `POST /api/v1/share-keys` `{"label", "tier": "privileged", "scopes", "properties"|"cameras", "relation"?, "privileged_ack"?}`.
+  With more than one property, `properties` or `cameras` must be in the request (`null` in both: all of them), or 422.
+- **Change the tier:** `PATCH` with `tier`, at once, with the same key. Without `scopes` the key keeps what the new
+  tier can have. To Standard with nothing left to see is a 422.
+- **The note, once per server.** `activity`, `photos`, `gallery`, `save` and `people` on a Privileged key need the
+  owner's acceptance of `privileged_note` (its own version, apart from the photos note): `"privileged_ack": {"accept":
+  true, "version": <privileged_note.version>}` in the request, or 422 and nothing is saved. It says all the photos note
+  says, so it's recorded as that acceptance too when there's none. If its version goes up past what was accepted, those
+  scopes stop working until it's accepted again. Clients show its `text`, `accept` and `points` word for word, and
+  `people_notice` whenever `people` is checked.
+- **What the holder is told.** Clients show the state-law and personal-use notice with the photos, the Gallery and the
+  season log, and by Save and Share: *For personal use. Before you share a photo, check your state's regulations and
+  other people's privacy.*
+- **`relation`:** the owner's own words for who has the key (`"Property owner"`), up to 80 characters, on any key. A
+  label only: it changes nothing, and only the admin ever gets it.
 
 **Status `activity`** (admin only; the web app's Photo source card shows it). What the server is doing with photos
 right now: `phase` is one of `paused`, `copying` (an SD-card or SFTP import), `waiting_models` (Animal spotting isn't
@@ -902,11 +944,19 @@ counts plus `{"merged", "duplicates", "boxes", "embeddings", "needs_models", "ch
 says so in plain words; what was brought in before stays, and checking the file again and applying it finishes the
 rest.
 
-## Gallery (admin only)
+## Gallery
 
 Every processed photo, animals or not, newest first. Exact copies and files that couldn't be read are left out. A
-share key gets 403 on every route here, with the `photos` scope or without
+Standard share key gets 403 on every route here, with the `photos` scope or without
 ([legal review](legal-review-shared-photos.md)). The routes only read: none changes or deletes a photo.
+
+A [Privileged share key](#privileged-share-keys) with `gallery` reads the list, the days, `thumb` and `full`; with
+`save` also `clean`, `original` and `POST /api/v1/gallery/zip`. It gets only its own cameras' photos, without the ones
+with a person or vehicle (unless it has `people`), and the days and totals count only those. Any other photo's id is a
+403 (a zip leaves it out, and is a 404 with nothing to put in it), and another camera's name in `camera` matches
+nothing. `size` is `null`. Everything is sent `no-store`, and
+`original` and the zip hold the clean copies, named for the time (`trail-photo 2026-11-02 06.41.jpg`), never the untouched file. The one-use
+zip address is the admin's only: a share key sends the POST.
 
 | Route | |
 |---|---|

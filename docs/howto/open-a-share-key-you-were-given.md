@@ -25,7 +25,9 @@ whole message and tap **Connect**.
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
   also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
-- Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
+- A **Privileged** key (for the property's owner) shows what the owner of the server left checked: it can also have the
+  Gallery, saving and sharing copies, and where the cameras are. What it doesn't have doesn't show.
+- Never there: Settings, Teach, notes, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
 

@@ -1,5 +1,6 @@
-"""Routes of the Gallery (gallery.py). Admin token only: a share key, with photos or without, gets 403 on every one
-(docs/legal-review-shared-photos.md). They only read, the zip's POST too: nothing here changes or deletes a photo.
+"""Routes of the Gallery (gallery.py). For the admin, and a Privileged share key given the Gallery (access.py): only its
+cameras' photos, never one held back from it, copies without hidden details whichever route gives them, nothing kept by
+its browser. Every other share key gets 403 on all of it (docs/legal-review-shared-photos.md). They only read, the zip's POST too: nothing here changes or deletes a photo.
 
     GET /api/v1/gallery                  a page of photos, newest first: ?limit= &cursor= &camera= (repeatable) &until=
     GET /api/v1/gallery/days             how many photos each day has: ?camera=
@@ -9,7 +10,8 @@
     GET /api/v1/gallery/{id}/clean       full size, written again from the pixels: no GPS or other hidden details
     POST /api/v1/gallery/zip             {"ids": [...]}: the originals of the photos the owner picked, as one zip
     POST /api/v1/gallery/zip/link        the same list -> {"url"}: an address a browser can download that zip from, once
-    GET /api/v1/gallery/zip/{key}        that download; it needs the owner's sign-in like the rest
+    GET /api/v1/gallery/zip/{key}        that download; it needs the owner's sign-in like the rest (both: the
+                                         admin only; a share key goes in a header, which a plain address can't send)
 
 A photo that can't be shown answers an error with a plain message, never a stand-in picture: 404 when its file is gone,
 415 when the file isn't a readable picture, 503 when its storage can't be reached now (or too many wait: try again).
@@ -54,15 +56,20 @@ _thumbs = ThreadPoolExecutor(THUMB_THREADS, thread_name_prefix="gallery-small")
 _opens = ThreadPoolExecutor(OPEN_THREADS, thread_name_prefix="gallery-open")
 
 
-def router(service, admin) -> APIRouter:
+def router(service, admin, save=None) -> APIRouter:
     # Who may open the Gallery, decided here and nowhere else: `who` guards every route, and every photo a route lists or
     # opens goes through cams(), row() or the zip's own list, each limited to the cameras its caller may see
-    # (Principal.allowed; None: every camera). The admin only.
-    who = admin
+    # (Principal.allowed; None: every camera) and the photos it may open (web.open_photo). `admin`: the admin, or a share
+    # key with the gallery scope. `save`: the same, for the routes that give copies to keep. api.share_gate checks first.
+    who, save = admin, save or admin
 
     r = APIRouter(prefix="/api/v1/gallery", tags=["gallery"], dependencies=[Depends(who)])
     cache = service.gallery_cache
     waiting = {"n": 0, "zips": 0}                # only touched on the event loop
+
+    def kept(p: access.Principal) -> dict:
+        """The admin's browser may keep a picture; a share key's keeps none, so a revoked key shows nothing more."""
+        return KEPT if p.admin else NEVER
 
     def mine(p: access.Principal) -> list[str] | None:
         """The cameras this caller may see; None: every one."""
@@ -86,13 +93,18 @@ def router(service, admin) -> APIRouter:
             before = None if until is None else gallery.day_after(until)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        return gallery.page(service.reader(), limit, at, cams(camera, p), before)
+        out = gallery.page(service.reader(), limit, at, cams(camera, p), before, None if p.admin else web.open_photo(p))
+        if not p.admin:                          # the size of the original isn't the size of the copy it can save
+            for x in out["photos"]:
+                x["size"] = None
+        return out
 
     @r.get("/days")
     def days(camera: list[str] = Query([]), p: access.Principal = Depends(who)):
-        return gallery.days(service.reader(), cams(camera, p))
+        return gallery.days(service.reader(), cams(camera, p), None if p.admin else web.open_photo(p))
 
     def row(pid: int, p: access.Principal):
+        web.share_photo(service.reader(), p, pid)        # a share key: 403 unless it may open this photo
         found = gallery.photo_row(service.reader(), pid, mine(p))
         if found is None:
             raise HTTPException(404, "This photo isn't in the gallery any more.", headers=NEVER)
@@ -129,7 +141,7 @@ def router(service, admin) -> APIRouter:
         f = cache.get(name)
         if f is not None:
             try:
-                return Response(f.read_bytes(), media_type="image/jpeg", headers=KEPT)
+                return Response(f.read_bytes(), media_type="image/jpeg", headers=kept(p))
             except OSError:                              # emptied this moment: made again
                 pass
         if waiting["n"] >= WAITING_MAX:
@@ -140,25 +152,29 @@ def router(service, admin) -> APIRouter:
             data = await run(request, _thumbs, pool.DETECT, make_thumb, name, path, sid)
         finally:
             waiting["n"] -= 1
-        return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=KEPT)
+        return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=kept(p))
 
     @r.get("/{pid}/full")
     async def full(pid: int, request: Request, p: access.Principal = Depends(who)):
         path, _, sid = row(pid, p)
         data = await run(request, _opens, pool.INTERACTIVE, lambda: gallery.picture(
             gallery.read(service.source_for(sid), path), gallery.FULL_PX))
-        return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=KEPT)
+        return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=kept(p))
 
     @r.get("/{pid}/clean")
-    async def clean(pid: int, request: Request, p: access.Principal = Depends(who)):
+    async def clean(pid: int, request: Request, p: access.Principal = Depends(save)):
         path, _, sid = row(pid, p)
         data = await run(request, _opens, pool.INTERACTIVE, lambda: gallery.clean(service.source_for(sid), path))
         return web.gone() if data is None else Response(data, media_type="image/jpeg", headers={
-            **KEPT, "Content-Disposition": 'inline; filename="trail-photo.jpg"'})
+            **kept(p), "Content-Disposition": 'inline; filename="trail-photo.jpg"'})
 
     @r.get("/{pid}/original")
-    async def original(pid: int, request: Request, p: access.Principal = Depends(who)):
+    async def original(pid: int, request: Request, p: access.Principal = Depends(save)):
         path, _, sid = row(pid, p)
+        if not p.admin:                          # never the file itself: it may hold a GPS position or a serial number
+            data = await run(request, _opens, pool.INTERACTIVE, lambda: gallery.clean(service.source_for(sid), path))
+            return web.gone() if data is None else Response(data, media_type="image/jpeg", headers={
+                **NEVER, "Content-Disposition": 'attachment; filename="trail-photo.jpg"'})
 
         def get():
             src = service.source_for(sid)
@@ -213,11 +229,11 @@ def router(service, admin) -> APIRouter:
         return zip_of(request, ids, p)
 
     @r.post("/zip")
-    async def zipped(request: Request, p: access.Principal = Depends(who)):
+    async def zipped(request: Request, p: access.Principal = Depends(save)):
         return zip_of(request, await picked(request), p)
 
     def zip_of(request: Request, ids: list[int], p: access.Principal) -> Response:
-        rows = gallery.photo_rows(service.reader(), ids, mine(p))
+        rows = gallery.photo_rows(service.reader(), ids, mine(p), None if p.admin else web.open_photo(p))
         if not rows:
             raise HTTPException(404, "These photos aren't in the gallery any more.", headers=NEVER)
         if waiting["zips"] >= ZIPS:
@@ -229,13 +245,15 @@ def router(service, admin) -> APIRouter:
             if x is None:
                 z.missed(f"Photo {pid}", "It isn't in the gallery any more.")
                 return b""
+            # a share key: clean copies, named by their time, never by the file's own name
+            path = x["path"] if p.admin else f"trail-photo {(x['ts'] or 'no date')[:16].replace('T', ' ').replace(':', '.')}.jpg"
             try:
-                data = gallery.read(service.source_for(x["source_id"]), x["path"])
+                data = (gallery.read if p.admin else gallery.clean)(service.source_for(x["source_id"]), x["path"])
             except gallery.CantOpen as e:
                 service.photo_trouble.failed(e.kind, e.reason)
-                z.missed(gallery.safe_name(x["path"]), WORDS.get(e.kind, OFFLINE))
+                z.missed(gallery.safe_name(path), WORDS.get(e.kind, OFFLINE))
                 return b""
-            return z.add(x["path"], x["ts"], data)
+            return z.add(path, x["ts"], data)
 
         async def body():
             waiting["zips"] += 1

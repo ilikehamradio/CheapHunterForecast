@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -185,7 +185,9 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     last_used_at TEXT,
     revoked_at   TEXT,                       -- set: it no longer works (kept to restore or delete)
     photos_ack_version INTEGER,              -- the photos warning the owner accepted (access.PHOTOS_DISCLAIMER)
-    photos_ack_at      TEXT                  -- and when; both NULL: no photos, whatever scopes says
+    photos_ack_at      TEXT,                 -- and when; both NULL: no photos, whatever scopes says
+    tier         TEXT NOT NULL DEFAULT 'standard', -- standard or privileged (access.TIERS)
+    relation     TEXT NOT NULL DEFAULT ''    -- who they are, the owner's own words; shown to the admin only
 );
 CREATE TABLE IF NOT EXISTS embeddings (      -- the embedding of each classified animal box (training.py), all from the
                                              -- embedder in use (meta 'embedder'; switch.py)
@@ -963,13 +965,24 @@ def _migrate_21_to_22(con):
 
 
 PRE7 = "pre7"
+def _migrate_22_to_23(con):
+    """Share keys have a tier (access.TIERS): every key made before is Standard, as it was; and the owner's own words for
+    who the person is, empty. Safe to run again."""
+    if "share_keys" not in _tables(con):
+        return
+    for col, start in (("tier", "standard"), ("relation", "")):
+        if col not in _columns(con, "share_keys"):
+            con.execute(f"ALTER TABLE share_keys ADD COLUMN {col} TEXT NOT NULL DEFAULT '{start}'")
+
+
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
               15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
               18: _migrate_18_to_19, 19: _migrate_19_to_20,
-              20: _migrate_20_to_21, 21: _migrate_21_to_22}
+              20: _migrate_20_to_21, 21: _migrate_21_to_22,
+              22: _migrate_22_to_23}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

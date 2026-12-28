@@ -560,6 +560,12 @@ ul.paths{max-height:16em;overflow:auto;margin:6px 0;padding-left:20px;font-size:
 .skname{font-weight:600;overflow-wrap:anywhere}.sksum{color:var(--text-secondary);font-size:13px;overflow-wrap:anywhere}
 .skbadge{font-size:12px;font-weight:600;color:var(--up);border:1px solid currentColor;border-radius:999px;padding:0 6px}
 .skrow.revoked .skname,.skrow.revoked .sksum{opacity:.6;text-decoration:line-through}
+.sktier{font-size:12px;font-weight:600;color:var(--text-secondary);border:1px solid var(--border);border-radius:999px;padding:0 8px}.sktier.priv{color:var(--link);border-color:currentColor}
+.skrel{flex-basis:100%;padding-left:22px;font-size:13px;overflow-wrap:anywhere}.sksum{flex-basis:100%;padding-left:22px}
+.relrow{margin:10px 0 0;max-width:520px}.relrow input{width:100%;box-sizing:border-box;margin-top:6px}.relchips{margin:8px 0 0;gap:8px;display:flex;flex-wrap:wrap}.relrow .note{margin:8px 0 0}
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.tiers legend{grid-column:1/-1}.privscopes .note{margin:0}
+.privgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:var(--s2)}.scopes[hidden],.stdscopes[hidden]{display:none}
+.placeblock .row{margin-top:12px}.peoplenote{border-left:3px solid var(--q5);padding-left:10px}
 .skbody{padding:0 12px 12px;border-top:1px solid var(--border)}.skrow.new .skbody{border-top:0}
 .skbody .lbl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 /* what a buddy can see: three big rows to tap (the whole row is the label), then one Which places? picker */

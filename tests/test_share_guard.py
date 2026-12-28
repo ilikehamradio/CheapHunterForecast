@@ -70,12 +70,16 @@ def url(path: str, photo: int = 1) -> str:
 def test_the_allowlist_matches_the_route_table(world):
     routes = set(api_routes(world["client"].app))
     assert set(access.SHARE_ROUTES) <= routes and access.PUBLIC_ROUTES <= routes
-    # nothing on the share list may write; the only photo routes on it are the two image routes, behind "photos"
-    assert all(m == "GET" for m, p in access.SHARE_ROUTES)
+    # nothing on the share list may write (the zip's POST only carries a list of ids); the photo routes on it are the two
+    # image routes, behind "photos", and the Gallery's, behind scopes only a Privileged key can have
+    assert {k for k in access.SHARE_ROUTES if k[0] != "GET"} == {("POST", "/api/v1/gallery/zip")}
     # under /web/api: the season statistics for the shared view (filtered: web.share_season) and the two image routes
-    assert {k for k in access.SHARE_ROUTES if "/web/api" in k[1]} == access.PHOTO_ROUTES | {("GET", "/web/api/season")}
+    assert {k for k in access.SHARE_ROUTES if "/web/api" in k[1]} == {k for k in access.PHOTO_ROUTES if "/web/api" in k[1]} \
+        | {("GET", "/web/api/season")}
+    assert {access.SHARE_ROUTES[k] for k in access.SHARE_ROUTES if "gallery" in k[1]} == {"gallery", "save"}
+    assert not {"gallery", "save"} & access.SCOPES.keys()
     photo = {k for k in access.SHARE_ROUTES if "/photos" in k[1]}
-    assert photo == access.PHOTO_ROUTES == {("GET", "/web/api/photos/{pid}/thumb"), ("GET", "/web/api/photos/{pid}")}
+    assert photo == {k for k in access.PHOTO_ROUTES if "gallery" not in k[1]} == {("GET", "/web/api/photos/{pid}/thumb"), ("GET", "/web/api/photos/{pid}")}
     assert all(access.SHARE_ROUTES[k] == "photos" for k in photo)
     assert ("GET", "/web/api/photos/{pid}/info") not in access.SHARE_ROUTES      # file paths: admin only
 
@@ -323,7 +327,7 @@ def test_the_guest_page_calls_only_share_routes():
     # every other api() call in app.js is the owner's: guest mode refuses anything but a GET, and its pages that
     # would call them (Settings, Teach, the Cameras table, status) aren't in its DOM
     assert 'if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only")' in app
-    for gone in ('"view-settings", "view-teach", "cameras"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"]'):
+    for gone in ('"view-settings", "view-teach"', 'cameras: "places"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"]'):
         assert gone in app
     assert "if (GUEST) return guestReload(q);" in app and 'if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }' in app
     # photos as blobs through guest.js (never the key in a URL), only behind the photos scope
@@ -337,7 +341,7 @@ def test_the_guest_page_calls_only_share_routes():
     for bad in ("/info", "share-keys", "api/v1/status", "admin/", "chf_token", "web/api/config"):
         assert bad not in js and bad not in guest, bad
     # the state-law notices, word for word; the regulations note is on the page itself
-    assert access.ACTIVITY_NOTICE in js and access.PHOTOS_NOTICE in js and "not legal advice" in js
+    assert access.ACTIVITY_NOTICE in js and access.PHOTOS_NOTICE in js and access.SAVE_NOTICE in js and "not legal advice" in js
     page = (WEB_DIR / "index.html").read_text()
     assert "check your state’s regulations" in page.replace("\n  ", " ")
 
@@ -659,7 +663,8 @@ def test_the_cli_needs_the_acceptance_too(service, capsys, monkeypatch):
     service.settings.public_url = ""
     monkeypatch.setattr(cli, "unclaimed_stop", lambda s: None)
     args = type("A", (), {"action": "create", "label": "B", "scope": PHOTOS, "property": None, "camera": None,
-                          "accept_photo_warning": False})
+                          "accept_photo_warning": False, "tier": "standard", "relation": "", "all_properties": False,
+                          "accept_privileged_warning": False})
     with pytest.raises(SystemExit) as e:
         cli.cmd_share(service.settings, args)
     assert "--accept-photo-warning" in str(e.value)

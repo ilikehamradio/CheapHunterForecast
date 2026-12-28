@@ -11,6 +11,10 @@ change, and they differ by state, season, species and land type.
 > came, after its own state-law note; photos stay off by default and still need their warning accepted. Nothing
 > else about the review changed.
 
+> **Privileged keys:** a key for the property's owner can also be given patterns apart from the season log, camera places,
+> the Gallery and photos with people. See [the review of shared photos](legal-review-shared-photos.md#privileged-keys).
+> This page describes a Standard key.
+
 ## What changed
 
 - A share key signed in on the web page used to get a short page of its own: the forecast and, with Activity, the

@@ -1287,6 +1287,18 @@ working on its very next request; their app then says the key was changed or rev
 
 <img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Best times to hunt, all my places, made today, not used yet) and Neighbor (Best times to hunt and Which days animals came, Clear Creek) opened for editing, with the state-law note and Which places? Clear Creek"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
 
+### A Privileged key, for the property's owner
+
+Hunting on someone's land? Under **What kind of key?**, pick **Privileged** to give its owner a key one step below
+yours. It can look at whatever you leave checked on a list: the forecast, the season log and its photos, the Gallery,
+saved copies, patterns and camera places. Photos with people or vehicles start off. It never opens Settings and never
+changes anything. Pick which property is theirs, and accept a short state-law note the first time. Step by step:
+[give a property's owner a Privileged key](howto/share-with-a-property-owner.md).
+
+<img src="images/settings-share-privileged.webp" width="440" alt="The share form with Privileged picked: the property, the checklist, and the short state-law note with its box">
+
+**Who are they? (optional)** on any key is a short label for you alone, e.g. *Hunting buddy*. It changes nothing.
+
 ### About sharing which days animals came, and state laws
 
 Sharing recent visits and sightings is your decision. **Some states restrict sharing recent game sightings or
@@ -1319,6 +1331,7 @@ The same with `chforecast share` (with Portainer, use the [container's console](
 docker compose exec forecast chforecast share create "Hunting buddy"                     # forecast only, all cameras
 docker compose exec forecast chforecast share create "Neighbor" --property 2             # one property
 docker compose exec forecast chforecast share create "Partner" --scope forecast --scope activity
+docker compose exec forecast chforecast share create "Clear Creek key" --tier privileged --property 2 --accept-privileged-warning   # for its owner
 docker compose exec forecast chforecast share list
 docker compose exec forecast chforecast share revoke 3                                   # stops working, still listed
 docker compose exec forecast chforecast share delete 3                                   # removes it

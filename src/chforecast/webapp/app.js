@@ -48,7 +48,8 @@ let S = null, F = null, ST = null, CFG = null, LOADED_AT = null, photoCheck = nu
 // GUEST: the shared view (guest.js's context: the key's whoami as GUEST.me, its fetches), or null for the owner.
 // The page is the same; guest mode leaves out of the DOM what the key can't see or the owner alone may do.
 let GUEST = null;
-const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);
+// (Patterns come with the season log on a Standard key; on a Privileged one they're a choice of their own.)
+const can = s => !GUEST || (GUEST.me.scopes || []).includes(s) || (s === "patterns" && GUEST.me.tier !== "privileged" && can("activity"));
 let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
 // the Season log's day panel: dayPicked once a day is clicked on the calendar or an animal is picked (until then the
 // page picks the newest day with a visit; dayAuto says which: "today" or "latest"). logAnimal is the season log's own
@@ -1372,6 +1373,12 @@ function nothingFrom() {
 let CAMS_ALL = false;   // the Cameras table: only the picked cameras, unless "Show all N cameras" was pressed
 function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
+  if (GUEST) {         // a Privileged key with Camera places: where each one is, nothing to change
+    morph($("cameras"), '<h2>Cameras</h2><div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + "<th>Where it is</th><th>Faces</th></tr></thead><tbody>"
+      + S.cameras.map(c => "<tr><td>" + esc(c.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(c.property_id)) + "</td>" : "") + "<td>" + (c.lat == null ? "Not set" : esc((+c.lat).toFixed(5) + ", " + (+c.lon).toFixed(5))) + "</td><td>" + (c.facing == null ? "Not set" : esc(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(c.facing / 45) % 8])) + "</td></tr>").join("")
+      + "</tbody></table></div>");
+    return;
+  }
   const every = (ST && ST.cameras) || S.cameras, inSel = new Set((S.selection || {}).cameras || []);
   const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
   morph($("cameras"), '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
@@ -2411,50 +2418,81 @@ function placesOf(k) {
   const ps = k.properties || [], cs = k.cameras || [];
   return manyProps() && ps.length === 1 && !cs.length ? "p" + ps[0] : "pick";
 }
+// Who they are, in the owner's own words: only on this page, never sent to anyone. A tap on a suggestion fills it in
+function relationField(k) {
+  const id = "rel" + (k ? k.key_id : "new");
+  return '<div class="relrow"><label class="lbl" for="' + id + '">Who are they? (optional)</label><input type="text" id="' + id + '" name="relation" maxlength="80" autocomplete="off" value="' + esc((k && k.relation) || "") + '">'
+    + '<div class="chips relchips">' + (SK.relations || []).map(r => '<button type="button" class="chip" data-rel="' + esc(r) + '">' + esc(r) + "</button>").join("") + "</div>"
+    + '<p class="note">Only you see this. It doesn’t change what they can see.</p></div>';
+}
+// Two kinds of key. Privileged (for a property's owner): a checklist of everything there is to look at; Standard: the
+// three rows below. The words come from the server (access.TIERS, access.ITEMS), which enforces every one of them.
+const privTier = () => (SK.tiers || []).find(t => t.id === "privileged");
+function tierFields(k) {
+  const now = (k && k.tier) || "standard", priv = now === "privileged";
+  return '<fieldset class="scopes tiers"><legend>What kind of key?</legend>' + (SK.tiers || []).map(t => '<label class="bigck"><input type="radio" name="tier" value="' + esc(t.id) + '"' + (t.id === now ? " checked" : "") + "><span><b>" + esc(t.name) + "</b><small>" + esc(t.text) + "</small></span></label>").join("") + "</fieldset>"
+    + '<fieldset class="scopes privscopes"' + (priv ? "" : " hidden") + '><legend>What can they look at?</legend><p class="note">Everything is on except photos with people or vehicles. Uncheck what you’d rather keep to yourself.</p><div class="privgrid">'
+    + privTier().items.map(i => '<label class="bigck"><input type="checkbox" name="pscope" value="' + esc(i.id) + '"' + ((priv ? k.scopes.includes(i.id) : i.default) ? " checked" : "") + "><span><b>" + esc(i.name) + "</b><small>" + esc(i.text) + "</small></span></label>").join("") + "</div></fieldset>"
+    + '<p class="note peoplenote" hidden>' + esc(SK.people_notice || "") + "</p>"
+    + (SK.privileged_accepted ? "" : noteBox(SK.privileged_note, "privack", "privackerr", "Check the box above to make this key, or uncheck the season log, photos and the Gallery."))
+    + '<p class="note privlaw" hidden>' + esc(ACT_NOTICE) + " Check your state’s regulations.</p>";
+}
+const isPriv = f => !!f.elements.tier && f.elements.tier.value === "privileged";
+const NOTED = ["activity", "photos", "gallery", "save", "people"];   // access.NOTED: these wait for the owner's acceptance
+const privOn = f => [...f.querySelectorAll("[name=pscope]:checked")].map(x => x.value);
 function shareFields(k, scopes) {
   const places = placesOf(k), pick = places === "pick", many = manyProps(), has = s => !!k && k.scopes.includes(s);
   const hasP = p => pick && (k.properties || []).includes(p), hasC = c => pick && (k.cameras || []).includes(c.camera);
   // three big rows. Trail-camera photos: off unless checked; until the server has the owner's one acceptance, checking
   // it shows the short note with its own box (photoAckBox), and the server refuses photos without it. It brings
   // Which days animals came with it (they're the photos of its visits)
-  return '<fieldset class="scopes"><legend>What can they see?</legend>' + Object.entries(scopes).map(([s, d]) => { const [t, sub] = scopeWords(s, d);
+  return tierFields(k) + '<div class="stdscopes"' + (k && k.tier === "privileged" ? " hidden" : "") + '><fieldset class="scopes"><legend>What can they see?</legend>' + Object.entries(scopes).map(([s, d]) => { const [t, sub] = scopeWords(s, d);
       return '<label class="bigck' + (s === "photos" ? " photo" : "") + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
         + (k ? (has(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "><span><b>" + esc(t) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></label>"; }).join("") + "</fieldset>"
     + '<p class="note actnote"' + (has("activity") ? "" : " hidden") + ">" + esc(ACT_NOTICE) + "</p>"
     + (scopes.photos ? photoAckBox() + '<p class="note photonote"' + (has("photos") ? "" : " hidden") + "><b>Photos on.</b> " + (SK && SK.photos_accepted ? "You accepted the note about sharing photos on " + esc(longTime(SK.photos_accepted.at)) + ". " : "")
-      + "They see the photos of the visits they can see, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>" : "")
-    + (S.cameras.length > 1 || many ? '<div class="row"><label class="lbl">Which places? <select name="places">'
-      + '<option value="all"' + (places === "all" ? " selected" : "") + ">All my places</option>"
+      + "They see the photos of the visits they can see, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>" : "") + "</div>"
+    + '<div class="placeblock">' + (S.cameras.length > 1 || many ? '<div class="row"><label class="lbl"><span class="placelbl">Which places?</span> <select name="places">'
+      + (many ? '<option value="" hidden disabled>Pick their property…</option>' : "") + '<option value="all"' + (places === "all" ? " selected" : "") + ">All my places</option>"
       + (many ? byName(S.properties).map(p => '<option value="p' + p.property_id + '"' + (places === "p" + p.property_id ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") : "")
       + '<option value="pick"' + (pick ? " selected" : "") + ">Pick cameras…</option></select></label></div>"
       + '<div class="pickbox"' + (pick ? "" : " hidden") + ">"
       + (many ? '<p class="note">A whole property also covers cameras you add there later.</p><div class="picklist">' + byName(S.properties).map(p => '<label class="ck"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + "> <span><b>" + esc(p.name) + "</b> (all of it)</span></label>").join("") + "</div>" : "")
       + '<div class="picklist">' + byName(S.cameras).map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (hasP(c.property_id) ? " disabled" : "") + "> <span>" + esc(c.name) + "</span>" + (many ? ' <small class="note">' + esc(propName(c.property_id)) + "</small>" : "") + "</label>").join("") + "</div>"
-      + '<p class="err pickerr" hidden>Check at least one camera or place, or pick All my places.</p></div>' : "");
+      + '<p class="err pickerr" hidden>Check at least one camera or place, or pick All my places.</p></div><p class="err whicherr" hidden>Pick which property is theirs. They see only that one.</p>' : "") + "</div>";
 }
 // The short photos note (access.PHOTOS_DISCLAIMER), accepted once for this server: shown on the form under the
 // rows while Trail-camera photos is checked, until the server has it. Its details are folded under More about this.
 // It covers the season log's state-law note too, so checking photos asks once, not twice.
-function photoAckBox() {
-  const w = PHOTO_WARN;
-  if (!w || (SK && SK.photos_accepted)) return "";
-  return '<div class="banner bad disclaimer photoack" role="group" aria-label="' + esc(w.title) + '" hidden><h5>' + esc(w.title) + "</h5><p>" + esc(w.text || "") + "</p>"
+const photoAckBox = () => SK && SK.photos_accepted ? "" : noteBox(PHOTO_WARN, "photoack", "ackerr", "Check the box above to turn on photos, or uncheck Trail-camera photos.");
+function noteBox(w, name, errCls, err) {
+  if (!w) return "";
+  return '<div class="banner bad disclaimer photoack ' + name + 'box" role="group" aria-label="' + esc(w.title) + '" hidden><h5>' + esc(w.title) + "</h5><p>" + esc(w.text || "") + "</p>"
     + '<details><summary>More about this</summary><ul>' + (w.points || []).map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>" + (w.once ? '<p class="note">' + esc(w.once) + "</p>" : "") + "</details>"
-    + '<label class="accept"><input type="checkbox" name="photoack"> ' + esc(w.accept) + "</label>"
-    + '<p class="err ackerr" hidden>Check the box above to turn on photos, or uncheck Trail-camera photos.</p></div>';
+    + '<label class="accept"><input type="checkbox" name="' + name + '"> ' + esc(w.accept) + "</label>"
+    + '<p class="err ' + errCls + '" hidden>' + err + "</p></div>";
 }
 // Photos checked, the note shown and its box not checked: say so by the box instead of saving
 function photoAckMissing(f) {
-  const ph = f.querySelector('[name=scope][value="photos"]'), box = f.querySelector(".photoack"), e = f.querySelector(".ackerr");
+  if (isPriv(f)) {
+    const box = f.elements.privack, bad = !!box && !box.checked && privOn(f).some(s => NOTED.includes(s));
+    if (box) f.querySelector(".privackerr").hidden = !bad;
+    if (bad) box.focus();
+    return bad;
+  }
+  const ph = f.querySelector('[name=scope][value="photos"]'), box = f.querySelector(".photoackbox"), e = f.querySelector(".ackerr");
   const bad = !!(ph && ph.checked && box && !box.hidden && !f.elements.photoack.checked);
   if (e) e.hidden = !bad;
+  if (bad) f.elements.photoack.focus();
   return bad;
 }
 function shareBody(f) {
-  const body = {scopes: [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
-  if (body.scopes.includes("photos") && f.elements.photoack && f.elements.photoack.checked && PHOTO_WARN) body.photos_ack = {accept: true, version: PHOTO_WARN.version};
+  const priv = isPriv(f), body = {tier: priv ? "privileged" : "standard", relation: f.elements.relation.value.trim(),
+    scopes: priv ? privOn(f) : [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
+  if (priv && f.elements.privack && f.elements.privack.checked) body.privileged_ack = {accept: true, version: SK.privileged_note.version};
+  if (!priv && body.scopes.includes("photos") && f.elements.photoack && f.elements.photoack.checked && PHOTO_WARN) body.photos_ack = {accept: true, version: PHOTO_WARN.version};
   const pl = f.elements.places;
-  if (pl) {
+  if (pl && pl.value) {
     if (pl.value === "all") { body.properties = null; body.cameras = null; }
     else if (pl.value !== "pick") { body.properties = [+pl.value.slice(1)]; body.cameras = []; }
     else {
@@ -2468,6 +2506,9 @@ function shareBody(f) {
 }
 // "Pick cameras…" with nothing checked would share nothing: say so by the list instead of saving it
 function pickEmpty(f) {
+  const w = f.querySelector(".whicherr"), none = !!f.elements.places && !f.elements.places.value;
+  if (w) w.hidden = !none;
+  if (none) return true;
   const b = shareBody(f), bad = !!f.elements.places && f.elements.places.value === "pick" && !b.properties.length && !b.cameras.length, e = f.querySelector(".pickerr");
   if (e) e.hidden = !bad;
   return bad;
@@ -2484,9 +2525,38 @@ function confirmActivity() {
     document.body.appendChild(d); d.showModal(); d.querySelector('button[value="cancel"]').focus();
   });
 }
+// The kind of key and the Privileged checklist: a box needs another one (photos the season log, saving the Gallery) turns
+// it on, and goes off with it. With several properties a Privileged key starts with none picked, right under the kind.
+function bindTier(f) {
+  const rel = f.elements.relation;
+  f.querySelectorAll("[data-rel]").forEach(b => b.onclick = () => { rel.value = b.dataset.rel; rel.dispatchEvent(new Event("input", {bubbles: true})); });
+  const items = privTier().items, at = id => f.querySelector('[name=pscope][value="' + id + '"]'), on = id => at(id).checked;
+  const law = f.querySelector(".privlaw"), box = f.querySelector(".privackbox"), people = f.querySelector(".peoplenote"), pl = f.elements.places;
+  const block = f.querySelector(".placeblock"), std = f.querySelector(".stdscopes"), tiers = f.querySelector(".tiers");
+  const draw = () => {
+    const priv = isPriv(f), noted = priv && privOn(f).some(s => NOTED.includes(s));
+    f.querySelector(".privscopes").hidden = !priv; std.hidden = priv;
+    (priv ? tiers : std).after(block);
+    if (f.querySelector(".placelbl")) f.querySelector(".placelbl").textContent = priv && manyProps() ? "Which property is theirs?" : "Which places?";
+    people.hidden = !(priv && on("people")); if (box) box.hidden = !noted; law.hidden = !noted || !!box;
+    if (box && !noted) box.querySelector(".privackerr").hidden = true;
+  };
+  f.querySelectorAll("[name=tier]").forEach(r => r.addEventListener("change", () => {
+    if (pl && manyProps()) { if (isPriv(f) && pl.value === "all") pl.value = ""; else if (!isPriv(f) && !pl.value) pl.value = "all"; pickEmpty(f); f.querySelector(".whicherr").hidden = true; }
+    draw(); }));
+  f.querySelectorAll("[name=pscope]").forEach(x => x.addEventListener("change", () => {
+    const need = id => (items.find(i => i.id === id).needs || []);
+    const fix = () => { let again = false; items.forEach(i => { const n = need(i.id); if (n.length && on(i.id) && !n.some(on)) { at(i.id).checked = false; again = true; } }); if (again) fix(); };
+    if (x.checked) { let n = need(x.value); while (n.length && !n.some(on)) { at(n[n.length - 1]).checked = true; n = need(n[n.length - 1]); } } else fix();
+    draw(); }));
+  if (box) f.elements.privack.addEventListener("change", () => { if (f.elements.privack.checked) box.querySelector(".privackerr").hidden = true; });
+  if (pl) pl.addEventListener("change", () => { f.querySelector(".whicherr").hidden = true; });
+  draw();
+}
 function bindAllCams(f) {
+  bindTier(f);
   const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
-  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote"), ack = f.querySelector(".photoack");
+  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote"), ack = f.querySelector(".photoackbox");
   // photos ride on activity: unchecking Which days animals came unchecks photos too. While the photos note is
   // shown, it stands in for the season log's notice (it says the same and more), so that one is hidden.
   const photosFollow = () => { if (!ph) return; if (act && !act.checked) ph.checked = false;
@@ -2527,7 +2597,13 @@ function shareMessage(p) {
 // The share key list: one row per key (name · what it can see · last used), one row open at a time. A key that
 // was just made or remade (SK_FRESH) is shown once in its open row; it lives only in this page's memory.
 let SK = null, SK_OPEN = null, SK_FRESH = null;   // the last list; the open row (a key_id or "new"); the key just made
-function scopeNames(k) { return Object.keys(SK.scopes).filter(s => k.scopes.includes(s)).map(s => esc(scopeWords(s, SK.scopes[s])[0])).join(", ") || "Nothing"; }
+function scopeNames(k) {
+  if (k.tier === "privileged") {
+    const it = privTier().items, on = it.filter(i => k.scopes.includes(i.id));
+    return on.length === it.length ? "Everything, with photos of people or vehicles" : on.length === it.length - 1 && !k.scopes.includes("people") ? "Everything except photos with people or vehicles"
+      : on.map(i => esc(i.name)).join(", ") || "Nothing";
+  }
+  return Object.keys(SK.scopes).filter(s => k.scopes.includes(s)).map(s => esc(scopeWords(s, SK.scopes[s])[0])).join(", ") || "Nothing"; }
 function camWords(k) {
   if (k.properties == null && k.cameras == null) return "All my places";
   const props = (k.properties || []).map(p => propName(p)), n = (k.cameras || []).length;
@@ -2558,21 +2634,22 @@ function skRow(k) {
         ? '<p class="note">Revoked: this key no longer works. Restore it to let the same key work again, or delete it.</p>'
           + '<div class="row"><button class="btn" type="button" data-restore>Restore</button><button class="btn danger" type="button" data-delete>Delete</button><span class="msg" role="status"></span></div>'
         : '<form class="sharekey" data-id="' + id + '"><div class="row"><label class="lbl">Buddy’s name <input type="text" name="label" maxlength="80" required value="' + esc(k.label) + '"></label>'
-          + '<span class="note">key …' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + "</span></div>"
+          + '<span class="note">key …' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + "</span></div>" + relationField(k)
           + shareFields(k, SK.scopes) + '<div class="row"><button class="btn primary" type="submit" disabled>Save</button><span class="msg" role="status"></span></div>'
           + '<div class="row skmore"><button class="btn" type="button" data-rotate>Make a new key for ' + esc(k.label) + '</button><button class="btn danger" type="button" data-revoke>Revoke</button></div>'
           + '<p class="note">Lost the key? Make a new one: same name and access, and the old key stops working at once.</p></form>');
   }
   return '<div class="skrow' + (k.revoked_at ? " revoked" : "") + (open ? " open" : "") + '" data-id="' + id + '">'
     + '<button type="button" class="skhead" id="skh' + id + '" aria-expanded="' + open + '" aria-controls="skb' + id + '">'
-    + '<span class="skname">' + esc(k.label) + "</span>" + (k.revoked_at ? '<span class="skbadge">Revoked</span>' : "")
+    + '<span class="skname">' + esc(k.label) + '</span><span class="sktier' + (k.tier === "privileged" ? " priv" : "") + '">' + (k.tier === "privileged" ? "Privileged" : "Standard") + "</span>" + (k.revoked_at ? '<span class="skbadge">Revoked</span>' : "")
+    + (k.relation ? '<span class="skrel">' + esc(k.relation) + "</span>" : "")
     + '<span class="sksum">' + scopeNames(k) + " · " + esc(camWords(k)) + " · " + esc(skUsed(k)) + "</span></button>"
     + '<div class="skbody" id="skb' + id + '" role="region" aria-labelledby="skh' + id + '"' + (open ? "" : " hidden") + ">" + body + "</div></div>";
 }
 function skNewRow() {
   return '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="sknewh"><form id="newshare" novalidate><h4 id="sknewh">Share with a buddy</h4>'
     + '<div class="row"><label class="lbl">Buddy’s name <input type="text" name="label" id="skname" maxlength="80" required placeholder="e.g. Hunting buddy" aria-describedby="sknameerr"></label></div>'
-    + '<p class="err" id="sknameerr" hidden></p>' + shareFields(null, SK.scopes)
+    + '<p class="err" id="sknameerr" hidden></p>' + relationField(null) + shareFields(null, SK.scopes)
     + '<div class="row"><button class="btn primary" type="submit">Make a key to send</button><button class="btn" type="button" id="sknewcancel">Cancel</button><span class="msg" role="status"></span></div></form></div></div>';
 }
 // keep: an action on this card redraws it; without it (Settings opened) any key on screen is dropped
@@ -2584,7 +2661,7 @@ async function loadShare(keep) {
 function drawShare(focus) {
   const box = $("share");
   if (SK_OPEN !== null && SK_OPEN !== "new" && !SK.keys.some(k => k.key_id === SK_OPEN)) SK_OPEN = null;
-  box.innerHTML = '<p class="note">Give a hunting buddy a key that can only <b>look</b> at what you pick: never your settings, pairing or this web app, and no photos unless you turn on <b>Trail-camera photos</b> for that buddy. Change what they see at any time; revoke the key to cut them off.'
+  box.innerHTML = '<p class="note">Give a hunting buddy a key that can only <b>look</b> at what you pick: never your settings, pairing or this web app, and no photos unless you turn them on. A <b>Privileged</b> key is for a property’s owner: it can look at everything there except your settings. Change what they see at any time; revoke the key to cut them off.'
       + (S.cameras.length > 1 || manyProps() ? " Which places? limits the forecast and the season log too." + (manyProps() ? " Picking a whole property also covers cameras you add there later." : "") : "") + "</p>"
     + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ Share with a buddy</button></div>"
     + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">You aren’t sharing with anyone yet.</p>')) + "</div>";
@@ -2618,7 +2695,7 @@ function bindNewShare(nf) {
     const label = name.value.trim(), body = shareBody(nf);
     if (!label) { bad("Type your buddy’s name, e.g. Neighbor."); name.focus(); return; }
     if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
-    if (photoAckMissing(nf)) { nf.elements.photoack.focus(); return; }
+    if (photoAckMissing(nf)) return;
     if (pickEmpty(nf)) { nf.elements.places.focus(); return; }
     msg.textContent = "";
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}, btn: sub(e), ok: "Share key made"});
@@ -2644,7 +2721,7 @@ function bindShareRow(row, k) {
   f.onsubmit = async e => { e.preventDefault();
     if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Type your buddy’s name."; f.elements.label.focus(); return; }
     if (!shareBody(f).scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
-    if (photoAckMissing(f)) { f.elements.photoack.focus(); return; }
+    if (photoAckMissing(f)) return;
     if (pickEmpty(f)) { f.elements.places.focus(); return; }
     msg.textContent = "";
     try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}, btn: save, ok: "Share key saved"});
@@ -3694,9 +3771,9 @@ async function start() {
 }
 // ------------------------------------------------------------------ the shared view (guest mode)
 // A share key sees this same page, read-only. Left out of the DOM (not just hidden): Settings, Teach, the Cameras
-// table, the owner's banners and every section the key's scopes don't include. It loads once when opened (and when
+// table (unless the key has Camera places: then where they are, and no more), the owner's banners and every section the key's scopes don't include. It loads once when opened (and when
 // the cameras are changed): no timer, no status checks, no live updates.
-const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "activity", photos: "photos"};
+const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "patterns", photos: "photos", cameras: "places"};
 async function guestReload(q) {
   GUEST.dropPhotos(); FULL.clear(); GQ.length = 0; GSEEN.clear();
   let s, f;
@@ -3708,7 +3785,7 @@ async function guestReload(q) {
 async function startGuest(g) {
   GUEST = g; clearInterval(timer); clearTimeout(photoCheck); SEL = readSel();
   const drop = el => { if (el) el.remove(); };
-  ["view-settings", "view-teach", "cameras"].forEach(id => drop($(id)));
+  ["view-settings", "view-teach"].forEach(id => drop($(id)));
   document.querySelectorAll('nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"], .ownonly').forEach(drop);
   Object.entries(GUEST_SECTIONS).forEach(([id, need]) => { if (!can(need)) { drop($(id)); drop(document.querySelector('nav.tabs a[href="#' + id + '"]')); } });
   $("app").classList.add("guest");

@@ -401,10 +401,19 @@ async function main() {
   await page.click("#sknew");
   await page.locator("#newshare input[name=label]").fill("Cousin");
   await page.locator('#newshare [name=scope][value="photos"]').click();
-  await page.locator("#newshare .photoack").waitFor();
+  await page.locator("#newshare .photoackbox").waitFor();
   await shot("settings-share-photos-note", page.locator("#newshare"));
   await page.click("#sknewcancel");
   await page.unroute(/\/api\/v1\/share-keys$/);
+  // a property owner's Privileged key: the checklist and its own note (the demo hasn't accepted that one); nothing is saved
+  await page.click("#sknew");
+  await page.locator("#newshare input[name=label]").fill("Clear Creek key");
+  await page.locator("#newshare .relchips .chip").first().click();
+  await page.locator('#newshare [name=tier][value="privileged"]').check();
+  await page.locator('#newshare select[name=places]').selectOption("p2");
+  await page.locator("#newshare .privackbox").waitFor();
+  await shot("settings-share-privileged", page.locator("#newshare"));
+  await page.click("#sknewcancel");
 
   // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
   // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.

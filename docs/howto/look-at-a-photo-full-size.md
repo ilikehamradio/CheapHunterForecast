@@ -34,7 +34,7 @@ disclaimers: privacy
 - A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
   among them.
 - The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
-- In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
+- In a shared view (a share key) these buttons aren't there: these photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.

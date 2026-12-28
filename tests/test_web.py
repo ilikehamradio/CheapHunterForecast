@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import json
 import re
 import pytest
 from fastapi.testclient import TestClient
 
+from chforecast import access
 from chforecast.api import create_app
 
 
@@ -172,14 +174,30 @@ def test_trail_camera_photos_stay_opt_in_and_bring_the_season_log(client):
     assert "confirmPhotos" not in app
     assert "if (act && !act.checked) ph.checked = false;" in bind
     # the note: once for the server (gone once accepted), its own box, details folded, and saving needs the box
-    box = app[app.index("function photoAckBox"):app.index("function shareBody")]
-    assert "SK.photos_accepted" in box and 'name="photoack"' in box and "<summary>More about this</summary>" in box
+    box = app[app.index("const photoAckBox"):app.index("function shareBody")]
+    assert "SK.photos_accepted" in box and '"photoack", "ackerr"' in box and "<summary>More about this</summary>" in box
     assert "w.text" in box and "w.accept" in box and "w.points" in box
     assert "photoAckMissing(nf)" in app and "photoAckMissing(f)" in app
     body = app[app.index("function shareBody"):app.index("function pickEmpty")]
     assert "f.elements.photoack.checked" in body and "photos_ack = {accept: true, version: PHOTO_WARN.version}" in body
     # Pick cameras… with nothing checked isn't saved
     assert "pickEmpty(nf)" in app and "pickEmpty(f)" in app
+
+
+def test_a_privileged_key_is_set_up_on_the_same_form(client):
+    """The kind of key, a checklist the server names, the note accepted in place (no pop-up) before anything is saved, a
+    property that must be picked, and who they are: the owner's own words, escaped wherever they show."""
+    app = client.get("/static/app.js").text
+    tier = app[app.index("function relationField"):app.index("function shareFields")]
+    assert "Who are they? (optional)" in tier and "Only you see this" in tier and 'maxlength="80"' in tier
+    assert "esc((k && k.relation)" in tier and "esc(k.relation)" in app and app.count("k.relation") == 3
+    assert "SK.people_notice" in tier and "SK.privileged_note" in tier and "Check your state’s regulations" in tier
+    bind = app[app.index("function bindTier"):app.index("function bindAllCams")]
+    assert "confirm" not in bind and "alert(" not in bind and 'pl.value = ""' in bind
+    assert re.search(r'const NOTED = (\[.*?\]);', app).group(1) == json.dumps(
+        [s for s in access.ITEMS if s in access.NOTED]).replace("'", '"')
+    msg = app[app.index("function shareMessage"):app.index("// The share key list")]
+    assert "relation" not in msg
 
 
 def test_properties_card_is_a_short_list_with_one_editor_open(client):

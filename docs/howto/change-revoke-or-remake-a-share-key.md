@@ -9,7 +9,8 @@ image: settings-share-key-edit.webp
 disclaimers: secrets
 ---
 1. Open **Settings → Sharing & access** and click the buddy's row.
-2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (a note says
+2. **Change it:** change their name, **Who are they?**, the kind of key (**Standard** or
+   [**Privileged**](share-with-a-property-owner.md)), what they can see or **Which places?**, then click **Save** (a note says
    **Share key saved**). The key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
@@ -18,7 +19,7 @@ disclaimers: secrets
 
 ![The Neighbor key opened: Buddy's name, Best times to hunt and Which days animals came checked with the state-law note, Which places? set to one property, Save, Make a new key for Neighbor and Revoke](../images/settings-share-key-edit.webp)
 
-- Each row shows when the key was last used.
+- Each row shows the kind of key when it's **Privileged**, your **Who are they?** label, and when the key was last used.
 - After you revoke a key, its page goes back to sign-in with *This share key was revoked or no longer works*, and
   its app says the server no longer accepts it.
 - In the app: tap the key under **Your share keys**, then **Save changes**, **Make a new key** or **Revoke key**.

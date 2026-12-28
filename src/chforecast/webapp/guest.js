@@ -25,6 +25,8 @@ const GONE = "This share key was revoked or no longer works. Ask the person who 
 const ACTIVITY_NOTICE = "Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws.";
 // access.PHOTOS_NOTICE, word for word, on screen whenever the key includes photos
 const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws. Don't pass the photos or this key on.";
+// access.SAVE_NOTICE, word for word, instead of it when the key may save photos (a Privileged key)
+const SAVE_NOTICE = "Photos are shared with you for personal use only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws, and for who gets the photos you save. Don't pass this key on.";
 
 class Gone extends Error {}
 // the one request this page makes: the key in a header, never a cookie
@@ -61,17 +63,18 @@ function signOut(msg) {
 // The notice above the page (F20): one short box, always shown, with the state-law reminder; the full notices
 // (read-only, what the key includes, the activity and photo notices word for word) behind More
 function banners(me) {
-  const can = s => (me.scopes || []).includes(s);
-  const what = [can("forecast") ? "the forecast" : "", can("activity") ? "the season’s activity" : ""].filter(Boolean).join(" and ");
+  const can = s => (me.scopes || []).includes(s), pics = can("photos") || can("gallery");
+  const what = [can("forecast") ? "the forecast" : "", can("activity") ? "the season’s activity" : ""].filter(Boolean).join(" and ") || "what the owner picked";
   return '<div class="banner gnote" role="note" id="gnote"><b>Shared with you · read-only.</b> Follow your state’s hunting and trail-camera laws'
-      + (can("photos") ? "; don’t pass these photos on." : ".")
+      + (can("save") ? ", and check them before you share a photo." : pics ? "; don’t pass these photos on." : ".")
       + ' <button class="gmorebtn" type="button" id="gmore" aria-expanded="false" aria-controls="gfull">More</button>'
       + '<div class="gfull" id="gfull" hidden><p>Someone shared this view with you. It’s read-only: ' + what
-      + (can("photos") ? ", with photos" : ", never photos") + ". Follow your state’s laws on hunting, trail cameras and sharing game sightings."
+      + (pics ? ", with photos" : ", never photos") + ". Follow your state’s laws on hunting, trail cameras and sharing game sightings."
       + " Forecasts and shooting times are estimates, not legal advice.</p>"
       + (can("activity") ? '<p id="gactnote">' + esc(ACTIVITY_NOTICE) + "</p>" : "")
-      + (can("photos") ? '<p class="gbad" id="gphotonote"><b>Shared photos.</b> ' + esc(PHOTOS_NOTICE)
-        + " The server removes each photo’s hidden details (GPS position, camera data) and never shares photos with a person or vehicle in them.</p>" : "")
+      + (pics ? '<p class="gbad" id="gphotonote"><b>Shared photos.</b> ' + esc(can("save") ? SAVE_NOTICE : PHOTOS_NOTICE)
+        + " The server removes each photo’s hidden details (GPS position, camera data)" + (can("people") ? ". Some photos may show people or vehicles: respect their privacy.</p>"
+          : " and never shares photos with a person or vehicle in them.</p>") : "")
       + "</div></div>";
 }
 // More / Less on the notice (the page draws the notice again on each reload: one listener for all of them)

@@ -25,6 +25,11 @@ SHARE_ROUTES = {
     # opt-in per key, with the owner's acceptance of the photos warning; only photos of the key's own cameras
     ("GET", "/web/api/photos/{pid}/thumb"): "photos",
     ("GET", "/web/api/photos/{pid}"): "photos",
+    # a Privileged key only (tests/test_privileged.py): the Gallery, and clean copies of its photos
+    ("GET", "/api/v1/gallery"): "gallery", ("GET", "/api/v1/gallery/days"): "gallery",
+    ("GET", "/api/v1/gallery/{pid}/thumb"): "gallery", ("GET", "/api/v1/gallery/{pid}/full"): "gallery",
+    ("GET", "/api/v1/gallery/{pid}/clean"): "save", ("GET", "/api/v1/gallery/{pid}/original"): "save",
+    ("POST", "/api/v1/gallery/zip"): "save",
 }
 OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                ("GET", "/"), ("GET", "/static/{name}"),
@@ -98,7 +103,7 @@ def test_whoami_tells_admin_from_share(client, service):
     assert client.get("/api/v1/whoami", headers=ADMIN).json() == {"role": "admin"}
     key = make_key(client, scopes=("forecast",), cameras=["north"])
     me = client.get("/api/v1/whoami", headers=hdr(key)).json()
-    assert me == {"role": "share", "key_id": key["key_id"], "label": "Neighbor", "scopes": ["forecast"],
+    assert me == {"role": "share", "tier": "standard", "key_id": key["key_id"], "label": "Neighbor", "scopes": ["forecast"],
                   "properties": None, "cameras": ["north"]}
 
 

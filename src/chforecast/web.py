@@ -5,7 +5,7 @@ tags work. Share keys are refused here, except for /season and the two photo rou
 gives a share key (the web app's shared view) only its own cameras, without anything admin-only (share_season).
 The photo routes answer only a key the owner gave the opt-in photos scope (access.py): then only photos of the
 cameras that key can see, with no person or vehicle spotted in them (share_photo), 403 for any other id. Photos are
-served here and, to the admin only, by the Gallery (gallery_web.py). Every photo and thumbnail is re-encoded
+served here and by the Gallery (gallery_web.py; the admin, and a Privileged key given it). Every photo and thumbnail is re-encoded
 (render), so none carries the original file's hidden details (EXIF, GPS, maker notes, ICC profile).
 Photo bytes are always read from the source by this server and passed through (never a link to the source itself), so
 they show wherever the web app is opened, even when the source is only reachable from home.
@@ -316,10 +316,14 @@ def json_body(data) -> bytes:
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
+PLACE = ("lat", "lon", "facing", "fov", "range_m")      # a camera's place, as Camera places shares it
+
+
 def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int, cut: str = "9999") -> dict:
     """What a share key gets of the season statistics (full: season() for a selection inside the key's cameras).
     Built afresh, never by editing full (it's cached for the admin too). Only the key's cameras and their
-    properties; no notes, clocks, offsets, camera or property locations, server version or missing-location names;
+    properties; no notes, clocks, offsets, property locations, server version or missing-location names, and no camera
+    locations without the places scope;
     no people at the camera (person detections and logged trips) ever. The history (log, patterns, coverage,
     newest photo) only with the activity scope; without it, just what the week's forecast needs (sun times, daily
     weather, the feeder's drop times). A visit's photo, and how many it has, only with the photos scope, and only from
@@ -327,7 +331,9 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     those, or None when there are none (open_visits). The total of photos counts the same ones (open_total). How a
     sighting was labeled says only "checked" (by eye) or "model", never the label head behind it."""
     allowed = p.allowed(con)
-    cams = [{"camera": c["camera"], "name": c["name"], "property_id": c["property_id"]} for c in full["cameras"]
+    # where the cameras are: only a Privileged key with Camera places
+    keep = ("camera", "name", "property_id", *(PLACE if p.can("places") else ()))
+    cams = [{k: c[k] for k in keep} for c in full["cameras"]
             if allowed is None or c["camera"] in allowed]
     mine = {c["property_id"] for c in cams}
     sel = full["selection"]
@@ -356,6 +362,8 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     coarse = lambda src: "checked" if checked(src) else "model"
     out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "newest", "season_start", "tiles", "days")})
     out["tiles"] = {k: v for k, v in full["tiles"].items() if k != "photos"}
+    if not p.patterns:
+        out["summary"], out["tod"] = [], {}
     if seen:
         out["tiles"]["photos"] = open_total(con, p, shown, full["season_start"], cut) if full["season_start"] else 0
     row = lambda g, v: seen(g, v) if seen else [None, *v[5:8]]
@@ -399,12 +407,12 @@ def open_visits(con, p: access.Principal, cameras):
 
 def open_total(con, p: access.Principal, cameras, since: str, cut: str) -> int:
     """How many photos of these cameras since this day, none dated in the future (cut), the share key may open."""
-    n = 0
+    n, (sql, args) = 0, open_photo(p)
     for i in range(0, len(cameras), 500):
         part = cameras[i:i + 500]
         n += sum(db.usable_ts(r["ts"]) for r in con.execute(
-            f"SELECT p.ts FROM photos p WHERE p.camera IN ({','.join('?' * len(part))}) AND p.ts >= ? AND p.ts <= ? AND {OPEN_PHOTO}",
-            (*part, since, cut, *OPEN_ARGS)))
+            f"SELECT p.ts FROM photos p WHERE p.camera IN ({','.join('?' * len(part))}) AND p.ts >= ? AND p.ts <= ? AND {sql}",
+            (*part, since, cut, *args)))
     return n
 
 
@@ -469,20 +477,26 @@ OPEN_PHOTO = ("p.status = 'done' AND p.persons = 0 AND NOT EXISTS (SELECT 1 FROM
 OPEN_ARGS = (*HIDDEN_CATS, HIDE_CONF, *HIDDEN_CATS)
 
 
+def open_photo(p: access.Principal) -> tuple[str, tuple]:
+    """(condition on photos p, its values) for the photos this caller may open, whatever their camera: a share key's
+    are without people and vehicles, unless the owner checked those on that Privileged key."""
+    return (OPEN_PHOTO, OPEN_ARGS) if p.held_back else ("p.status = 'done'", ())
+
+
 def shown_photos(con, p: access.Principal, ids) -> set[int] | None:
     """Of these photo ids, the ones this caller may open. None: a caller without photos (it gets no photo ids at
-    all). The admin may open every one; a share key only those of its cameras with no person or vehicle."""
-    if not p.can("photos"):
+    all). The admin may open every one; a share key only those of its cameras, by open_photo."""
+    if not (p.can("photos") or p.can("gallery")):
         return None
     ids = sorted({i for i in ids if i is not None})
     if p.admin or not ids:
         return set(ids)
-    allowed, out = p.allowed(con), set()
+    allowed, out, (sql, args) = p.allowed(con), set(), open_photo(p)
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
         for r in con.execute(
                 f"SELECT p.photo_id, p.camera FROM photos p WHERE p.photo_id IN ({','.join('?' * len(part))}) "
-                f"AND {OPEN_PHOTO}", (*part, *OPEN_ARGS)):
+                f"AND {sql}", (*part, *args)):
             if allowed is None or r["camera"] in allowed:
                 out.add(r["photo_id"])
     return out

@@ -6,7 +6,7 @@ public routes, /api/v1/health and the static files answer; everything else is 50
 Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
 cookie works too). The token is either the admin token, which can do everything, or a read-only share key the
 admin made (access.py), which can only read the routes its scopes allow. The only /api/v1 routes that serve photos are the
-Gallery's (gallery_web.py), for the admin token alone. The web app's photo routes are under /web/api; a share key
+Gallery's (gallery_web.py), for the admin token and a Privileged key given the Gallery. The web app's photo routes are under /web/api; a share key
 reaches them only with the opt-in photos scope (access.py).
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
@@ -198,20 +198,29 @@ class UpdateCheck(Body):
     enabled: bool
 
 
+Tier = Literal["standard", "privileged"]      # access.TIERS
+
+
 class ShareKeyNew(Body):
     label: Name
-    scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
+    tier: Tier = "standard"
+    relation: str = Field("", max_length=80)                    # who they are: the owner's own words, admin only
+    scopes: list[str] = Field(..., min_length=1, max_length=len(access.ITEMS))
     properties: list[int] | None = Field(None, max_length=200)  # every camera on these, now and later
     cameras: list[str] | None = Field(None, max_length=200)     # plus these; both None: every camera
     photos_ack: PhotosAck | None = None                         # with the photos scope: required
+    privileged_ack: PhotosAck | None = None                     # a Privileged key: access.PRIVILEGED_NOTE, once
 
 
 class ShareKeyPatch(Body):
     label: Name | None = None
-    scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
+    relation: str | None = Field(None, max_length=80)
+    tier: Tier | None = None                                    # left out: unchanged
+    scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.ITEMS))
     properties: list[int] | None = Field(None, max_length=200)  # left out: unchanged
     cameras: list[str] | None = Field(None, max_length=200)     # both sent as null: every camera
     photos_ack: PhotosAck | None = None                         # turning photos on: required
+    privileged_ack: PhotosAck | None = None
 
 
 class ApiCORS:
@@ -840,7 +849,8 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
-        """Properties and their cameras that this key can see. Locations and notes are for the admin only."""
+        """Properties and their cameras that this key can see. Notes and the properties' locations are for the admin
+        only; a camera's place also for a Privileged key with Camera places."""
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
@@ -848,8 +858,8 @@ def create_app(service) -> FastAPI:
                            "ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
-                                               **({k: r[k] for k in ("lat", "lon", "facing", "fov", "range_m")}
-                                                  | {"default": bool(r["is_default"])} if p.admin else {})})
+                                               **({k: r[k] for k in web.PLACE} if p.can("places") else {}),
+                                               **({"default": bool(r["is_default"])} if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
             if not p.admin and not cams.get(pl.property_id):
@@ -985,7 +995,7 @@ def create_app(service) -> FastAPI:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') = 0"); args.append(cam)
             if camera:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
-        part = not p.admin and p.can("photos")
+        part = p.can("photos") and p.held_back
         if part:            # a share key with photos: only visits with a photo it may open (visits_as_seen)
             where.append("EXISTS (SELECT 1 FROM sightings s JOIN photos p USING (photo_id) WHERE "
                          f"s.visit_id = visits.visit_id AND {web.OPEN_PHOTO})"); args.extend(web.OPEN_ARGS)
@@ -1042,7 +1052,7 @@ def create_app(service) -> FastAPI:
                 where.append(cond); args.append(val)
         if sel is not None:
             where.append(f"s.camera IN ({','.join('?' * len(sel))})" if sel else "0"); args.extend(sel)
-        if not p.admin and p.can("photos"):     # one in a photo held back from this key isn't listed: it would say there is one
+        if p.can("photos") and p.held_back:     # one in a photo held back from this key isn't listed: it would say there is one
             where.append(f"EXISTS (SELECT 1 FROM photos p WHERE p.photo_id = s.photo_id AND {web.OPEN_PHOTO})")
             args.extend(web.OPEN_ARGS)
         rows = con().execute(
@@ -1263,6 +1273,8 @@ def create_app(service) -> FastAPI:
     def list_share_keys():
         c = con()
         return {"scopes": access.SCOPES, "keys": access.list_keys(c), "activity_notice": access.ACTIVITY_NOTICE,
+                "tiers": access.describe_tiers(), "people_notice": access.PEOPLE_NOTICE, "relations": access.RELATIONS,
+                "privileged_note": access.PRIVILEGED_NOTE, "privileged_accepted": access.privileged_ack(c),
                 "photos_disclaimer": access.PHOTOS_DISCLAIMER, "photos_accepted": access.photos_ack(c)}
 
     @app.post(v1 + "/share-keys/sharing-note", dependencies=[Depends(admin)])
@@ -1274,22 +1286,23 @@ def create_app(service) -> FastAPI:
             ack = access.photos_ack(c) or access.accept_photos(c, db.now_local(s.zone), body.version)
         return {"photos_accepted": ack}
 
-    def ack(body) -> dict | None:
-        return body.photos_ack.model_dump() if body.photos_ack else None
+    def ack(body) -> dict:
+        return {k: v.model_dump() if (v := getattr(body, k)) else None for k in ("photos_ack", "privileged_ack")}
 
     @app.post(v1 + "/share-keys", dependencies=[Depends(admin)], status_code=201)
     def create_share_key(body: ShareKeyNew):
         try:
             with service.writer() as c:
+                access.check_places_said(c, body.tier, bool({"properties", "cameras"} & body.model_fields_set))
                 row, token = access.create(c, body.label, body.scopes, db.now_local(s.zone), body.properties,
-                                           body.cameras, photos_ack=ack(body))
+                                           body.cameras, tier=body.tier, relation=body.relation, **ack(body))
         except ValueError as e:
             raise HTTPException(422, str(e))
         return share_out(row, token)
 
     @app.patch(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)])
     def patch_share_key(key_id: int, body: ShareKeyPatch):
-        kw = {"label": body.label, "scopes": body.scopes, "photos_ack": ack(body), "now": db.now_local(s.zone)}
+        kw = {"label": body.label, "relation": body.relation, "tier": body.tier, "scopes": body.scopes, **ack(body), "now": db.now_local(s.zone)}
         for k in ("properties", "cameras"):
             if k in body.model_fields_set:
                 kw[k] = getattr(body, k)
@@ -1427,7 +1440,7 @@ def create_app(service) -> FastAPI:
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
     app.include_router(statics_web.router(service, admin))
-    app.include_router(gallery_web.router(service, admin))
+    app.include_router(gallery_web.router(service, scope("gallery"), scope("save")))
     app.include_router(recheck_web.router(service, admin))
     app.include_router(storage_web.router(service, admin))
     app.include_router(upload_web.router(service, admin))

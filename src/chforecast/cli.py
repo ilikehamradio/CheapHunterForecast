@@ -132,23 +132,35 @@ def cmd_share(s: Settings, a):
     con = db.init(s.db_path)
     try:
         if a.action == "create":
-            scopes = a.scope or ["forecast"]
-            if "photos" in scopes and not access.photos_ack(con):   # the note the web app shows, once per server
-                d = access.PHOTOS_DISCLAIMER
+            priv = a.tier == access.PRIVILEGED
+            scopes = a.scope or ([k for k, v in access.ITEMS.items() if v[2]] if priv else ["forecast"])
+
+            def note(d, flag, given, off):
+                """The note the web app shows, once per server: printed, and accepted with its own option."""
                 print(d["title"] + "\n" + d["text"] + "\n" + "\n".join("  - " + x for x in d["points"])
                       + "\n" + d["once"] + "\n")
-                if not a.accept_photo_warning:
-                    sys.exit("Photos stay off: read the note above, then run this again with "
-                             "--accept-photo-warning to accept it (" + d["accept"] + ")")
+                if not given:
+                    sys.exit(f"{off}: read the note above, then run this again with {flag} to accept it ({d['accept']})")
+            if priv:
+                access.check_places_said(con, a.tier, bool(a.property or a.camera or a.all_properties))
+                if "people" in scopes:
+                    print(access.PEOPLE_NOTICE + "\n")
+                if access.NOTED & set(scopes) and not access.privileged_ack(con):
+                    note(access.PRIVILEGED_NOTE, "--accept-privileged-warning", a.accept_privileged_warning, "No key was made")
+            elif "photos" in scopes and not access.photos_ack(con):
+                note(access.PHOTOS_DISCLAIMER, "--accept-photo-warning", a.accept_photo_warning, "Photos stay off")
             with con:
                 row, token = access.create(con, a.label, scopes, db.now_local(s.zone),
                                            properties=a.property or None, cameras=a.camera or None,
                                            photos_ack={"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION}
-                                           if a.accept_photo_warning else None)
-            print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
+                                           if a.accept_photo_warning else None, tier=a.tier, relation=a.relation,
+                                           privileged_ack={"accept": True, "version": access.PRIVILEGED_NOTE_VERSION}
+                                           if a.accept_privileged_warning else None)
+            print(f"{access.TIERS[row['tier']][0]} share key {row['key_id']} for {row['label']!r}"
+                  f"{' (' + row['relation'] + ')' if row['relation'] else ''}: {', '.join(row['scopes'])} on {_limits(con, row)}")
             if "activity" in row["scopes"]:
                 print(f"Note: {access.ACTIVITY_NOTICE}")
-            if "photos" in row["scopes"]:
+            if access.PICTURES & set(row["scopes"]):
                 print("Photos: on. You accepted the note about sharing photos for this server; revoke the key to stop it.")
             print("Copy it now: it isn't stored and can't be shown again.\n")
             problem, warning = pairing.url_problem(s.public_url), pairing.url_warning(s.public_url)
@@ -413,7 +425,19 @@ def main(argv=None):
     ssub.add_parser("list", help="list share keys (the default)")
     q = ssub.add_parser("create", help="make a key and show it once")
     q.add_argument("label", help="who it is for")
-    q.add_argument("--scope", action="append", choices=sorted(access.SCOPES), help="repeatable; default forecast")
+    q.add_argument("--relation", default="", metavar="TEXT",
+                   help="who they are, in your own words (\"Property owner\"); only you see it, and it changes nothing")
+    q.add_argument("--tier", choices=sorted(access.TIERS), default=access.STANDARD,
+                   help="standard (default), or privileged for a property's owner: can look at everything outside "
+                        "Settings that you give it, never change anything")
+    q.add_argument("--scope", action="append", choices=list(access.ITEMS),
+                   help="repeatable; default forecast, or with --tier privileged everything but people (photos with "
+                        "people or vehicles). A standard key can have forecast, activity and photos")
+    q.add_argument("--all-properties", action="store_true",
+                   help="with --tier privileged and more than one property: yes, all of them")
+    q.add_argument("--accept-privileged-warning", action="store_true",
+                   help="with --tier privileged: accept the note about sharing with a property owner, once for this "
+                        "server (it's printed)")
     q.add_argument("--property", action="append", type=int, metavar="ID",
                    help="limit to every camera on this property, including ones added later; repeatable")
     q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; with neither, all cameras")
