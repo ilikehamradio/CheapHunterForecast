@@ -156,6 +156,7 @@ SHARE_ROUTES = {
     ("GET", "/web/api/photos/{pid}"): "photos",
     ("GET", "/api/v1/gallery"): "gallery",
     ("GET", "/api/v1/gallery/days"): "gallery",
+    ("GET", "/api/v1/gallery/animals"): "gallery",           # counts of the photos it sees; never people or vehicles
     ("GET", "/api/v1/gallery/{pid}/thumb"): "gallery",
     ("GET", "/api/v1/gallery/{pid}/full"): "gallery",
     ("GET", "/api/v1/gallery/{pid}/clean"): "save",

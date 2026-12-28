@@ -78,6 +78,13 @@ def group_defs(labels_present: set[str]) -> dict[str, tuple[str, tuple[str, ...]
     return {k: v for k, v in g.items() if set(v[1]) & labels_present}
 
 
+def group_order(n: dict) -> list[str]:
+    """The Season log's order of the animal groups with any (n: how many each has): the deer, then the others, most
+    first, "Other animal" last."""
+    return [g for g in MAIN_GROUPS if n.get(g)] + sorted(
+        (g for g in n if g not in MAIN_GROUPS and n[g] and g != "other"), key=lambda g: -n[g]) + (["other"] if n.get("other") else [])
+
+
 def checked(id_source: str) -> bool:
     return id_source not in ("model", "zero-shot")
 
@@ -124,6 +131,22 @@ def group_log(sightings, labs, gap: timedelta, when: dict | None = None) -> list
     return [[v["start"].strftime(ISO), v["end"].strftime(ISO), max(v["per_photo"].values()),
              ",".join(sorted(v["cams"])), v["best"]["photo_id"], round(v["best"]["confidence"], 2),
              v["best"]["id_source"], v["best"]["temp_f"], len(v["per_photo"])] for v in out]
+
+
+def visit_card(con, ts: str, rows, gap_minutes: int) -> dict | None:
+    """The Season log visit a photo is in, as a "Wrong animal?" on its card names it: {"group", "start", "end", "cameras",
+    "photos"}. rows: the photo's sightings. None: it's the only photo, or its animals have cards of their own (a doe and a
+    turkey), so there's no one visit. (A group's visits lie inside the stored ones, which are of any animal.)"""
+    labels = {r["label"] for r in rows}
+    if not labels or len(labels) > 1 and not labels <= set(DEER):
+        return None
+    group = "deer_all" if len(labels) > 1 else group_key(next(iter(labels)))
+    seen = [r for r in con.execute(
+        "SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, s.score, s.id_source, p.temp_f FROM sightings s "
+        "JOIN photos p USING (photo_id) WHERE s.visit_id = ? ORDER BY s.ts", (rows[0]["visit_id"],)) if db.usable_ts(r["ts"])]
+    v = next((v for v in group_log(seen, set(DEER) if len(labels) > 1 else labels, timedelta(minutes=gap_minutes))
+              if v[0] <= ts <= v[1]), None)
+    return {"group": group, "start": v[0], "end": v[1], "cameras": v[3].split(","), "photos": v[8]} if v and v[8] > 1 else None
 
 
 def season(con, s, cameras=None) -> dict:
@@ -256,10 +279,7 @@ def season(con, s, cameras=None) -> dict:
     first_light = {}
     for r in sightings:
         first_light.setdefault((r["ts"], r["label"]), r["light"])
-    order = [g for g in MAIN_GROUPS if logs.get(g)] + sorted(
-        (g for g in logs if g not in MAIN_GROUPS and logs[g] and g != "other"), key=lambda g: -len(logs[g]))
-    if logs.get("other"):
-        order.append("other")
+    order = group_order({g: len(vs) for g, vs in logs.items()})
     base.update(groups=order, names={**base["names"], **{g: defs[g][0] for g in order}}, log={g: logs[g] for g in order})
 
     def best(counter, exposure, per, min_exp):
@@ -481,6 +501,10 @@ def open_photo(p: access.Principal) -> tuple[str, tuple]:
     """(condition on photos p, its values) for the photos this caller may open, whatever their camera: a share key's
     are without people and vehicles, unless the owner checked those on that Privileged key."""
     return (OPEN_PHOTO, OPEN_ARGS) if p.held_back else ("p.status = 'done'", ())
+
+
+# the others: the photos with a person or a vehicle in them, by the same rule
+PEOPLE_PHOTO = (f"NOT ({OPEN_PHOTO})", OPEN_ARGS)
 
 
 def shown_photos(con, p: access.Principal, ids) -> set[int] | None:

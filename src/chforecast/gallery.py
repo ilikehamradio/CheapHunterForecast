@@ -28,6 +28,7 @@ from pathlib import Path
 from PIL import Image, ImageFile, ImageOps
 
 from . import db, extract, photocache
+from .models import DEER
 from .sources import LocalSource, parent_and_name, pool
 
 log = logging.getLogger(__name__)
@@ -86,6 +87,41 @@ def _only(cameras, may) -> tuple[str, list]:
     """_cams, and `may`: (condition on photos p, its values) for the photos the caller may open (web.open_photo)."""
     sql, args = _cams(cameras)
     return (sql + " AND " + may[0], [*args, *may[1]]) if may else (sql, args)
+
+
+# What a photo counts as is what the season counts it as: its sightings, and nothing else (pipeline.sighting_values). The
+# owner's fixes, "Not an animal", repeat false triggers, two boxes on one animal and bursts are settled in them already.
+def with_animal(labels) -> tuple[str, list]:
+    """(condition on photos p, its values): a photo with one of these animals in it."""
+    return (f"p.photo_id IN (SELECT x.photo_id FROM sightings x WHERE x.label IN ({','.join('?' * len(labels)) or 'NULL'}))",
+            list(labels))
+
+
+# Nothing counted. A photo without a usable date is never counted, so one the detector found something in isn't
+# called empty: what's in it isn't known.
+NO_ANIMAL = ("p.photo_id NOT IN (SELECT x.photo_id FROM sightings x) AND NOT (" + _UNDATED + " AND EXISTS "
+             "(SELECT 1 FROM detections d WHERE d.photo_id = p.photo_id AND d.cat = 'animal'))", [])
+
+
+def both(*conds) -> tuple[str, list] | None:
+    """All of these (condition, values), without the ones that are None; None: none was left."""
+    conds = [c for c in conds if c]
+    return (" AND ".join(f"({c[0]})" for c in conds), [a for c in conds for a in c[1]]) if conds else None
+
+
+def count(con, cameras=None, may=None) -> int:
+    sql, args = _only(cameras, may)
+    return con.execute(f"SELECT count(*) {_FROM}{sql}", args).fetchone()[0]
+
+
+def animals(con, cameras=None, may=None) -> tuple[dict[str, int], int]:
+    """({label: how many photos have it}, how many have any deer), of the photos days() counts."""
+    sql, args = _only(cameras, may)
+    rows = con.execute(f"SELECT x.label, count(*) FROM sightings x WHERE x.photo_id IN (SELECT p.photo_id {_FROM}{sql}) "
+                       "GROUP BY x.label", args).fetchall()
+    n = {r[0]: r[1] for r in rows if r[0] != "none"}
+    deer = [lab for lab in DEER if lab in n]
+    return n, n[deer[0]] if len(deer) == 1 else count(con, cameras, both(may, with_animal(deer))) if deer else 0
 
 
 def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=None, before: str | None = None,

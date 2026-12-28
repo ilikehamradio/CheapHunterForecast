@@ -556,6 +556,7 @@ def test_a_caller_limited_to_some_cameras_gets_only_their_photos(service, source
 
 def test_only_these_routes_and_a_share_key_never_gets_a_zips_address(service):
     have = {(m, p) for m, p in api_routes(create_app(service)) if p.startswith(G)}
-    assert have == {("GET", p) for p in READS} | {("POST", G + "/zip"), ("POST", G + "/zip/link"), ("GET", G + "/zip/{key}")}
+    assert have == {("GET", p) for p in READS} | {("POST", G + "/zip"), ("POST", G + "/zip/link"), ("GET", G + "/zip/{key}"),
+                                                   ("GET", G + "/animals"), ("GET", G + "/{pid}/animals")}
     assert not have & access.PUBLIC_ROUTES
-    assert have - set(access.SHARE_ROUTES) == {("POST", G + "/zip/link"), ("GET", G + "/zip/{key}")}
+    assert have - set(access.SHARE_ROUTES) == {("POST", G + "/zip/link"), ("GET", G + "/zip/{key}"), ("GET", G + "/{pid}/animals")}

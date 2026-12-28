@@ -3,7 +3,10 @@ cameras' photos, never one held back from it, copies without hidden details whic
 its browser. Every other share key gets 403 on all of it (docs/legal-review-shared-photos.md). They only read, the zip's POST too: nothing here changes or deletes a photo.
 
     GET /api/v1/gallery                  a page of photos, newest first: ?limit= &cursor= &camera= (repeatable) &until=
-    GET /api/v1/gallery/days             how many photos each day has: ?camera=
+                                         &animal= (only the photos of one choice of /animals; the answer repeats it)
+    GET /api/v1/gallery/days             how many photos each day has: ?camera= &animal=
+    GET /api/v1/gallery/animals          the choices of animal, with how many photos each has: ?camera=
+    GET /api/v1/gallery/{id}/animals     what the server takes the photo for, and whether that can be fixed: admin only
     GET /api/v1/gallery/{id}/thumb       the whole photo, small
     GET /api/v1/gallery/{id}/full        the whole photo at screen size
     GET /api/v1/gallery/{id}/original    the untouched file, as a download
@@ -32,7 +35,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
-from . import access, gallery, photocache, web
+from . import access, corrections, db, gallery, photocache, web
+from .models import LABEL_PREFIX, LABELS, group_key, group_label
 from .sources import pool
 
 THUMB_THREADS = 1 if (os.cpu_count() or 1) <= 2 else 2
@@ -49,11 +53,18 @@ WORDS = {photocache.MISSING: "This photo's file isn't in the photo folder any mo
          photocache.UNREADABLE: "This photo's file is damaged and can't be opened."}
 OFFLINE = "The photo storage can't be reached right now. Try again in a minute."
 NEVER = {"Cache-Control": "no-store"}
+NONE, PEOPLE = "none", "people"  # the two choices of animal that are none; the others go by the Season log's groups
+UNKNOWN = "That isn't an animal this server knows."
 # private: only the owner's own browser keeps it, and never for someone signed in another way
 KEPT = {"Cache-Control": "private, max-age=86400", "Vary": "Authorization, X-API-Token, Cookie"}
 
 _thumbs = ThreadPoolExecutor(THUMB_THREADS, thread_name_prefix="gallery-small")
 _opens = ThreadPoolExecutor(OPEN_THREADS, thread_name_prefix="gallery-open")
+
+
+def animal_key(label: str) -> str:
+    """The choice of one label: its Season log group, but for a label named like NONE or PEOPLE."""
+    return LABEL_PREFIX + label if label in (NONE, PEOPLE) else group_key(label)
 
 
 def router(service, admin, save=None) -> APIRouter:
@@ -85,23 +96,91 @@ def router(service, admin, save=None) -> APIRouter:
             return allowed
         return sorted(set(camera) if allowed is None else set(camera) & set(allowed))
 
+    def seen(p: access.Principal):
+        """The photos this caller may open (gallery._only's may); None: every one."""
+        return None if p.admin else web.open_photo(p)
+
+    def only(animal: str | None, p: access.Principal):
+        """seen(), and of those only the photos of this choice of animal. A share key gets the same "unknown" for people
+        and vehicles as for any word, and for an animal that's only in photos it can't see."""
+        if animal is None:
+            return seen(p)
+        if animal == NONE:
+            what = gallery.NO_ANIMAL
+        elif animal == PEOPLE and p.admin:
+            what = web.PEOPLE_PHOTO
+        elif animal == "deer_all":
+            what = gallery.with_animal(corrections.group_labels(animal))
+        else:
+            label = group_label(animal)
+            known = {*LABELS, *(getattr(service.classifier, "classes", None) or [])} - {NONE}
+            if animal_key(label) != animal or label not in known and label not in gallery.animals(
+                    service.reader(), mine(p), seen(p))[0]:
+                raise HTTPException(422, UNKNOWN)
+            what = gallery.with_animal([label])
+        return gallery.both(seen(p), what)
+
+    @r.get("/animals")
+    def animals(camera: list[str] = Query([]), p: access.Principal = Depends(who)):
+        c, at, may = service.reader(), cams(camera, p), seen(p)
+        by, deer = gallery.animals(c, at, may)
+        n = {**{animal_key(lab): k for lab, k in by.items()}, "deer_all": deer}
+        names = {animal_key(lab): name for lab, name in ((lab, web.group_defs({lab})[group_key(lab)][0]) for lab in by)}
+        names["deer_all"] = web.group_defs({"deer"})["deer_all"][0]
+        out = [{"key": k, "name": names[k], "photos": n[k]} for k in web.group_order(n)]
+        out.append({"key": NONE, "name": "No animal", "photos": gallery.count(c, at, gallery.both(may, gallery.NO_ANIMAL))})
+        if p.admin:
+            out.append({"key": PEOPLE, "name": "People or vehicles", "photos": gallery.count(c, at, web.PEOPLE_PHOTO)})
+        return {"animals": [x for x in out if x["photos"]]}
+
+    @r.get("/{pid}/animals")
+    def photo_animals(pid: int, p: access.Principal = Depends(who)):
+        """For "Wrong animal?" on the open photo: what it counts as; fixable: a fix has something to go on (corrections
+        work on the boxes the detector found); visit: the Season log card it's on, when that has more photos."""
+        if not p.admin:                          # fixing is the owner's (access.SHARE_ROUTES leaves this route out too)
+            raise HTTPException(403, "this is a read-only share key: it can't do that")
+        c = service.reader()
+        x = c.execute("SELECT ts FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone() \
+            if 0 < pid <= gallery.MAX_ID else None
+        if x is None:
+            raise HTTPException(404, "This photo isn't in the gallery any more.", headers=NEVER)
+        rows = c.execute("SELECT label, count, confidence, id_source, visit_id FROM sightings WHERE photo_id = ? "
+                         "ORDER BY label", (pid,)).fetchall()
+        said, fixable = None, db.usable_ts(x["ts"])      # one without a usable date is never counted: nothing to fix
+        if fixable:
+            try:
+                boxes = corrections.resolve(c, service.settings, {"photo_id": pid})[pid]
+                if not rows and all(b["fix"] for b in boxes):
+                    said = next((corrections.NAMES.get(b["fix"], b["fix"]) for b in boxes if b["fix"] != corrections.EXTRA), None)
+            except LookupError:
+                fixable = False
+        return Response(web.json_body({
+            "animals": [{"label": r["label"], "name": LABELS.get(r["label"], r["label"].title()), "count": r["count"],
+                         "confidence": r["confidence"], "id_source": r["id_source"]} for r in rows],
+            "said": said, "fixable": fixable,
+            "visit": web.visit_card(c, x["ts"], rows, service.settings.visit_gap_minutes) if fixable else None}),
+            media_type="application/json", headers=NEVER)
+
     @r.get("")
     def photos(limit: int = Query(120, ge=1, le=200), cursor: str | None = None, camera: list[str] = Query([]),
-               until: str | None = None, p: access.Principal = Depends(who)):
+               until: str | None = None, animal: str | None = None, p: access.Principal = Depends(who)):
         try:
             at = None if cursor is None else gallery.decode_cursor(cursor)
             before = None if until is None else gallery.day_after(until)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        out = gallery.page(service.reader(), limit, at, cams(camera, p), before, None if p.admin else web.open_photo(p))
+        out = gallery.page(service.reader(), limit, at, cams(camera, p), before, only(animal, p))
+        if animal is not None:                   # how a client knows it from a server too old to filter
+            out["animal"] = animal
         if not p.admin:                          # the size of the original isn't the size of the copy it can save
             for x in out["photos"]:
                 x["size"] = None
         return out
 
     @r.get("/days")
-    def days(camera: list[str] = Query([]), p: access.Principal = Depends(who)):
-        return gallery.days(service.reader(), cams(camera, p), None if p.admin else web.open_photo(p))
+    def days(camera: list[str] = Query([]), animal: str | None = None, p: access.Principal = Depends(who)):
+        out = gallery.days(service.reader(), cams(camera, p), only(animal, p))
+        return out if animal is None else {**out, "animal": animal}
 
     def row(pid: int, p: access.Principal):
         web.share_photo(service.reader(), p, pid)        # a share key: 403 unless it may open this photo
@@ -233,7 +312,7 @@ def router(service, admin, save=None) -> APIRouter:
         return zip_of(request, await picked(request), p)
 
     def zip_of(request: Request, ids: list[int], p: access.Principal) -> Response:
-        rows = gallery.photo_rows(service.reader(), ids, mine(p), None if p.admin else web.open_photo(p))
+        rows = gallery.photo_rows(service.reader(), ids, mine(p), seen(p))
         if not rows:
             raise HTTPException(404, "These photos aren't in the gallery any more.", headers=NEVER)
         if waiting["zips"] >= ZIPS:
