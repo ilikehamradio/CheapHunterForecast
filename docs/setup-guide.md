@@ -1231,7 +1231,9 @@ key don't see these screens.
 
    <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen connected with the admin key: server, key Admin, connection, and under Server tools the Share with someone row, Make a read-only key for a hunting buddy">
 
-3. Under **Buddy's name**, type a name, e.g. *Hunting buddy*.
+3. Under **Buddy's name**, type a name, e.g. *Hunting buddy*. **Who are they? (optional)** is a label only you see.
+   Leave **What kind of key?** on **Standard**; **Privileged** is for the owner of the property you hunt
+   ([how](howto/share-with-a-property-owner.md)).
 4. Under **What can they see?**, **Best times to hunt** is checked. Leave **Which days animals came** off unless you
    want to share recent visits and sightings; if you check it, the app shows the state-law note and asks you to tap
    **Turn on** first. **Trail-camera photos** are turned on only from the web control panel, after its warning
@@ -1240,7 +1242,7 @@ key don't see these screens.
    properties or single cameras.
 6. Tap **Make a key to send**.
 
-   <img src="images/app-share-make.webp" width="320" alt="The Share with a buddy form: Buddy's name Hunting buddy, Best times to hunt checked, Which days animals came and Trail-camera photos off, Which places? All my places, and a big Make a key to send button"> <img src="images/app-share-activity.webp" width="320" alt="Checking Which days animals came asks first: Share which days animals came? Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws. Cancel or Turn on">
+   <img src="images/app-share-make.webp" width="320" alt="The Share with a buddy form: Buddy's name Hunting buddy, Who are they? (optional), and What kind of key? with Standard picked and Privileged under it"> <img src="images/app-share-activity.webp" width="320" alt="Checking Which days animals came asks first: Share which days animals came? Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws. Cancel or Turn on">
 
 7. The key is shown **only now**, with what it can read. Hand it over before you leave the screen:
    - **Standing together?** They scan the QR code with their CheapHunter app.
@@ -1285,7 +1287,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 Changes apply right away, and the key itself stays the same, so they don't need to pair again. A revoked key stops
 working on its very next request; their app then says the key was changed or revoked and shows no old forecast.
 
-<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Best times to hunt, all my places, made today, not used yet) and Neighbor (Best times to hunt and Which days animals came, Clear Creek) opened for editing, with the state-law note and Which places? Clear Creek"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
+<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Neighbor (Standard, Best times to hunt and Which days animals came, Clear Creek) opened for editing, with Who are they? (optional), What kind of key? on Standard, and What can they see?"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
 
 ### A Privileged key, for the property's owner
 
