@@ -77,8 +77,9 @@ def day_after(day: str) -> str | None:
 
 
 def _cams(cameras) -> tuple[str, list]:
-    """cameras: None for every one (photos without a camera too); an empty list is no camera at all, so no photo."""
-    return ("", []) if cameras is None else (f" AND camera IN ({','.join('?' * len(cameras))})", list(cameras))
+    """cameras: None for every one (photos without a camera too); an empty list is no camera at all, so no photo
+    (NULL matches nothing; an empty list there leaves SQLite without a plan for the named index)."""
+    return ("", []) if cameras is None else (f" AND camera IN ({','.join('?' * len(cameras)) or 'NULL'})", list(cameras))
 
 
 def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=None, before: str | None = None) -> dict:

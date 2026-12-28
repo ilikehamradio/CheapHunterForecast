@@ -917,7 +917,7 @@ share key gets 403 on every route here, with the `photos` scope or without
 | `GET /api/v1/gallery/{id}/clean` | The photo at full size (one over 64 megapixels at half), written again from its pixels: no GPS, camera serial number or other hidden details. For sharing, and for zooming in |
 | `GET /api/v1/gallery/{id}/original` | The untouched file, hidden details included, as a download under its own name |
 | `POST /api/v1/gallery/zip` `{"ids": [1, 2]}` | The untouched files of 1 to 50 photos the owner picked as one zip, made while it's sent. Two with the same name become `IMG_0001.JPG` and `IMG_0001 (2).JPG`. Photos that couldn't be read are listed in `Photos not included.txt` inside it. Two zips at once at most: a third is a 503 |
-| `POST /api/v1/gallery/zip/link` `{"ids": [1, 2]}` | `{"url": "/api/v1/gallery/zip/<key>"}`: an address a browser can download that zip from by itself, once, within 2 minutes |
+| `POST /api/v1/gallery/zip/link` `{"ids": [1, 2]}` | `{"url"}`: an address a browser can download that zip from by itself, once, within 2 minutes |
 | `GET /api/v1/gallery/zip/{key}` | That download. It needs the admin's sign-in like every route here: the address alone opens nothing. 404 when it's used or too old |
 
 `thumb`, `full` and `clean` are re-encoded, so they carry nothing hidden. A photo that can't be shown is an error with a
