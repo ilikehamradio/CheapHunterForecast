@@ -126,3 +126,16 @@ def test_a_privileged_key_gets_its_pictures_with_the_key_in_a_header():
     assert "net.save ? '<button" in grid and "!root.chfGallerySave.net.save) return" in grid and "s.hi && root.chfGallerySave.net.save) sharpen" in view
     from chforecast import access
     assert json.dumps(access.SAVE_LINE) in guest and json.dumps(access.SAVE_NOTICE) in guest
+
+
+def test_leaving_the_gallery_gives_the_browser_its_scrolling_back():
+    """The Gallery places its own page (scrollRestoration "manual"); every other tab needs the browser's, for Back and reload."""
+    code = re.sub(r"//.*", "", (WEB / "gallery.js").read_text())
+    hide = code[code.index("function hide()"):code.index("function refresh()")]
+    assert 'history.scrollRestoration = "auto"' in hide
+
+
+def test_what_sharing_says_a_key_can_do():
+    intro = APP[APP.index("Give a hunting buddy a key"):][:600]
+    assert "web page" in intro and "or this web app" not in intro     # a shared key opens the web page too
+    assert "everything there" not in intro and "only what you check" in intro and "start unchecked" in intro
