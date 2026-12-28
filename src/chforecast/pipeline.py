@@ -224,9 +224,10 @@ def _reader(source, sid: int):
     return pick(sid) if pick is not None else source
 
 
-def process_one(con, source, detector, classifier, s: Settings) -> bool:
+def process_one(con, source, detector, classifier, s: Settings, on_read=None) -> bool:
     """Process the next queued photo. source: one photo source, or every storage (storages.Open). Returns False
-    when the queue is empty (or holds only photos of storages that can't be read now)."""
+    when the queue is empty (or holds only photos of storages that can't be read now). on_read(row, file's bytes): called
+    for each photo that isn't a copy (the Gallery's small picture, so its file isn't read twice)."""
     skip = source.skip() if hasattr(source, "skip") else ()
     row = next_queued(con, skip, getattr(source, "last_sid", None))
     if row is None:
@@ -238,7 +239,6 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         data = _reader(source, row["source_id"]).read(row["path"])
         sha = hashlib.sha256(data).hexdigest()
         facts = read_photo(data, PurePosixPath(row["path"]).name)
-        del data
         if facts.cam_time is None:
             raise ValueError("no time in EXIF or file name")
         cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (row["camera"],)).fetchone()
@@ -256,6 +256,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
                 keep_hash(con, pid, row["size"], sha)
             return True
+        if on_read is not None:
+            on_read(row, data)
+        del data
         dets = detector.detect(facts.image)
         rows, vecs = [], []
         head = getattr(classifier, "fingerprint", None)       # which head made the labels (teach.py)

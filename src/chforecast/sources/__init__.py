@@ -241,11 +241,15 @@ class LocalSource:
         with os.scandir(self.root) as it:
             return top_keys((e.name, e.is_dir()) for e in it)
 
-    def read(self, path: str) -> bytes:
+    def file(self, path: str) -> Path:
+        """Where a photo is on this computer; never outside the folder (.., an absolute path, a link that leads out)."""
         full = (self.root / path).resolve()
         if self.root.resolve() not in full.parents:
             raise ValueError(f"path outside the source: {path}")
-        return full.read_bytes()
+        return full
+
+    def read(self, path: str) -> bytes:
+        return self.file(path).read_bytes()
 
 
 class RcloneSource:

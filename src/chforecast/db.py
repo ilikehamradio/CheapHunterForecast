@@ -75,6 +75,7 @@ CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
 CREATE INDEX IF NOT EXISTS photos_ts ON photos(ts);
 CREATE INDEX IF NOT EXISTS photos_camera ON photos(camera, status, ts);  -- per-camera counts and last photo (status)
 CREATE INDEX IF NOT EXISTS photos_cam_time ON photos(camera, cam_time);   -- the same card read twice (process_one)
+CREATE INDEX IF NOT EXISTS photos_gallery ON photos(ts, photo_id, camera) WHERE status = 'done';   -- the Gallery (gallery.py)
 CREATE INDEX IF NOT EXISTS photos_processed ON photos(status, processed_at);   -- the season page's "anything new?" (web.py)
 CREATE TABLE IF NOT EXISTS detections (
     det_id       INTEGER PRIMARY KEY,

@@ -5,7 +5,7 @@ tags work. Share keys are refused here, except for /season and the two photo rou
 gives a share key (the web app's shared view) only its own cameras, without anything admin-only (share_season).
 The photo routes answer only a key the owner gave the opt-in photos scope (access.py): then only photos of the
 cameras that key can see, with no person or vehicle spotted in them (share_photo), 403 for any other id. Photos are
-served only here: the CheapHunter API under /api/v1 stays photo-free. Every photo and thumbnail is re-encoded
+served here and, to the admin only, by the Gallery (gallery_web.py). Every photo and thumbnail is re-encoded
 (render), so none carries the original file's hidden details (EXIF, GPS, maker notes, ICC profile).
 Photo bytes are always read from the source by this server and passed through (never a link to the source itself), so
 they show wherever the web app is opened, even when the source is only reachable from home.
@@ -550,17 +550,18 @@ class Gone(Exception):
     """The browser went away (it left the page) before its photo was read."""
 
 
-async def off_loop(request: Request, fn, *args):
+async def off_loop(request: Request, fn, *args, threads: ThreadPoolExecutor | None = None, level: int = pool.INTERACTIVE):
     """fn(*args) on the photo threads, as a page read (first in the source's queue). Not started, or dropped
-    while still queued, when the browser has gone away: then Gone."""
+    while still queued, when the browser has gone away: then Gone. threads, level: other threads, another place in
+    the source's queue (gallery_web.py)."""
     if await request.is_disconnected():
         raise Gone()
     ev = threading.Event()
 
     def run():
-        with pool.reading_as(pool.INTERACTIVE, ev):
+        with pool.reading_as(level, ev):
             return fn(*args)
-    fut = asyncio.get_running_loop().run_in_executor(_photo_threads, run)
+    fut = asyncio.get_running_loop().run_in_executor(threads or _photo_threads, run)
     try:
         while True:
             done, _ = await asyncio.wait({fut}, timeout=DISCONNECT_CHECK)

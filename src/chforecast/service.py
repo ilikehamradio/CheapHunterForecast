@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (clock, copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (clock, copies, corrections, statics, db, folders, forecast, forward, gallery, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -105,6 +105,7 @@ class Service:
         self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
         self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
         self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Sync photos with storage"
+        self.gallery_cache = gallery.Cache(settings.data_dir)     # the Gallery's small pictures (gallery.py)
         self.warmer = warmup.Warmer(self)                # background thumbnails (warmup.py)
         self.hasher = hashfill.Hasher(self)              # fingerprints of older photos (hashfill.py)
         self._on_clear = lambda d: self.warmer.kick() if d == Path(self.settings.data_dir) else None
@@ -891,6 +892,18 @@ class Service:
         """The photo source to read a photo of storage sid from (a stopped or removed one reads nothing)."""
         return self.storages.for_id(self.storages.default if sid is None else sid)
 
+    def _gallery_thumb(self, row, data: bytes) -> None:
+        """The Gallery's small picture of a photo just read, while its file is at hand (10 to 30 ms). Never a reason for the
+        photo to fail: a picture that can't be made now is made when it's looked at."""
+        if not self.settings.thumb_warmup:
+            return
+        try:
+            name = gallery.thumb_name(self.spec_for(row["source_id"]), row["path"], row["size"])
+            if self.gallery_cache.get(name) is None:
+                self.gallery_cache.put(name, gallery.picture(data, gallery.THUMB_PX))
+        except Exception as e:
+            log.debug("no small picture made for the gallery: %s", type(e).__name__)
+
     def spec_for(self, sid: int | None) -> str:
         """A storage's spec, also of one removed (thumbnail cache names, photocache.key)."""
         sid = self.storages.default if sid is None else sid
@@ -1213,7 +1226,7 @@ class Service:
             self.activity.pass_begin()
             try:
                 while not self._stop.is_set() and pipeline.process_one(con, self.storages, self.detector,
-                                                                      self.classifier, self.settings):
+                                                                      self.classifier, self.settings, self._gallery_thumb):
                     n += 1
                     self.activity.photo_done()
                     retimed = self._retime_safely(con) or retimed      # asked for while photos are processed

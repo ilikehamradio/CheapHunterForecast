@@ -533,7 +533,11 @@ chforecast recount [--no-requeue]
   only your server's own page can ask; the answer isn't kept after the screen closes.
 - **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
   no sunrise, sunset, weather or week forecast, and says so in a banner with a button to fix it.
-- The CheapHunter API (`/api/v1`) never serves photos. The web app's own photo routes (`/web/api/photos/...`, for
+- The Gallery (`/api/v1/gallery`) is for the admin only: a share key gets nothing from it, with photos turned on or
+  not. Saving gives you your own untouched file; sharing gives a copy written again from the picture alone, without
+  EXIF, GPS or other hidden details, to the app you pick on your own device. The server sends it to no one. No other
+  website can use it, unless you list one yourself in `ALLOWED_ORIGINS` (and it still needs the admin key).
+- No other CheapHunter API route (`/api/v1`) serves photos. The web app's own photo routes (`/web/api/photos/...`, for
   the admin token or its sign-in cookie, and for a share key only as below) do, so you can look at your photos on
   your own server. The CheapHunter Android app's Season log
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the

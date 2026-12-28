@@ -902,6 +902,26 @@ counts plus `{"merged", "duplicates", "boxes", "embeddings", "needs_models", "ch
 says so in plain words; what was brought in before stays, and checking the file again and applying it finishes the
 rest.
 
+## Gallery (admin only)
+
+Every processed photo, animals or not, newest first. Exact copies and files that couldn't be read are left out. A
+share key gets 403 on every route here, with the `photos` scope or without
+([legal review](legal-review-shared-photos.md)). The routes only read: none changes or deletes a photo.
+
+| Route | |
+|---|---|
+| `GET /api/v1/gallery?limit=120&cursor=&camera=&until=` | A page: `{"photos": [{"id", "ts", "camera", "w", "h"}], "next": "<cursor>"\|null}`, by time and then id, newest first. `ts` is `null` for a photo without a usable date: those come after every dated one. `camera` can be `null`; `w` and `h` (the picture's size) are `null` for now. `limit` is 1 to 200. `cursor` is the `next` of the page before, and nothing else. Repeat `camera` for several cameras (one that doesn't exist matches nothing). `until` (`YYYY-MM-DD`) starts at that day and goes older, then the undated ones. Anything else is a 422 with a plain message |
+| `GET /api/v1/gallery/days?camera=` | `{"days": [["2026-11-02", 37], …], "undated": 4, "total": 12345}`, newest first: how many photos `GET /api/v1/gallery` lists for each day |
+| `GET /api/v1/gallery/{id}/thumb` | The whole photo as a small JPEG, 360 px on its long side. Kept on the server's data volume (at most 500 MB, the least seen go first) |
+| `GET /api/v1/gallery/{id}/full` | The whole photo, at most 1600 px on its long side |
+| `GET /api/v1/gallery/{id}/clean` | The photo at full size (one over 64 megapixels at half), written again from its pixels: no GPS, camera serial number or other hidden details. For sharing, and for zooming in |
+| `GET /api/v1/gallery/{id}/original` | The untouched file, hidden details included, as a download under its own name |
+| `POST /api/v1/gallery/zip` `{"ids": [1, 2]}` | The untouched files of 1 to 50 photos the owner picked as one zip, made while it's sent. Two with the same name become `IMG_0001.JPG` and `IMG_0001 (2).JPG`. Photos that couldn't be read are listed in `Not saved.txt` inside it. Two zips at once at most: a third is a 503 |
+
+`thumb`, `full` and `clean` are re-encoded, so they carry nothing hidden. A photo that can't be shown is an error with a
+plain `detail`, never a stand-in picture: 404 when it isn't in the gallery or its file is gone, 415 when the file is
+damaged, 503 when its storage can't be reached now (or more than 300 small pictures wait: try again).
+
 ## Teach (admin only)
 
 The web app's **Teach it** page: the owner labels cropped animals, and the server trains a correction on top of its
@@ -938,7 +958,7 @@ version-2 step (properties) migrates a version-1 database: every camera, visit a
 row becomes property 1's feeder, and the weather cache is dropped and refetched per location on the next forecast
 rebuild (needs network access and `WEATHER_ENABLED`).
 
-The `/api/v1` routes never serve photos. The web app's own photo routes (`/web/api/photos/...`) do, so you can look
+The only `/api/v1` routes that serve photos are the [Gallery's](#gallery-admin-only), for the admin alone. The web app's own photo routes (`/web/api/photos/...`) do, so you can look
 at your photos on your own server: for the admin (the token or the web app's sign-in cookie), and for a share key only
 with the opt-in `photos` scope ([Share keys with photos](#share-keys-with-photos)).
 

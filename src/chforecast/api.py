@@ -5,8 +5,9 @@ public routes, /api/v1/health and the static files answer; everything else is 50
 
 Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
 cookie works too). The token is either the admin token, which can do everything, or a read-only share key the
-admin made (access.py), which can only read the routes its scopes allow. No /api/v1 route serves photos. The web
-app's photo routes are under /web/api; a share key reaches them only with the opt-in photos scope (access.py).
+admin made (access.py), which can only read the routes its scopes allow. The only /api/v1 routes that serve photos are the
+Gallery's (gallery_web.py), for the admin token alone. The web app's photo routes are under /web/api; a share key
+reaches them only with the opt-in photos scope (access.py).
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ from typing import Annotated
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, nextui, odds, pairing, pipeline, rut,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, gallery_web, hashfill, nextui, odds, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -1426,6 +1427,7 @@ def create_app(service) -> FastAPI:
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
     app.include_router(statics_web.router(service, admin))
+    app.include_router(gallery_web.router(service, admin))
     app.include_router(recheck_web.router(service, admin))
     app.include_router(storage_web.router(service, admin))
     app.include_router(upload_web.router(service, admin))

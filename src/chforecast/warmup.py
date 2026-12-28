@@ -3,8 +3,9 @@ instead of waiting for the photo source (a slow NAS can take seconds a photo).
 
 When: at start (it carries on where it was: thumbnails already in the cache are skipped, so nothing is made twice),
 after the photo source changes, after a restore or merge or a cache clear, and after new photos are processed.
-What: the photos the pages show first (photocheck.first_shown: the newest bucks and sightings), then every other
-sighting's photo, newest first. The same cache names as the pages use (photocache.key), so a page finds them.
+What: first the photos the pages show first (photocheck.first_shown: the newest bucks and sightings), then every other
+sighting's photo, newest first; then the Gallery's small pictures of the newest photos that have none (a new photo gets
+its own while it's processed: service._gallery_thumb). The same cache names as the pages use (photocache.key), so a page finds them.
 How gently: one photo at a time, at the lowest priority (pages, then the detector, go first: sources/pool.py),
 paused while a page is reading photos, while photos wait for the detector, and while "Sync photos with storage"
 checks or syncs, and throttled to Settings → "Background thumbnails speed (MB/s)" (0: automatic, 1 MB/s). The
@@ -17,13 +18,14 @@ import logging
 import threading
 import time
 
-from . import photocache, pipeline
+from . import gallery, photocache, pipeline
 from .sources import pool
 
 log = logging.getLogger(__name__)
 
 CANCEL = "web/api/thumbs/warmup/cancel"
 IDLE_CHECK = 3.0                  # seconds between looks at whether it may go on, while paused
+WHOLE = "whole"                   # in place of the box: the whole photo, for the Gallery
 DEFAULT_MB_S = 1.0                # well under a slow NAS's ~2.5 MB/s
 
 
@@ -85,7 +87,8 @@ class Warmer:
         return float(getattr(s, "thumb_warmup_mb_s", 0) or DEFAULT_MB_S)   # 0: automatic
 
     def todo(self, con) -> list[tuple[int, str, int, tuple | None, str]]:
-        """(photo_id, path, size, box, cache name) of every sighting's photo without a cached thumbnail, in order."""
+        """(photo_id, path, size, box, cache name, storage) of every sighting's photo without a cached thumbnail, in order,
+        then the Gallery's (box WHOLE)."""
         from . import photocheck, web
         s = self.service.settings
         ids = [r[0] for r in con.execute(
@@ -104,6 +107,8 @@ class Warmer:
             name = photocache.key(self.service.spec_for(row["source_id"]), row["path"], row["size"], box, web.THUMB_PX)
             if not (d / f"{name}.jpg").exists():
                 out.append((pid, row["path"], row["size"], box, name, row["source_id"]))
+        out += [(pid, path, size, WHOLE, name, sid) for pid, path, size, name, sid in
+                gallery.ahead(con, self.service.spec_for, self.service.gallery_cache)]
         return out
 
     def _why_wait(self, con) -> str | None:
@@ -128,6 +133,21 @@ class Warmer:
         """Some storage can be read now (not every one paused, stopped or not answering)."""
         op = self.service.storages
         return any(sid not in op.skip() for sid, _ in op.items())
+
+    def _whole(self, path, name, sid, unreadable: set) -> bytes | None:
+        """One of the Gallery's small pictures; None when a page made it meanwhile or the photo can't be read."""
+        cache = self.service.gallery_cache
+        with photocache.making("gallery-" + name):       # the same lock the Gallery takes (gallery_web.py)
+            if cache.get(name) is not None:
+                return None
+            try:
+                data = gallery.picture(gallery.read(self.service.source_for(sid), path), gallery.THUMB_PX)
+            except gallery.CantOpen as e:
+                if e.kind in (photocache.NOT_CONNECTED, photocache.SOURCE_ERROR):
+                    unreadable.add(sid)
+                return None
+            cache.put(name, data)
+            return data
 
     def run_once(self) -> int:
         """Make the missing thumbnails. Returns how many were made."""
@@ -169,6 +189,19 @@ class Warmer:
                     self.job.update(note="")
                     f = photocache.cache_dir(svc.settings.data_dir) / f"{name}.jpg"
                     data = None
+                    if box == WHOLE:
+                        data = self._whole(path, name, sid, unreadable)
+                        if all(x in unreadable or x in op.skip() for x, _ in op.items()):
+                            stopped = "the photo source can't be read"
+                            break
+                        if data is not None:
+                            made += 1
+                            self.made += 1
+                            if self._rate() > 0:
+                                self._sleep(size / (self._rate() * 1_000_000))
+                        done += 1
+                        self.job.update(done)
+                        continue
                     with photocache.making(name):       # the same lock a page takes for this thumbnail
                         if not f.exists():              # a page may have made it meanwhile
                             try:
