@@ -3716,6 +3716,8 @@ let VIEW = null;
 // what the Gallery (gallery.js) asks of this page: its requests, the picked cameras (as ids; null: every one), names, today
 const GALLERY = {api, camName: c => c == null ? "" : camName(c), today: () => iso(today()), signedOut: () => GUEST ? GUEST.signOut(GUEST.GONE) : showLogin(),
   cameras: () => !SEL ? null : [...new Set([...SEL.cameras, ...SEL.properties.flatMap(p => camsOf(p).map(c => c.camera))])].sort(),
+  // "Wrong animal?" on its open photo (gallery-fix.js): the Season log's words, and its data again after a fix
+  fix: () => GUEST ? null : {words: photoWords, checked, fixedLabels: chfPlain.fixedLabels, saved: () => { REPORT_STALE = true; refreshQuiet(); }},
   allCameras: () => { setSel(null); window.chfGallery.refresh(); reload().catch(oops); }};
 let LAST_HASH = location.hash;
 function route() {

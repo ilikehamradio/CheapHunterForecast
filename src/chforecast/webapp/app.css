@@ -364,11 +364,12 @@ button.folderrow .open{color:var(--link);font-weight:600;white-space:nowrap}
 /* in the sticky tab bar, at its right end (each chart has its own color key, so the bar has none); only on the report
    (Settings and Teach aren't per camera). Phones: the last row of the bar, "Cameras:" and the select full width. */
 nav.tabs{align-items:center}
-nav.tabs .selbox{margin-left:auto}
+nav.tabs .selrow{display:flex;gap:8px 20px;margin-left:auto;min-width:0}#app:not([data-view="gallery"]) #ganimal{display:none}
 #app[data-view="settings"] nav.tabs .selbox,#app[data-view="teach"] nav.tabs .selbox,
 #app[data-view="settings"] .selcustom,#app[data-view="teach"] .selcustom{display:none}
 @media (max-width:640px){
-  nav.tabs .selbox{flex:1 1 100%;margin-left:0}
+  nav.tabs .selrow{flex:1 1 100%;margin-left:0;gap:8px}nav.tabs .selbox{flex:1 1 0}
+  #app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selword{display:none}#app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selpick select{margin-left:0}
   nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;width:0;max-width:none}
 }
 .selcustom{margin-top:10px}.selcustom[hidden]{display:none}.selcustom h4{margin:0 0 6px}
@@ -1081,7 +1082,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 .gcalt{width:100%;table-layout:fixed;border:0;border-collapse:separate;border-spacing:3px;background:none}.gcalt th,.gcalt td{padding:0;border:0;text-align:center;height:auto}.gcalt th{font-size:12px;padding:2px 0}
 .gcalt span{display:block;color:var(--text-secondary);line-height:42px}.gcalt button{display:block;width:100%;height:42px;padding:0;border:0;border-radius:8px;line-height:1.15;background:color-mix(in srgb,var(--btn-primary) var(--much,14%),var(--surface-1));color:var(--text-primary)}
 .gcalt button b{display:block;font-size:14px}.gcalt button small{font-size:11px}.gcalt .m2{--much:22%}.gcalt .m3{--much:30%}.gcalt button:hover,.gcalt button:focus-visible{outline:2px solid var(--link);outline-offset:1px}
-@media (max-width:640px){#app[data-view="gallery"] nav.tabs{position:static}.gbar{gap:6px}.gbar .btn{padding:6px 11px}.gbar.long{flex-wrap:wrap}.gbar.long .gsay{flex:1 1 100%}}
+@media (max-width:640px){#app[data-view="gallery"] nav.tabs{position:static}.gbar{gap:6px}.gbar .btn{padding:6px 11px}.gbar.long{flex-wrap:wrap}.gbar.long .gsay{flex:1 1 100%}.gbar.only{flex-wrap:wrap}.gbar.only .gsay{flex:1 1 45%}}
 /* a share key: its notice above the photos; one that may only look has nothing to pick */
 #gnotice{margin:0 0 12px;color:var(--text-secondary);font-size:13px;line-height:1.4}.looking .gchk,.looking .gtick,.gview [hidden]{display:none!important}
 /* the open photo (gallery-view.js) */
@@ -1091,12 +1092,20 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 .gvpic img{position:absolute;inset:0;width:100%;height:100%;-webkit-touch-callout:none}
 .gvtop{position:absolute;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:10px;padding:0 8px;background:rgba(0,0,0,.62)}
 .gvcap{min-width:0;flex:1;font-size:14px;line-height:1.3}.gvcap b,.gvcap span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gvcap b{font-weight:650}.gvcap span{color:#d6d8d3}
-.gview button{color:#fff;background:rgba(60,60,60,.9);border:0;border-radius:999px;min-width:44px;min-height:44px;padding:0 16px;font-size:16px}
-.gview button:disabled{opacity:.4;cursor:default}.gview button:focus-visible{outline:3px solid #9fd3ff;outline-offset:2px}.gview button.main{background:#f2f2f2;color:#111;font-weight:650}
+.gview button:where(:not(.gvfix *)){color:#fff;background:rgba(60,60,60,.9);border:0;border-radius:999px;min-width:44px;min-height:44px;padding:0 16px;font-size:16px}
+.gview button:where(:not(.gvfix *)):disabled{opacity:.4;cursor:default}.gview button:where(:not(.gvfix *)):focus-visible{outline:3px solid #9fd3ff;outline-offset:2px}.gview button.main{background:#f2f2f2;color:#111;font-weight:650}
 .gview .gvx{padding:0;font-size:18px}
 .gview .gvprev,.gview .gvnext{position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;padding:0;font-size:28px;line-height:1}.gview .gvprev{left:12px}.gview .gvnext{right:12px}
 .gvbot{position:absolute;left:0;right:0;bottom:0;padding:12px 12px max(8px,env(safe-area-inset-bottom));background:rgba(0,0,0,.72)}
 .gvacts{display:flex;justify-content:center;gap:10px}.gview #gvin,.gview #gvout{padding:0;font-size:22px}
+/* what it counts as, with "Wrong animal?" (gallery-fix.js); its line keeps its height, so the photo never jumps */
+.gvrow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 28px}.gvwhat{display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;min-width:0;visibility:hidden}.gvwhat.on{visibility:visible}
+.gvwhat span{min-width:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}.gvwhat span:empty{display:none}.gvwhat button{flex:none}.gvwhat .spinner{display:inline-block;width:12px;height:12px;vertical-align:-1px}
+.gvnote:empty{display:none}.gvnote .fixfail{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:0 0 12px;font-size:15px}.gvnote .fixfail p{margin:0;color:#ffb4a8}
+.gvfix{position:absolute;right:0;top:56px;bottom:0;width:420px;overflow-y:auto;overscroll-behavior:contain;background:var(--surface-1);color:var(--text-primary)}.gvfix:empty{display:none}
+.gvfix .fixpanel,.gvfix .samepanel{border:0;border-radius:0;margin:0;padding:0 16px max(16px,env(safe-area-inset-bottom))}.gvfix .fixhead,.gvfix .samehead{position:sticky;top:0;z-index:2;padding:12px 0;background:var(--surface-1)}
+.gview.fixing .gvprev,.gview.fixing .gvnext{display:none}.gview.fixing .gvbot{right:420px}
+@media (max-width:899px){.gvwhat{flex:1 1 100%}.gvfix{top:auto;left:0;width:auto;height:58%}.gview.fixing .gvbot{visibility:hidden}}
 .gvlaw{margin:0;padding-top:8px;color:#c9ccc6;font-size:12.5px;line-height:1.3;text-align:center}
 .gvsay{display:none;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;font-size:15px;text-align:center}.gvsay.on{display:flex}
 .gvbad{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:min(calc(100vw - 124px),420px);margin:0;padding:14px 18px;border-radius:12px;background:rgba(40,40,40,.94);font-size:15px;text-align:center;pointer-events:auto}.gvbad button{display:block;margin:12px auto 0}

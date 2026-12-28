@@ -28,8 +28,8 @@ function build() {
   v.innerHTML = '<div class="gvstage"></div>'
     + '<div class="gvtop"><button type="button" class="gvx" id="gvx" aria-label="Close" title="Close">✕</button><div class="gvcap" id="gvcap" aria-live="polite"></div></div>'
     + '<button type="button" class="gvprev" id="gvprev" aria-label="Newer photo">‹</button><button type="button" class="gvnext" id="gvnext" aria-label="Older photo">›</button>'
-    + '<div class="gvbot"><div class="gvsay" id="gvsay" role="status"></div><div class="gvacts"><button type="button" id="gvout" aria-label="Zoom out" title="Zoom out">−</button><button type="button" id="gvin" aria-label="Zoom in" title="Zoom in">+</button>'
-    + '<button type="button" class="main" id="gvsave">Save</button><button type="button" class="main" id="gvshare">Share</button></div><p class="gvlaw">' + root.chfGallerySave.LAW + "</p></div>";
+    + '<div class="gvbot"><div class="gvsay" id="gvsay" role="status"></div><div class="gvnote" id="gvnote"></div><div class="gvrow"><div class="gvwhat" id="gvwhat" hidden><span role="status"></span><button type="button" id="gvwrong" aria-expanded="false" hidden>Wrong animal?</button></div><div class="gvacts"><button type="button" id="gvout" aria-label="Zoom out" title="Zoom out">−</button><button type="button" id="gvin" aria-label="Zoom in" title="Zoom in">+</button>'
+    + '<button type="button" class="main" id="gvsave">Save</button><button type="button" class="main" id="gvshare">Share</button></div></div><p class="gvlaw">' + root.chfGallerySave.LAW + '</p></div><div class="gvfix" id="gvfix"></div>';
   document.body.appendChild(v);
   stage = v.querySelector(".gvstage");
   if (!root.chfGallerySave.net.save) { v.querySelectorAll("#gvsave,#gvshare,.gvlaw").forEach(x => { x.hidden = true; }); v.addEventListener("contextmenu", e => e.preventDefault()); }   // a key that may only look
@@ -42,7 +42,7 @@ function build() {
   stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
   v.addEventListener("wheel", wheel, {passive: false});
   document.addEventListener("keydown", keys);
-  addEventListener("resize", () => { if (isOpen) { measure(); slides.forEach(fit); z = bound(z); paint(); } });
+  addEventListener("resize", () => { if (isOpen) relay(); });
 }
 // Save's and Share's progress and result for the open photo, over the buttons
 const say = {
@@ -51,7 +51,13 @@ const say = {
   close() { const b = $("gvsay"); b.classList.remove("on"); b.innerHTML = ""; }, done() { say.close(); }, signedOut: () => host.signedOut()};
 
 // ---- one photo: the small picture at once, the sharp one in its place when it's here
-function measure() { W = innerWidth; H = Math.max(80, innerHeight - TOP - v.querySelector(".gvacts").offsetHeight - v.querySelector(".gvlaw").offsetHeight - 30); }
+// while an animal is being fixed (gallery-fix.js) the photo is beside the picker, or above it on a narrow screen
+function measure() {
+  const f = $("gvfix"), beside = f.offsetHeight && f.offsetWidth < innerWidth;
+  W = innerWidth - (beside ? f.offsetWidth : 0);
+  H = Math.max(80, innerHeight - TOP - (f.offsetHeight && !beside ? f.offsetHeight + 8 : v.querySelector(".gvrow").offsetHeight + v.querySelector(".gvlaw").offsetHeight + 30));
+}
+function relay() { measure(); slides.forEach(fit); z = bound(z); paint(); }
 function slide(n) {
   if (slides.has(n)) return;
   const s = {n, el: document.createElement("div"), pic: document.createElement("div"), p: null, shape: 1.5, hi: null};
@@ -100,6 +106,7 @@ function caption() {
   $("gvcap").innerHTML = p ? "<b>" + esc(host.camera(p) || "Photo") + "</b><span>" + esc(host.day(p)) + "</span>" : "<span>Loading…</span>";
   $("gvprev").disabled = cur <= 0; $("gvnext").disabled = cur >= host.total() - 1;
   $("gvsave").disabled = !p || !!s.gone; $("gvshare").disabled = !p || !!s.bad;
+  root.chfGalleryFix.show(p);
   $("gvout").disabled = z.s <= 1.01; $("gvin").disabled = z.s >= MAX - .01 || !!(s && s.bad);
 }
 function forget(s) { if (s.loading) { s.loading.onload = s.loading.onerror = null; if (!s.loading.complete) s.loading.src = ""; } s.el.remove(); slides.delete(s.n); }
@@ -170,35 +177,37 @@ function tapped(e) {
   else tap = {t: now, x: e.clientX, y: e.clientY};
 }
 function wheel(e) {
+  if (e.target.closest(".gvfix")) return;                 // the picker scrolls
   e.preventDefault(); if (!isOpen || fingers.size) return;
   const u = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1, [x, y] = mid(e);
   setZoom(about(z, clamp(z.s * Math.exp(-e.deltaY * u * (e.ctrlKey ? .01 : .0022)), 1, MAX), x, y));
 }
 function keys(e) {
   if (!isOpen || e.altKey || e.ctrlKey || e.metaKey) return;
+  const fixing = root.chfGalleryFix.isOpen();
   const pan = (x, y) => setZoom({s: z.s, x: z.x + x, y: z.y + y}, true), big = z.s > 1;
-  const f = {Escape: () => close(), ArrowLeft: () => big ? pan(120, 0) : go(-1), ArrowRight: () => big ? pan(-120, 0) : go(1), ArrowUp: () => big && pan(0, 120), ArrowDown: () => big && pan(0, -120),
+  const f = fixing ? {Escape: () => root.chfGalleryFix.close()}[e.key] : {Escape: () => close(), ArrowLeft: () => big ? pan(120, 0) : go(-1), ArrowRight: () => big ? pan(-120, 0) : go(1), ArrowUp: () => big && pan(0, 120), ArrowDown: () => big && pan(0, -120),
     PageUp: () => go(-1), PageDown: () => go(1), "+": () => zoomTo(z.s * 1.8, 0, 0), "=": () => zoomTo(z.s * 1.8, 0, 0), "-": () => zoomTo(z.s / 1.8, 0, 0)}[e.key];
   if (f) { e.preventDefault(); f(); }
   else if (e.key === "Tab") {                              // the keyboard stays on the photo's own buttons
-    const bs = [...v.querySelectorAll("button:not([disabled])")], i = bs.indexOf(document.activeElement), n = bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length];
+    const bs = [...v.querySelectorAll(fixing ? ".gvx,.gvfix button:not([disabled]),.gvfix select:not([disabled])" : "button:not([disabled])")].filter(b => b.offsetParent), i = bs.indexOf(document.activeElement), n = bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length];
     e.preventDefault(); if (n) n.focus();
   }
 }
 
 // ---- open and close
-function reset() { isOpen = false; [...slides.values()].forEach(forget); fingers.clear(); drag = pinch = tap = null; tx = 0; z = {s: 1, x: 0, y: 0}; v.hidden = true; $("app").inert = false; say.close(); }
+function reset() { isOpen = false; if (root.chfGalleryFix) root.chfGalleryFix.drop(); [...slides.values()].forEach(forget); fingers.clear(); drag = pinch = tap = null; tx = 0; z = {s: 1, x: 0, y: 0}; v.hidden = true; $("app").inert = false; say.close(); }
 function open(n, h) {
   host = h; if (!v) build();
-  reset(); isOpen = true; cur = n; v.hidden = false; measure();
+  reset(); isOpen = true; cur = n; v.hidden = false; root.chfGalleryFix.bind({root: v, layout: relay, open: () => isOpen}, host.fix()); measure();
   history.pushState({chfGallery: "photo"}, "");            // Back closes the photo
   around(); paint(); caption();
   $("app").inert = true; $("gvx").focus({preventScroll: true});
 }
 function close(fromBack) {
   if (!isOpen) return;
-  const n = cur; reset();
-  if (!fromBack) { root.chfGallery.skipBack(); history.back(); }
+  const n = cur, steps = root.chfGalleryFix.isOpen() ? 2 : 1; reset();
+  if (!fromBack) { root.chfGallery.skipBack(); history.go(-steps); }   // the picker had a step of its own
   host.closed(n);
 }
 // the page went away (another tab of it, signed out)

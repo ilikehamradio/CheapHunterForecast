@@ -143,7 +143,7 @@ function failed(o, card, p, e) {
   const text = "Not saved: " + p.name + ". " + String(e.message || "").replace(/^Not saved(, and nothing was changed)?: /, "").replace(/^./, c => c.toUpperCase());
   // the viewer may show another photo by now, or be closed: then the photo's card says it
   if (!card && o.home && !(o.here && o.here())) card = o.home();
-  const host = card || (o.here && o.here() ? document.getElementById("lbmsg") : null);
+  const host = card || (o.here && o.here() ? document.getElementById(o.msg || "lbmsg") : null);
   if (e.toasted) return;
   if (!host || !host.isConnected || !(e.status === 0 || e.status >= 500)) { window.chfToast.err(text); return; }
   const d = document.createElement("div"), t = document.createElement("p"), b = document.createElement("button");
@@ -176,7 +176,7 @@ function show(el, card, o, picks) {
 // in view below the page's sticky tabs, from its top when it's taller than what's left
 const settle = el => {
   const box = el.closest(".lightbox"), stage = box && box.querySelector(".stage"), stuck = stage && getComputedStyle(stage).position === "sticky";
-  const bar = box ? stuck ? stage.offsetHeight : 0 : Math.max(0, ...[...document.querySelectorAll("nav.tabs")].filter(x => getComputedStyle(x).position === "sticky").map(x => x.offsetHeight));
+  const bar = el.closest(".gvfix") ? 0 : box ? stuck ? stage.offsetHeight : 0 : Math.max(0, ...[...document.querySelectorAll("nav.tabs")].filter(x => getComputedStyle(x).position === "sticky").map(x => x.offsetHeight));
   el.style.scrollMarginTop = bar + 8 + "px"; el.style.setProperty("--bar", bar + "px");
   el.scrollIntoView({block: el.offsetHeight + bar + 8 > innerHeight ? "start" : "nearest"}); el.querySelector(".fixpick:not([disabled])").focus({preventScroll: true}); };
 // the picker for a card: right after it in its gallery (a whole row), the card outlined
@@ -193,10 +193,11 @@ async function forCard(card, o) {
   if (b) b.setAttribute("aria-expanded", "true");
   settle(el);
 }
-// the picker inside the photo viewer, under the photo (the viewer's own message area)
+// the picker inside the photo viewer, under the photo (the viewer's own message area). The Gallery's open photo has its own
+// place for it, button and line for what went wrong (gallery-fix.js: host, o.btn, o.msg)
 async function inside(host, o) {
   close();
-  const picks = await ready(o, document.getElementById("lbwrong"));
+  const picks = await ready(o, o.btn || document.getElementById("lbwrong"));
   if (!picks || (o.here && !o.here())) { if (o.onClose) o.onClose(); return; }
   const el = document.createElement("div"); el.className = "fixpanel inviewer";
   show(el, null, o, picks);

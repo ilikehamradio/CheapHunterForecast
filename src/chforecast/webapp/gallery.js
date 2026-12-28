@@ -1,7 +1,7 @@
 // The Gallery: every photo by date, like the photo app on a phone (server side: gallery_web.py). The owner's page only.
 // Laid out whole from the day counts (api/v1/gallery/days), so the page has its full height at once and nothing ever
 // moves; only the tiles near the screen exist, and their photos' ids and small pictures come as they get near.
-// The open photo is gallery-view.js; saving and sharing are gallery-save.js. Plain JS, no dependencies.
+// The open photo is gallery-view.js, fixing its animal gallery-fix.js; saving and sharing are gallery-save.js. Plain JS, no dependencies.
 "use strict";
 (function (root) {
 const MO = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -80,7 +80,7 @@ function absorb(days, at, photos, next) {
 // photos added to a selection of at most LIMIT: those that still fit, and how many didn't
 function fits(have, more) { const add = more.filter(id => !have.has(id)), room = Math.max(0, LIMIT - have.size); return {add: add.slice(0, room), left: Math.max(0, add.length - room)}; }
 
-const pure = {layout, dayAt, place, rowsIn, dayName, shortDay, oddClock, clockTime, month, absorb, fits, nextDay, HEAD, GAP, LIMIT, NONE};
+const pure = {emptyWords, layout, dayAt, place, rowsIn, dayName, shortDay, oddClock, clockTime, month, absorb, fits, nextDay, HEAD, GAP, LIMIT, NONE};
 if (!root.document) { root.chfGallery = pure; return; }
 
 // ---- the page
@@ -91,12 +91,14 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&am
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.4 3.4L17 9"/></svg>'};
 let ctx = null, box = null, bar = null, canvas = null;
+let animals = null, animal = "", animalName = "";         // the choices of animal (null: this server has none), the picked one's key ("": all) and name
 let days = [], L = null, FILTER = "", shown = false, scrollWas = 0, state = "new", err = "";
 const dayEls = new Map(), tiles = new Map();              // on the page now: day number -> section, photo number -> tile
 let picked = null, anchor = -1, note = "";                // selecting: Map id -> {id, ts, camera}; the last one touched (for Shift)
 const top = () => canvas.getBoundingClientRect().top;
 const sticky = () => { const t = document.querySelector("nav.tabs"); return (getComputedStyle(t).position === "sticky" ? t.offsetHeight : 0) + bar.offsetHeight; };
-const query = extra => { const q = new URLSearchParams(extra); (ctx.cameras() || []).forEach(c => q.append("camera", c)); const s = q.toString(); return s ? "?" + s : ""; };
+const filter = () => JSON.stringify([ctx.cameras(), animal]);
+const query = (extra, all) => { const q = new URLSearchParams(extra); if (animal && !all) q.set("animal", animal); (ctx.cameras() || []).forEach(c => q.append("camera", c)); const s = q.toString(); return s ? "?" + s : ""; };
 const today = () => ctx.today();
 
 function build() {
@@ -119,31 +121,64 @@ function build() {
 }
 
 // ---- the list
-let daysSeq = 0;
+let daysSeq = 0, moving = false, fixed = false;           // moving: another camera or animal, its days on their way; fixed: an animal was corrected
 // the days again; the photos on the screen stay where they are. keep: photos already known for unchanged days are kept
 async function load(keep) {
   const seq = ++daysSeq;
   let r;
+  loadAnimals();
   try { r = await ctx.api(G + "/days" + query({})); }
   catch (e) {
     if (seq !== daysSeq || e.message === "signed out") return;
+    moving = false;
+    if (animal && e.status === 422) { r = {days: [], undated: 0, animal}; }            // an animal no photo has any more
+    else {
     if (!days.length || !keep) { days = []; state = "bad"; err = e.status === 404 ? "This server doesn’t have the Gallery yet: update it." : e.message; relayout(); }
-    return;
+    return; }
   }
   if (seq !== daysSeq) return;
-  const old = new Map(keep ? days.map(d => [d.d, d]) : []);
+  moving = false;
+  if (unfiltered(r)) return;
+  const old = new Map(keep && !fixed ? days.map(d => [d.d, d]) : []);
   const list = r.days.map(([d, count]) => ({d, count})); if (r.undated) list.push({d: NONE, count: r.undated});
-  const same = keep && state === "ok" && list.length === days.length && list.every((x, i) => x.d === days[i].d && x.count === days[i].count);
-  state = "ok"; err = "";
+  const same = keep && !fixed && state === "ok" && list.length === days.length && list.every((x, i) => x.d === days[i].d && x.count === days[i].count);
+  state = "ok"; err = ""; fixed = false;
   if (same) { drawBar(); later(); return; }
   days = list.map(x => { const o = old.get(x.d); return o && o.count === x.count ? o : {d: x.d, count: x.count, items: [], cursor: null}; });
   relayout();
   if (cal) drawCal();
 }
 let asking = false;
+// a server that doesn't know the animals answers with every photo: never shown as the picked animal's
+function unfiltered(r) { if (!animal || r.animal === animal) return false; animals = null; animal = ""; load(false); return true; }
+let animalSeq = 0;
+async function loadAnimals() {
+  const seq = ++animalSeq;
+  try { const r = await ctx.api(G + "/animals" + query({}, true)); if (seq === animalSeq) animals = r.animals; }
+  catch (e) { if (seq !== animalSeq || e.message === "signed out") return; if (e.status === 404) animals = null; }
+  drawAnimals();
+}
+// the picker beside the page's camera picker, looking the same: every photo, then each animal with its photos
+function drawAnimals() {
+  const b = $("ganimal"), xs = animals || [], has = xs.find(a => a.key === animal);
+  if (has) animalName = has.name;
+  b.hidden = !animal && xs.length < 2;                    // one choice (or none) picks nothing
+  const opt = (k, text) => '<option value="' + esc(k) + '"' + (k === animal ? " selected" : "") + ">" + esc(text) + "</option>";
+  const h = '<label class="selpick"><span class="selword">Animals:</span><select id="ganimals" aria-label="Animals (only their photos show)">' + opt("", "All photos")
+    + xs.map(a => opt(a.key, a.name + " (" + a.photos.toLocaleString("en-US") + ")")).join("") + (animal && !has ? opt(animal, animalName + " (0)") : "") + "</select></label>";
+  if (h === b.was) return;
+  const had = document.activeElement && document.activeElement.id === "ganimals"; b.was = h; b.innerHTML = h;
+  $("ganimals").onchange = e => setAnimal(e.target.value); if (had) $("ganimals").focus({preventScroll: true});
+}
+function setAnimal(k) { const a = (animals || []).find(x => x.key === k); animal = a ? k : ""; animalName = a ? a.name : ""; $("ganimal").was = ""; drawAnimals(); refresh(); }
+// "No buck photos from this camera yet."
+function emptyWords(name, key, cams) {
+  const from = cams ? " from " + (cams === 1 ? "this camera" : "these cameras") : "";
+  return key === "none" ? "Every photo" + from + " has an animal in it." : "No " + (key === "people" ? "photos of people or vehicles" : (key === "deer_all" ? "deer" : name.toLowerCase()) + " photos") + from + " yet.";
+}
 // the photos of the days near the screen, one page at a time, always for where the screen is now
 async function fill() {
-  if (asking || !shown || !L || !days.length) return;
+  if (asking || moving || !shown || !L || !days.length) return;
   const from = -top() + sticky(), H = innerHeight;
   let at = -1;
   // what's on the screen first, then two screens on, then one back
@@ -161,9 +196,10 @@ async function fill() {
     if (!d.cursor) d.items = [];
     const r = await ctx.api(G + query(d.cursor ? {limit: PAGE, cursor: d.cursor} : {limit: PAGE, until: d.d === NONE ? "0001-01-01" : d.d}));
     if (mine !== days) return;                            // another camera, or the days came again meanwhile
+    if (unfiltered(r)) return;
     failed = 0;
     const how = absorb(days, at, r.photos, r.next);
-    if (how === "days") load(true); else if (how) relayout(); else draw();
+    if (how === "days") { if (root.chfGalleryView.isOpen()) stale = true; else load(true); } else if (how) relayout(); else draw();
   } catch (e) {
     if (e.message === "signed out") return;
     if (++failed < 4) setTimeout(later, 1500 * failed);   // the page's own "can't reach the server" banner says the rest
@@ -178,7 +214,7 @@ async function photoAt(i) {
     const di = dayAt(days, i, "start"), d = days[di];
     if (!d || i >= L.total) return null;
     if (d.items[i - d.start]) return d.items[i - d.start];
-    if (asking) { await new Promise(r => setTimeout(r, 30)); continue; }
+    if (asking || moving) { await new Promise(r => setTimeout(r, 30)); continue; }
     asking = true;
     const mine = days;
     try {
@@ -223,9 +259,11 @@ function relayout() {
   e.hidden = state === "new" || !!days.length;
   if (!e.hidden) {
     e.innerHTML = state === "bad" ? '<span>' + esc(err) + '</span> <button class="btn" type="button" id="gretry">Try again</button>'
+      : animal ? "<span>" + esc(emptyWords(animalName, animal, some ? ctx.cameras().length : 0)) + '</span> <button class="btn primary" type="button" id="gevery">Show all photos</button>'
       : some ? "<span>No photos from " + (ctx.cameras().length === 1 ? "this camera" : "these cameras") + ' yet.</span> <button class="btn" type="button" id="gall">Show all cameras</button>'
       : "<span>No photos yet. They show here once the server has read them.</span> " + '<button class="btn primary" type="button" data-upload>Upload photos</button> <a class="btn" href="#settings/photos">Other ways to add photos</a>';
     if ($("gretry")) $("gretry").onclick = () => load(false);
+    if ($("gevery")) $("gevery").onclick = () => setAnimal("");
     if ($("gall")) $("gall").onclick = ctx.allCameras;
   }
   drawBar(); draw(); later();
@@ -336,16 +374,18 @@ function drawBar() {
     + (job.part != null ? '<i class="gprog" aria-hidden="true"><b style="transform:scaleX(' + job.part + ')"></b></i>' : "");
   else if (picked) h = '<span class="gsay" role="status"><b>' + picked.size + " selected</b>" + (note ? " <small>" + esc(note) + "</small>" : "") + "</span>"
     + '<button class="btn primary" type="button" id="gsave"' + (picked.size ? "" : " disabled") + '>Save</button><button class="btn" type="button" id="gshare"' + (picked.size ? "" : " disabled") + '>Share</button><button class="btn" type="button" id="gcancel">Cancel</button>';
-  else h = '<span class="gsay">' + (state === "new" ? "Loading…" : state === "ok" && n ? plural(n, "photo") : "") + "</span>"
+  else h = '<span class="gsay">' + (state === "new" ? "Loading…" : state === "ok" && n ? plural(n, "photo") + (animal ? " · <b>" + esc(animalName) + "</b>" : "") : "") + "</span>"
+    + (n && animal ? '<button class="btn" type="button" id="gevery2">Show all photos</button>' : "")
     + (n ? '<button class="btn gnew" type="button" id="gnew">Newest</button><button class="btn" type="button" id="gdate" aria-expanded="' + !!cal + '">Go to date</button>' + (root.chfGallerySave.net.save ? '<button class="btn" type="button" id="gsel">Select</button>' : "") : "");
   if (h !== bar.was) { bar.was = h; bar.innerHTML = h;
     if (had && $(had)) $(had).focus({preventScroll: true});
     const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+    on("gevery2", () => setAnimal(""));
     on("gnew", () => { closeCal(); scrollTo(0, 0); }); on("gdate", () => cal ? closeCal() : openCal()); on("gsel", () => { closeCal(); select(); });
     on("gcancel", () => unselect()); on("gsave", () => root.chfGallerySave.save([...picked.values()], jobHost)); on("gshare", () => root.chfGallerySave.share([...picked.values()], jobHost));
     on("gstop", () => job && job.stop());
     if (job && job.acts) job.acts.forEach((a, i) => on("gact" + i, a.run)); }
-  bar.classList.toggle("long", !!(job ? job.acts : picked && note));      // a phone: the words get a line of their own
+  bar.classList.toggle("long", !!(job ? job.acts : picked && note)); bar.classList.toggle("only", !job && !picked && !!animal && !!n);      // a phone: the words get a line of their own
   bar.hidden = !n && state !== "new" && !job && !picked;
   box.style.setProperty("--gbarh", bar.offsetHeight + "px");
 }
@@ -484,23 +524,28 @@ const host = {
   total: () => L.total, known, photoAt, label, day: p => p.ts ? shortDay(p.ts.slice(0, 10)) + " · " + clockTime(p.ts) : "No date", camera: p => ctx.camName(p.camera),
   thumb: id => pics.get(id) && !pics.get(id).bad ? pics.get(id) : null, thumbUrl, url: (id, what) => G + "/" + id + "/" + what,
   signedOut: () => ctx.signedOut(), indexOf,
+  // the owner's tools for "Wrong animal?" (gallery-fix.js); a photo that isn't the picked animal any more goes when it's closed
+  fix: () => { const f = ctx.fix(); return f && Object.assign({}, f, {api: ctx.api, saved: () => { loadAnimals(); if (animal) stale = fixed = true; f.saved(); }}); },
   // back in the grid, where it was; only a photo swiped to that is off the screen is scrolled to
-  closed(n) { see(n); draw(); const t = tiles.get(n); if (t) t.focus({preventScroll: true}); if (stale) { stale = false; load(true); } later(); }};
+  closed(n) { see(n); draw(); const t = tiles.get(n); if (t) t.focus({preventScroll: true}); if (stale) { stale = false; load(true).then(() => { if (fell()) focusOn(Math.min(n, L.total - 1)); }); } later(); }};
+// the list came again and the photo the keyboard was on is gone or drawn anew
+const fell = () => shown && L && L.total > 0 && document.activeElement === document.body && !root.chfGalleryView.isOpen();
 let stale = false;                                        // photos came in while one was open: the days are asked for when it closes
 
 addEventListener("popstate", () => {
   if (skipPop) { skipPop--; return; }
-  if (root.chfGalleryView && root.chfGalleryView.isOpen()) { root.chfGalleryView.close(true); return; }
+  if (root.chfGalleryView && root.chfGalleryView.isOpen()) { if (root.chfGalleryFix.isOpen()) root.chfGalleryFix.close(true); else root.chfGalleryView.close(true); return; }
   if (picked) unselect(true);
 });
 document.addEventListener("keydown", e => { if (!shown || e.key !== "Escape" || (root.chfGalleryView && root.chfGalleryView.isOpen())) return; if (cal) closeCal(); else if (picked) unselect(); });
 
-// ctx: {api, cameras() -> ids or null for all, camName(id), today() -> YYYY-MM-DD, allCameras(), signedOut()}
+// ctx: {api, cameras() -> ids or null for all, camName(id), today() -> YYYY-MM-DD, allCameras(), signedOut(),
+//   fix() -> null for a share key, else {words, checked, fixedLabels, saved()}: the Season log's own}
 function show(c) {
   ctx = c;
   if (!box) build();
   shown = true; history.scrollRestoration = "manual"; widen();
-  const f = JSON.stringify(ctx.cameras()), same = f === FILTER && state === "ok"; FILTER = f;
+  const f = filter(), same = f === FILTER && state === "ok"; FILTER = f;
   if (!same) { days = []; L = null; state = "new"; relayout(); }
   else if (Math.abs(widthNow() - L.width) > .5) relayout();
   scrollTo(0, lastY = same ? scrollWas : 0); lastT = 0; draw();
@@ -515,13 +560,13 @@ function hide() {
   if (picked) unselect(true);
   tiles.forEach(drop);
 }
-// new photos came in, or another camera was picked: the days again (another camera: at the same date)
+// new photos came in, or another camera or animal was picked: the days again (another camera: at the same date)
 function refresh() {
   if (!shown) return;
-  const f = JSON.stringify(ctx.cameras());
+  const f = filter();
   if (f === FILTER) { if (root.chfGalleryView.isOpen()) stale = true; else load(true); return; }
   FILTER = f; root.chfGalleryView.gone(); if (picked) unselect(); closeCal();
-  load(false);
+  moving = true; load(false);
 }
 root.chfGallery = Object.assign(pure, {show, hide, refresh, skipBack: () => { skipPop++; }});
 })(typeof window === "undefined" ? globalThis : window);
