@@ -176,3 +176,23 @@ def test_the_open_photo_uses_the_season_logs_picker_and_only_for_the_owner():
 def test_a_server_that_ignores_the_filter_never_shows_its_photos_as_the_picked_animals():
     grid = (WEB / "gallery.js").read_text()
     assert "r.animal === animal" in grid and grid.count("if (unfiltered(r)) return;") == 2
+
+
+def test_the_arrows_of_the_open_photo_have_their_own_room():
+    # they covered the animal in a photo: the stage leaves a strip under it on an upright phone, else a margin at each side
+    view, css = (WEB / "gallery-view.js").read_text(), (WEB / "app.css").read_text()
+    side, strip = (int(re.search(n + r" = (\d+)", view).group(1)) for n in ("SIDE", "STRIP"))
+    assert "X = f.offsetHeight || under ? 0 : SIDE;" in view and "(under ? STRIP : 0)" in view
+    assert ".gvstage{position:absolute;overflow:hidden;" in css                 # a zoomed photo stays out of there too
+    wide = re.search(r"\.gview \.gvprev,\.gview \.gvnext\{position:absolute;top:50%;[^}]*width:(\d+)px", css)
+    assert int(wide.group(1)) + 6 <= side and ".gview .gvprev{left:6px}.gview .gvnext{right:6px}" in css
+    phone = re.search(r"@media \(max-width:759px\) and \(min-height:481px\)\{\.gview \.gvprev,\.gview \.gvnext\{([^}]*)\}", css).group(1)
+    assert "bottom:calc(var(--gvbot,140px) + 6px)" in phone and int(re.search(r"height:(\d+)px", phone).group(1)) + 6 <= strip
+    assert 'matchMedia("(max-width:759px) and (min-height:481px)")' in view
+
+
+def test_no_outline_stays_on_a_button_or_list_after_a_tap():
+    theme, css = (WEB / "theme.js").read_text(), (WEB / "app.css").read_text()
+    assert 'addEventListener("pointerdown", () => { document.documentElement.dataset.pointer = "";' in theme
+    assert "delete document.documentElement.dataset.pointer" in theme              # the keyboard gets it back
+    assert "html[data-pointer] :focus-visible:not(input,textarea){outline:none!important}" in css

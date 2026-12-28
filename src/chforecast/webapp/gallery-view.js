@@ -16,8 +16,8 @@ if (!root.document) { root.chfGalleryView = pure; return; }
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const BETWEEN = 28, MAX = 8, TOP = 56;
-let host = null, v = null, stage = null, isOpen = false, cur = 0, W = 0, H = 0;
+const BETWEEN = 28, MAX = 8, TOP = 56, SIDE = 64, STRIP = 56;   // SIDE, STRIP: the arrows' own room, never over the photo
+let host = null, v = null, stage = null, isOpen = false, cur = 0, W = 0, H = 0, X = 0;
 let tx = 0, z = {s: 1, x: 0, y: 0};                       // how far the row is swiped; the open photo's zoom and place
 const slides = new Map();                                 // photo number -> {n, el, pic, p, shape, hi}: the open one and its neighbors
 
@@ -43,6 +43,7 @@ function build() {
   v.addEventListener("wheel", wheel, {passive: false});
   document.addEventListener("keydown", keys);
   addEventListener("resize", () => { if (isOpen) relay(); });
+  if (root.ResizeObserver) new ResizeObserver(() => v.style.setProperty("--gvbot", v.querySelector(".gvbot").offsetHeight + "px")).observe(v.querySelector(".gvbot"));   // the arrows stay above the buttons and messages
 }
 // Save's and Share's progress and result for the open photo, over the buttons
 const say = {
@@ -52,10 +53,13 @@ const say = {
 
 // ---- one photo: the small picture at once, the sharp one in its place when it's here
 // while an animal is being fixed (gallery-fix.js) the photo is beside the picker, or above it on a narrow screen
+// the arrows: in a strip under the photo on an upright phone, else in the margins beside it (app.css has the same sizes)
 function measure() {
-  const f = $("gvfix"), beside = f.offsetHeight && f.offsetWidth < innerWidth;
-  W = innerWidth - (beside ? f.offsetWidth : 0);
-  H = Math.max(80, innerHeight - TOP - (f.offsetHeight && !beside ? f.offsetHeight + 8 : beside && innerWidth < 1200 ? 8 : v.querySelector(".gvrow").offsetHeight + v.querySelector(".gvlaw").offsetHeight + 30));
+  const f = $("gvfix"), beside = f.offsetHeight && f.offsetWidth < innerWidth, under = matchMedia("(max-width:759px) and (min-height:481px)").matches;
+  X = f.offsetHeight || under ? 0 : SIDE;
+  W = innerWidth - 2 * X - (beside ? f.offsetWidth : 0);
+  H = Math.max(80, innerHeight - TOP - (f.offsetHeight && !beside ? f.offsetHeight + 8 : beside && innerWidth < 1200 ? 8 : v.querySelector(".gvrow").offsetHeight + v.querySelector(".gvlaw").offsetHeight + 22 + (parseFloat(getComputedStyle(v.querySelector(".gvbot")).paddingBottom) || 8) + (under ? STRIP : 0)));
+  Object.assign(stage.style, {left: X + "px", width: W + "px", top: TOP + "px", height: H + "px"});
 }
 function relay() { measure(); slides.forEach(fit); z = bound(z); paint(); }
 function slide(n) {
@@ -69,7 +73,7 @@ function slide(n) {
 function shape(s, img) { if (s.known || !img.naturalWidth || !img.naturalHeight) return; s.known = true; s.shape = img.naturalWidth / img.naturalHeight; fit(s); }
 function fit(s) {
   const f = fitBox(s.shape, W, H), st = s.pic.style; s.w = f.w; s.h = f.h;
-  st.width = f.w + "px"; st.height = f.h + "px"; st.left = (W - f.w) / 2 + "px"; st.top = TOP + (H - f.h) / 2 + "px";
+  st.width = f.w + "px"; st.height = f.h + "px"; st.left = (W - f.w) / 2 + "px"; st.top = (H - f.h) / 2 + "px";
 }
 function fillIn(s, p) {
   s.p = p;
@@ -138,10 +142,10 @@ function setZoom(q, glide) {
   if (z.s > 1.2 && s.p && s.hi && root.chfGallerySave.net.save) sharpen(s, "clean");       // looking closer: the full-size picture
 }
 function zoomTo(s, cx, cy) { setZoom(about(z, clamp(s, 1, MAX), cx, cy), true); }
-const mid = e => [e.clientX - W / 2, e.clientY - TOP - H / 2];
+const mid = e => [e.clientX - X - W / 2, e.clientY - TOP - H / 2];
 
 const fingers = new Map(); let drag = null, pinch = null, tap = null;
-function two() { const [a, b] = [...fingers.values()]; return {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - W / 2, y: (a.y + b.y) / 2 - TOP - H / 2}; }
+function two() { const [a, b] = [...fingers.values()]; return {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - X - W / 2, y: (a.y + b.y) / 2 - TOP - H / 2}; }
 function down(e) {
   if (!isOpen || e.button || e.target.closest("button")) return;
   try { stage.setPointerCapture(e.pointerId); } catch (x) { /* it ended already */ }
