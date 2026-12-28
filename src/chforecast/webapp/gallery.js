@@ -220,6 +220,7 @@ async function photoAt(i) {
     try {
       if (!d.cursor) d.items = [];
       const r = await ctx.api(G + query(d.cursor ? {limit: PAGE, cursor: d.cursor} : {limit: PAGE, until: d.d === NONE ? "0001-01-01" : d.d}));
+      if (unfiltered(r)) return null;
       if (mine === days && absorb(days, di, r.photos, r.next)) relayout();
     } catch (e) { return null; } finally { asking = false; }
   }

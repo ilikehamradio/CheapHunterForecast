@@ -1,6 +1,6 @@
 // The Gallery's screenshots, from a local demo server only. Run through gallery.sh:
 //   node gallery.cjs BASE_URL ADMIN_TOKEN OUT_DIR [ALL_DIR]
-// OUT_DIR gets the guide's pictures (web-gallery, -select, -photo); ALL_DIR, when given, every state on both sizes.
+// OUT_DIR gets the guide's pictures (web-gallery, -select, -photo, -animal, -fix); ALL_DIR, when given, every state on both sizes.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const [base, token, out, all] = process.argv.slice(2);
@@ -32,7 +32,10 @@ async function main() {
   await grid(page); await page.screenshot({ path: `${out}/web-gallery.png` });
   await page.click("#gsel"); for (const n of [0, 2, 3]) await page.locator(".gt").nth(n).click();
   await page.waitForTimeout(200); await page.screenshot({ path: `${out}/web-gallery-select.png` });
-  await page.click("#gcancel"); await opened(page, 1); await page.screenshot({ path: `${out}/web-gallery-photo.png` });
+  await page.click("#gcancel"); await opened(page, 3); await page.locator("#gvwrong").waitFor(); await page.screenshot({ path: `${out}/web-gallery-photo.png` });
+  await page.click("#gvx"); await page.selectOption("#ganimals", "buck"); await page.waitForFunction(() => /Buck/.test(document.querySelector("#gbar .gsay").textContent)); await page.waitForTimeout(500);
+  await grid(page); await page.screenshot({ path: `${out}/web-gallery-animal.png` });
+  await opened(page, 1); await page.click("#gvwrong"); await page.locator(".gvfix .fixpick").first().waitFor(); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/web-gallery-fix.png` });
   await page.context().close();
   if (all) {
     fs.mkdirSync(all, { recursive: true });

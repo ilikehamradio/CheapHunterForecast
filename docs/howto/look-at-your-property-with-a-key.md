@@ -2,7 +2,7 @@
 title: Own the property? See its trail cameras with the key you were given
 summary: Open the link you were sent and paste your key, or paste the whole message in the CheapHunter app. Then look at the photos, and save the ones you want.
 keywords: property owner, landowner, privileged key, my property, my land, gallery, save photos to my phone, camera places
-synonyms: i own the land, the hunter gave me a key, see the cameras on my land, look at my property, save a picture from the cameras, where are the cameras on my property
+synonyms: only show bucks, i own the land, the hunter gave me a key, see the cameras on my land, look at my property, save a picture from the cameras, where are the cameras on my property
 section: Sharing
 order: 70
 image: web-owner-gallery.webp
@@ -24,7 +24,8 @@ shared, and you can't change or break anything.
 
 1. Tap **Gallery**: every photo by date, newest first.
 2. Tap a photo to see it large. Go to the next one with **‹** and **›** or a swipe.
-3. To go to a day, tap **Go to date** (in the app, the calendar at the top right).
+3. To see one animal only, pick it in **Animals** at the top (in the app, the paw). **Show all photos** goes back.
+4. To go to a day, tap **Go to date** (in the app, **Date** at the top right).
 
 **Save a photo to your phone or computer:**
 

@@ -1,14 +1,15 @@
 ---
 title: Fix a wrong animal
 summary: Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.
-keywords: wrong animal, fix, correct, relabel, mislabeled, raccoon, doe, buck, no animal, not an animal, stump, tree stump, salt block, branch, squirrel, rabbit, person, undo, learn
+keywords: wrong animal, gallery, fix, correct, relabel, mislabeled, raccoon, doe, buck, no animal, not an animal, stump, tree stump, salt block, branch, squirrel, rabbit, person, undo, learn
 synonyms: it says raccoon but it's a deer, wrong label, fix the label, change the animal, that's not a raccoon, correct the ai, teach from a photo, nothing in the photo
 section: Season log and photos
 order: 25
 image: web-fix-animal.webp
 disclaimers: privacy, forecast-limits
 ---
-1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](look-at-a-photo-full-size.md).
+1. Find the photo: in a **Season log** day, in **Photos**, opened [full size](look-at-a-photo-full-size.md), or open in the
+   [Gallery](look-through-all-your-photos.md).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is. A stump, a salt block, a branch or a shadow? **Not an animal**, the wide button at the top.
@@ -31,7 +32,8 @@ disclaimers: privacy, forecast-limits
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
-  offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+  offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo. In the
+  **Gallery** it's that photo too, unless you pick **The whole visit**.
 - **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
   go to the buck's photo ([look at a photo full size](look-at-a-photo-full-size.md)), click **Wrong animal?** and tap
   **Buck**. The card becomes **Buck + Doe**: the fix changes only that photo.
@@ -56,8 +58,8 @@ disclaimers: privacy, forecast-limits
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
   refuses it.
-- The CheapHunter app has the same button under the photos in its Season log (a day, or Last 14 days) and on a
-  photo opened full size, with the same rule: no photo, no button.
+- The CheapHunter app has the same button under the photos in its Season log (a day, or Last 14 days), on a
+  photo opened full size and in its Gallery, with the same rule: no photo, no button.
 
 <details>
 <summary>How it learns, and its limits</summary>

@@ -203,7 +203,7 @@ share key: no settings, status, Teach, corrections, uploads, trips or other keys
 | `forecast` | on | the forecast |
 | `activity` | on | the season log, visits and sightings |
 | `photos` | on | the photos of those visits (needs `activity`) |
-| `gallery` | on | the [Gallery](#gallery)'s list, days, `thumb` and `full` |
+| `gallery` | on | the [Gallery](#gallery)'s list, days, animals, `thumb` and `full` |
 | `save` | on | the Gallery's `clean`, `original` and zip (needs `gallery`) |
 | `patterns` | on | `summary` and `tod` in `/web/api/season` (needs `activity`; a Standard key with `activity` has them) |
 | `places` | on | where its cameras are and how they face |
@@ -950,9 +950,9 @@ Every processed photo, animals or not, newest first. Exact copies and files that
 Standard share key gets 403 on every route here, with the `photos` scope or without
 ([legal review](legal-review-shared-photos.md)). The routes only read: none changes or deletes a photo.
 
-A [Privileged share key](#privileged-share-keys) with `gallery` reads the list, the days, `thumb` and `full`; with
+A [Privileged share key](#privileged-share-keys) with `gallery` reads the list, the days, the animals, `thumb` and `full`; with
 `save` also `clean`, `original` and `POST /api/v1/gallery/zip`. It gets only its own cameras' photos, without the ones
-with a person or vehicle (unless it has `people`), and the days and totals count only those. Any other photo's id is a
+with a person or vehicle (unless it has `people`), and the days, totals and animals count only those. Any other photo's id is a
 403 (a zip leaves it out, and is a 404 with nothing to put in it), and another camera's name in `camera` matches
 nothing. `size` is `null`. Everything is sent `no-store`, and
 `original` and the zip hold the clean copies, named for the time (`trail-photo 2026-11-02 06.41.jpg`), never the untouched file. The one-use
@@ -960,8 +960,10 @@ zip address is the admin's only: a share key sends the POST.
 
 | Route | |
 |---|---|
-| `GET /api/v1/gallery?limit=120&cursor=&camera=&until=` | A page: `{"photos": [{"id", "ts", "camera", "size", "w", "h"}], "next": "<cursor>"\|null}`, by time and then id, newest first. `ts` is `null` for a photo without a usable date: those come after every dated one. `camera` can be `null`; `size` is the file's size in bytes; `w` and `h` (the picture's size) are `null` for now. `limit` is 1 to 200. `cursor` is the `next` of the page before, and nothing else. Repeat `camera` for several cameras (one that doesn't exist matches nothing). `until` (`YYYY-MM-DD`) starts at that day and goes older, then the undated ones. Anything else is a 422 with a plain message |
-| `GET /api/v1/gallery/days?camera=` | `{"days": [["2026-11-02", 37], …], "undated": 4, "total": 12345}`, newest first: how many photos `GET /api/v1/gallery` lists for each day |
+| `GET /api/v1/gallery?limit=120&cursor=&camera=&until=&animal=` | A page: `{"photos": [{"id", "ts", "camera", "size", "w", "h"}], "next": "<cursor>"\|null}`, by time and then id, newest first. `ts` is `null` for a photo without a usable date: those come after every dated one. `camera` can be `null`; `size` is the file's size in bytes; `w` and `h` (the picture's size) are `null` for now. `limit` is 1 to 200. `cursor` is the `next` of the page before, and nothing else. Repeat `camera` for several cameras (one that doesn't exist matches nothing). `until` (`YYYY-MM-DD`) starts at that day and goes older, then the undated ones. `animal` is a `key` from `/gallery/animals`: only its photos, and the answer repeats it as `"animal"` (a server from before it ignores the parameter and doesn't); a `cursor` works with any filter. Anything else, also an animal this server doesn't know, is a 422 with a plain message |
+| `GET /api/v1/gallery/days?camera=&animal=` | `{"days": [["2026-11-02", 37], …], "undated": 4, "total": 12345}`, newest first: how many photos `GET /api/v1/gallery` lists for each day |
+| `GET /api/v1/gallery/animals?camera=` | The choices for `animal`, with their photos: `{"animals": [{"key": "buck", "name": "Buck", "photos": 212}, …]}`. What a photo counts as is the season log's: corrections win, false detections and repeats don't count, a photo with two animals is in both. All deer (`deer_all`) and the deer kinds first, then the others with the most photos; `none` (No animal); for the admin only, `people` (People or vehicles). One with no photos is left out |
+| `GET /api/v1/gallery/{id}/animals` | The admin only. For **Wrong animal?** on the open photo: `{"animals": [{"label", "name", "count", "confidence", "id_source"}], "said": "Not an animal"\|null, "fixable": true, "visit": {"group", "start", "end", "cameras", "photos"}\|null}`. `fixable`: the detector found something `POST /api/v1/corrections` can work on. `visit`: its season log card, when that has more photos (send it as a `card` target). A share key gets a 403 |
 | `GET /api/v1/gallery/{id}/thumb` | The whole photo as a small JPEG, 360 px on its long side. Kept on the server's data volume (at most 500 MB, the least seen go first) |
 | `GET /api/v1/gallery/{id}/full` | The whole photo, at most 1600 px on its long side |
 | `GET /api/v1/gallery/{id}/clean` | The photo at full size (one over 64 megapixels at half), written again from its pixels: no GPS, camera serial number or other hidden details. For sharing, and for zooming in |

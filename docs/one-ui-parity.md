@@ -61,7 +61,7 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
 | 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen of the new pages with demo data |
-| 27 | Gallery (every photo by date, Save, Share) | `#gallery` | **Done** | The app's own Gallery screen; its own tab; also for a Privileged key that has it, as clean copies |
+| 27 | Gallery (every photo by date, Save, Share) | `#gallery` | **Done** | The app's own Gallery screen; its own tab; filters by camera and by animal; **Wrong animal?** on the open photo (the owner only); also for a Privileged key that has it, as clean copies |
 
 ## The switch
 

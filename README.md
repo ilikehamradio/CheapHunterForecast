@@ -40,8 +40,8 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 <td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and camera, the small pictures of its visit, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through all of a visit's photos.</td>
 </tr>
 <tr>
-<td><img src="docs/images/web-gallery.webp" alt="The Gallery on a computer: small whole photos in rows under each day's heading, newest first, with Newest, Go to date and Select at the top"><br><b>Gallery.</b> Every photo by date. Open one, or pick up to 50 to save or share.</td>
-<td><img src="docs/images/web-gallery-photo.webp" alt="One photo open in the Gallery: its camera, date and time at the top, the arrows to the photos beside it, and the zoom, Save and Share buttons under it"><br><b>One photo open.</b> Zoom in, save the original, or share a copy without hidden details.</td>
+<td><img src="docs/images/web-gallery.webp" alt="The Gallery on a computer: small whole photos in rows under each day's heading, newest first, with Animals and Cameras at the top right, and Newest, Go to date and Select above the photos"><br><b>Gallery.</b> Every photo by date, or one animal's. Open one, or pick up to 50 to save or share.</td>
+<td><img src="docs/images/web-gallery-photo.webp" alt="One photo open in the Gallery: its camera, date and time at the top, the arrows to the photos beside it, and under it what the server takes it for with Wrong animal?, then the zoom, Save and Share buttons"><br><b>One photo open.</b> Fix a wrong animal, zoom in, save the original, or share a copy without hidden details.</td>
 </tr>
 <tr>
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
@@ -87,7 +87,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick an
   animal to count it alone, and a day for its photos, hours and weather.
-- **Gallery:** every photo by date, like the photo app on a phone. Open one to zoom in, or pick up to 50 and save the
+- **Gallery:** every photo by date, like the photo app on a phone, or only one camera's or one animal's. Open one to zoom in, or pick up to 50 and save the
   originals or share clean copies without GPS or other hidden details
   ([how](docs/howto/look-through-all-your-photos.md)). For you, and a property owner's **Privileged** key if you allow it. Some states limit sharing trail-camera photos for
   hunting: check your state's regulations.

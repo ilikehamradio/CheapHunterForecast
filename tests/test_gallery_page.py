@@ -15,7 +15,7 @@ APP, INDEX, CSS = ((WEB / n).read_text() for n in ("app.js", "index.html", "app.
 def js(body):
     if not shutil.which("node"):
         pytest.skip("node isn't installed")
-    files = "".join(f"require({json.dumps(str(WEB / n))});" for n in ("gallery-save.js", "gallery-view.js", "gallery.js"))
+    files = "".join(f"require({json.dumps(str(WEB / n))});" for n in ("gallery-save.js", "gallery-fix.js", "gallery-view.js", "gallery.js"))
     out = subprocess.run(["node", "-e", files + "const G=chfGallery,V=chfGalleryView,S=chfGallerySave;"
                           "const out=(()=>{" + body + "})();console.log(JSON.stringify(out))"],
                          capture_output=True, text=True, timeout=60)
@@ -112,7 +112,7 @@ def test_the_state_law_line_is_beside_share_and_there_is_a_place_for_a_notice():
 
 
 def test_only_this_server_is_asked():
-    for n in ("gallery-save.js", "gallery.js", "gallery-view.js"):
+    for n in ("gallery-save.js", "gallery.js", "gallery-view.js", "gallery-fix.js"):
         assert not re.search(r"https?://", (WEB / n).read_text()), n
 
 
@@ -139,3 +139,40 @@ def test_what_sharing_says_a_key_can_do():
     intro = APP[APP.index("Give a hunting buddy a key"):][:600]
     assert "web page" in intro and "or this web app" not in intro     # a shared key opens the web page too
     assert "everything there" not in intro and "only what you check" in intro and "start unchecked" in intro
+
+
+def test_an_empty_answer_names_the_animal_in_plain_words():
+    r = js("""return [G.emptyWords("Buck","buck",0),G.emptyWords("All deer","deer_all",1),G.emptyWords("No animal","none",0),
+      G.emptyWords("People or vehicles","people",2)]""")
+    assert r == ["No buck photos yet.", "No deer photos from this camera yet.", "Every photo has an animal in it.",
+                 "No photos of people or vehicles from these cameras yet."]
+
+
+def test_wrong_animal_on_the_open_photo_is_about_that_photo_unless_the_visit_is_picked():
+    r = js("""const F=chfGalleryFix, a=(label,count)=>({label,name:label,count:count||1}), v={group:"deer_all",start:"s",end:"e",cameras:["c"],photos:3};
+      const words=P=>P.labels.map(x=>x.label).join("+");
+      return {one:F.aims(5,{animals:[a("doe",2)],visit:null}), mixed:F.aims(5,{animals:[a("doe"),a("turkey")],visit:null}),
+        visit:F.aims(5,{animals:[a("doe"),a("buck")],visit:v}), again:F.aims(5,{animals:[a("doe")],visit:v},9), none:F.aims(5,{animals:[],visit:null}),
+        says:[F.says({animals:[a("doe")]},words),F.says({animals:[],said:"Not an animal"},words),F.says({animals:[],said:null},words)]}""")
+    assert r["one"]["target"] == {"photo_id": 5, "from": "doe"} and r["one"]["most"] == 2 and r["one"]["kinds"] is None
+    assert r["mixed"]["target"] == {"photo_id": 5} and [k["label"] for k in r["mixed"]["kinds"]] == ["doe", "turkey"]
+    assert r["visit"]["only"] is True and r["visit"]["target"] == r["visit"]["photo"] == {"photo_id": 5, "from": "deer_all"}
+    assert r["visit"]["whole"]["target"] == {"card": {"group": "deer_all", "start": "s", "end": "e", "cameras": ["c"]}}
+    assert r["again"]["target"] == {"correction_id": 9} and "whole" not in r["again"]
+    assert r["none"]["target"] == {"photo_id": 5} and r["none"]["most"] == 1
+    assert r["says"] == ["doe", "Checked by you: not an animal", "No animal found"]
+
+
+def test_the_open_photo_uses_the_season_logs_picker_and_only_for_the_owner():
+    fix, view, grid = ((WEB / n).read_text() for n in ("gallery-fix.js", "gallery-view.js", "gallery.js"))
+    assert "chfFix.inside(" in fix and "chfSame.offer(" in fix and "api/v1/corrections" not in fix     # the one picker, not another
+    assert re.search(r"fix: \(\) => GUEST \? null : \{", APP)
+    assert "root.chfGalleryFix.bind(" in view and "host.fix()" in view and 'id="gvwhat" hidden' in view
+    assert INDEX.index("static/gallery-fix.js") < INDEX.index("static/gallery-view.js")
+    # Back closes the picker, then the photo
+    assert "if (root.chfGalleryFix.isOpen()) root.chfGalleryFix.close(true); else root.chfGalleryView.close(true);" in grid
+
+
+def test_a_server_that_ignores_the_filter_never_shows_its_photos_as_the_picked_animals():
+    grid = (WEB / "gallery.js").read_text()
+    assert "r.animal === animal" in grid and grid.count("if (unfiltered(r)) return;") == 2

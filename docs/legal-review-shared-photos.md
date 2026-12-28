@@ -121,6 +121,11 @@ their own):
 - **Shared copies carry no hidden details.** They're written again from the picture alone, like the photos for a share
   key. **Save** gives the owner their own untouched file. Unlike a share key's photos, people and vehicles aren't held
   back: these are the owner's own photos, shared one choice at a time by the owner.
+- **The filter by animal shows nothing new.** It sorts the photos someone can see already. For a key without **Photos with
+  people or vehicles** its choices, counts and answers are worked out without those photos, so nothing tells that there
+  are any; **People or vehicles** is a choice for the owner only. It lists what was photographed, by date, like the page
+  itself: no alert, no live view, nothing about where animals are now.
+- **Fixing an animal on the open photo is the owner's only.** No share key has the button, and the server refuses it one.
 - **The state-law line is beside Share**, all the time and with nothing to tap: *Some states limit sharing trail-camera
   photos for hunting: check your state's regulations.*
 - **Other websites.** The photo routes under `/web/api` still allow none (no CORS). The Gallery's routes follow the
