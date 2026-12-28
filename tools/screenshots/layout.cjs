@@ -903,7 +903,7 @@ async function sharePhotoChecks(browser, problems, check) {
 const PHOTO_PATH = /^\/web\/api\/photos\/\d+(\/thumb)?$/;
 const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws. Don't pass the photos or this key on.";
 const PAGE_PATHS = (p) => p === "/" || p.startsWith("/static/") || p === "/web/api/setup/status" || p === "/favicon.ico";
-const OWNER_ONLY = ["#view-settings", "#view-teach", "#setgrid", "#teach", "#cameras", 'nav.tabs a[data-view="settings"]',
+const OWNER_ONLY = ["#view-settings", "#view-teach", "#view-gallery", 'nav.tabs a[data-view="gallery"]', "#setgrid", "#teach", "#cameras", 'nav.tabs a[data-view="settings"]',
   'nav.tabs a[data-view="teach"]', "#app form", "#app .btn.danger", "#srccard", "#share", "#pair", "#server", ".ptag", "#upopen", "#upcard"];
 const COUNT_TIMERS = () => { const si = window.setInterval; window.__iv = 0; window.setInterval = function () { window.__iv++; return si.apply(this, arguments); }; };
 async function guestChecks(browser, problems, check) {

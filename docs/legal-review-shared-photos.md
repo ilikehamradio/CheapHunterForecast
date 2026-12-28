@@ -105,6 +105,27 @@ no new way in:
 - **Not in the web app.** The CheapHunter web app (the PWA, used on iPhones) gets no photos. The photo routes allow
   no other websites (no CORS), on purpose. On an iPhone, the server's own web page in Safari shows them.
 
+## The Gallery (the owner's own photos)
+
+The **Gallery** shows the owner every photo by date, with **Save** and **Share**, for one photo or up to 50 at once. It
+isn't part of a Standard share key, and it changes nothing above ([Privileged keys](#privileged-keys) have a review of
+their own):
+
+- **The owner, or a key the owner gave it.** Its routes (`/api/v1/gallery`) refuse every Standard share key, with
+  **Trail-camera photos** or without, and their shared view doesn't have the page at all.
+- **The owner picks, by hand.** Each photo is one the owner tapped (or a day they ticked), at most 50 at once. There is
+  no automatic sharing, schedule, feed or alert, and nothing is pushed to anyone.
+- **No public links.** Share hands the photos to the share menu of the owner's own device, which sends them the way the
+  owner chooses. The server sends them to no one. The one-time address used to download a zip works once, for two
+  minutes, and only signed in as the admin.
+- **Shared copies carry no hidden details.** They're written again from the picture alone, like the photos for a share
+  key. **Save** gives the owner their own untouched file. Unlike a share key's photos, people and vehicles aren't held
+  back: these are the owner's own photos, shared one choice at a time by the owner.
+- **The state-law line is beside Share**, all the time and with nothing to tap: *Some states limit sharing trail-camera
+  photos for hunting: check your state's regulations.*
+- **Other websites.** The photo routes under `/web/api` still allow none (no CORS). The Gallery's routes follow the
+  API's own rule: only websites the owner lists in `ALLOWED_ORIGINS`, and still only with a key that has the Gallery.
+
 ## Outcome
 
 Risk: **low**, with the measures above, for software the owner runs on their own server for their own photos,

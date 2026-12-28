@@ -28,12 +28,18 @@ const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Som
 // access.SAVE_NOTICE, word for word, instead of it when the key may save photos (a Privileged key)
 const SAVE_NOTICE = "Photos are shared with you for personal use only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws, and for who gets the photos you save. Don't pass this key on.";
 
+// access.SAVE_LINE, word for word, by Save and Share in the Gallery
+const SAVE_LINE = "For personal use. Before you share a photo, check your state's regulations and other people's privacy.";
+
 class Gone extends Error {}
 // the one request this page makes: the key in a header, never a cookie
-async function call(url) {
+async function ask(url, o) {
   const key = store.get("");
   if (!key) throw new Gone(GONE);
-  const r = await fetch(url, {credentials: "omit", headers: {"Authorization": "Bearer " + key}});
+  return fetch(url, Object.assign({}, o, {credentials: "omit", headers: Object.assign({}, o && o.headers, {"Authorization": "Bearer " + key})}));
+}
+async function call(url) {
+  const r = await ask(url);
   if (r.status === 401) throw new Gone(GONE);
   if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); if (typeof j.detail === "string") m = j.detail; } catch (e) { /* not json */ }
     const e = new Error(m); e.status = r.status; throw e; }
@@ -101,7 +107,7 @@ window.chfGuest = {
     if (!store.get("")) return false;
     get("api/v1/whoami").then(me => {
       if (me.role !== "share") { signOut(""); return; }   // the admin access key belongs on the normal sign-in
-      return open({me, get, blob, dropPhotos, signOut, Gone, GONE, banners: () => banners(me)});
+      return open({me, get, blob, ask, dropPhotos, signOut, Gone, GONE, SAVE_LINE, photosNotice: (me.scopes || []).includes("save") ? SAVE_NOTICE : PHOTOS_NOTICE, banners: () => banners(me)});
     }).catch(e => { if (e instanceof Gone || e.status === 403) signOut(GONE); else failed(e); });
     return true;
   },

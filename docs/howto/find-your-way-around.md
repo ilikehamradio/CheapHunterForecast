@@ -14,8 +14,10 @@ Open your server's address in a browser. The tabs along the top take you to each
 2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Photos**: the buck visits first, with when bucks show up, then the less common visitors, rarest first.
-5. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
-6. **Settings**: cameras, properties, photos, sharing and the server.
+5. **Gallery**: every photo by date, to look through, save or share
+   ([how](look-through-all-your-photos.md)).
+6. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
+7. **Settings**: cameras, properties, photos, sharing and the server.
 
 **How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
 **Settings → Help**, takes you there.

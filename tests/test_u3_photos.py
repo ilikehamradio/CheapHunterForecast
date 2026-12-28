@@ -17,7 +17,7 @@ HTML = (WEB / "index.html").read_text()
 def test_the_menu_has_no_bucks_tab_and_no_bucks_section():
     tabs = HTML[HTML.index('<nav class="tabs"'):HTML.index("</nav>")]
     names = re.findall(r"<a [^>]*>([^<]+)</a>", tabs)
-    assert names == ["This week", "Season log", "Patterns", "Photos", "Teach", "Settings"]
+    assert names == ["This week", "Season log", "Patterns", "Photos", "Gallery", "Teach", "Settings"]
     assert 'id="bucks"' not in HTML and "navbucks" not in APP + HTML and '$("bucks")' not in APP
 
 
