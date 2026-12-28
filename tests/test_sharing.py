@@ -27,6 +27,7 @@ SHARE_ROUTES = {
     ("GET", "/web/api/photos/{pid}"): "photos",
     # a Privileged key only (tests/test_privileged.py): the Gallery, and clean copies of its photos
     ("GET", "/api/v1/gallery"): "gallery", ("GET", "/api/v1/gallery/days"): "gallery",
+    ("GET", "/api/v1/gallery/animals"): "gallery",
     ("GET", "/api/v1/gallery/{pid}/thumb"): "gallery", ("GET", "/api/v1/gallery/{pid}/full"): "gallery",
     ("GET", "/api/v1/gallery/{pid}/clean"): "save", ("GET", "/api/v1/gallery/{pid}/original"): "save",
     ("POST", "/api/v1/gallery/zip"): "save",

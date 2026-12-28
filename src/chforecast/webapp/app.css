@@ -369,7 +369,8 @@ nav.tabs .selrow{display:flex;gap:8px 20px;margin-left:auto;min-width:0}#app:not
 #app[data-view="settings"] .selcustom,#app[data-view="teach"] .selcustom{display:none}
 @media (max-width:640px){
   nav.tabs .selrow{flex:1 1 100%;margin-left:0;gap:8px}nav.tabs .selbox{flex:1 1 0}
-  #app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selword{display:none}#app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selpick select{margin-left:0}
+  /* the Gallery's two pickers side by side: each word over its own */
+  #app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selrow{margin-top:8px}#app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selpick{flex-direction:column;align-items:stretch;gap:4px}#app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selpick .selword{font-size:14px;line-height:1.2}#app[data-view="gallery"]:has(#ganimal:not([hidden])) nav.tabs .selpick select{flex:none;width:100%;margin-left:0}
   nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;width:0;max-width:none}
 }
 .selcustom{margin-top:10px}.selcustom[hidden]{display:none}.selcustom h4{margin:0 0 6px}

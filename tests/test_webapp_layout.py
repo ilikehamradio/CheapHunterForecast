@@ -309,10 +309,11 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
 
 def test_tab_bar_has_no_cold_hot_key():
     # The sticky tab bar no longer carries its own "cold ▮▮▮▮▮ hot" key next to the camera picker: each chart has its
-    # own key under it. The picker sits at the bar's right end on its own.
+    # own key under it. The picker sits at the bar's right end, on its own but in the Gallery (its animals beside it).
     html = (WEB / "index.html").read_text()
     assert "navkey" not in html and "navkey" not in CSS and "navkey" not in APP
-    assert "nav.tabs .selbox{margin-left:auto}" in CSS
+    assert re.search(r"nav\.tabs \.selrow\{[^}]*margin-left:auto", CSS)
+    assert '#app:not([data-view="gallery"]) #ganimal{display:none}' in CSS
     assert 'class="selbox" id="selbox"' in re.search(r'<nav class="tabs".*?</nav>', html, re.S).group(0)
 
 
