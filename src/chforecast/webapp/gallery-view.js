@@ -55,7 +55,7 @@ const say = {
 function measure() {
   const f = $("gvfix"), beside = f.offsetHeight && f.offsetWidth < innerWidth;
   W = innerWidth - (beside ? f.offsetWidth : 0);
-  H = Math.max(80, innerHeight - TOP - (f.offsetHeight && !beside ? f.offsetHeight + 8 : v.querySelector(".gvrow").offsetHeight + v.querySelector(".gvlaw").offsetHeight + 30));
+  H = Math.max(80, innerHeight - TOP - (f.offsetHeight && !beside ? f.offsetHeight + 8 : beside && innerWidth < 1200 ? 8 : v.querySelector(".gvrow").offsetHeight + v.querySelector(".gvlaw").offsetHeight + 30));
 }
 function relay() { measure(); slides.forEach(fit); z = bound(z); paint(); }
 function slide(n) {
