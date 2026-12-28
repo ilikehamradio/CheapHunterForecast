@@ -53,7 +53,7 @@ def is_placeholder(r):
 
 def cached(service):
     d = photocache.cache_dir(service.settings.data_dir)
-    return sorted(p.name for p in d.iterdir() if p.name != photocache.STAMP) if d.is_dir() else []
+    return sorted(p.name for p in d.iterdir() if p.is_file() and p.name != photocache.STAMP)   # the Gallery's own are in a folder beside them if d.is_dir() else []
 
 # --------------------------------------------------------------------------- the cache
 def test_cache_hits_for_the_same_photo(setup):

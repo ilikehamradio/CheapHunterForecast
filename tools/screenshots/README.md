@@ -202,6 +202,13 @@ starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` d
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
 Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT` (8767).
 
+## Gallery shots
+
+`tools/screenshots/gallery.sh [OUT_DIR]` makes `web-gallery`, `web-gallery-select` and `web-gallery-photo` from
+`demo_db.py --fake` data with the demo photos, on its own demo server. `ALL=DIR` also writes every state (phone and
+desktop, light and dark) as PNG into DIR. Run `shoot.sh` once first (it installs Playwright). Its port:
+`SHOTS_GALLERY_PORT` (8772).
+
 ## Storage shots (Raspberry Pi)
 
 `tools/screenshots/storage.sh [OUT_DIR]` makes `settings-storage`, `settings-sftp-password`, `settings-sftp-connect`,

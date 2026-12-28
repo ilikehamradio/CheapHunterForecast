@@ -156,7 +156,7 @@ def test_settings_has_a_help_section_with_the_how_tos_and_the_guide():
 def test_help_section_is_never_shown_to_a_share_key():
     # the shared view takes Settings (and so its Help section) out of the page altogether
     guest = re.search(r"async function startGuest\(g\) \{(.*?)\n\}", APP, re.S).group(1)
-    assert '["view-settings", "view-teach", "cameras"].forEach(id => drop($(id)))' in guest
+    assert '["view-settings", "view-teach", "view-gallery", "cameras"].forEach(id => drop($(id)))' in guest
     assert 'nav.tabs a[data-view="settings"]' in guest
     assert APP.index("const HELP_CARD") < APP.index("function renderSettings()")
     assert APP.count("HELP_CARD") == 2          # defined, and used only in renderSettings

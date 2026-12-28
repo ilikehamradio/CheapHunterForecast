@@ -323,7 +323,7 @@ def test_the_guest_page_calls_only_share_routes():
     # every other api() call in app.js is the owner's: guest mode refuses anything but a GET, and its pages that
     # would call them (Settings, Teach, the Cameras table, status) aren't in its DOM
     assert 'if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only")' in app
-    for gone in ('"view-settings", "view-teach", "cameras"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"]'):
+    for gone in ('"view-settings", "view-teach", "view-gallery", "cameras"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"], nav.tabs a[data-view="gallery"]'):
         assert gone in app
     assert "if (GUEST) return guestReload(q);" in app and 'if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }' in app
     # photos as blobs through guest.js (never the key in a URL), only behind the photos scope

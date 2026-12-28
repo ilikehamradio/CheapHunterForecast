@@ -133,6 +133,7 @@ function selChange(v) {
   if (v === "custom") { openCustom(); return; }
   $("selcustom").hidden = true;
   setSel(v === "all" ? null : v[0] === "p" ? {properties: [+v.slice(2)], cameras: []} : {properties: [], cameras: [v.slice(2)]});
+  window.chfGallery.refresh();   // at once: the rest of the page follows when it's here
   reload().catch(err => alert(err.message));
 }
 function renderSelPicker() {
@@ -165,7 +166,7 @@ function openCustom() { // a checkbox tree: checking a property checks its camer
       if (multi && on.length === all.length) props.push(p.property_id); else on.forEach(c => cs.push(c.dataset.c)); });
     if (!props.length && !cs.length) { const m = box.querySelector(".msg"); m.className = "msg err"; m.textContent = "Check at least one camera."; return; }
     const everything = (multi ? props.length === PW.length : cs.length === S.cameras.length);
-    setSel(everything ? null : {properties: props, cameras: cs}); box.hidden = true;
+    setSel(everything ? null : {properties: props, cameras: cs}); box.hidden = true; window.chfGallery.refresh();
     reload().catch(err => alert(err.message)); };
 }
 
@@ -3581,9 +3582,9 @@ async function reload(o) {
   if (f) { F = prepForecast(f); F_AT = st.forecast_built_at; }
   ST = st; LOADED_AT = new Date();
   if (!CFG) CFG = await api("web/api/config");
-  if (!o.quiet) { renderReport(); REPORT_STALE = false; }
+  if (!o.quiet && view() !== "gallery") { renderReport(); REPORT_STALE = false; }
   else if (view() === "report") quietDraw(renderReport);
-  else { REPORT_STALE = true; renderHead(); }
+  else { REPORT_STALE = true; renderHead(); if (o.quiet && s) window.chfGallery.refresh(); }
   if (view() === "settings") { if ($("setnav")) refreshSettings(o.quiet ? o.parts : undefined); else renderSettings(); }
   if (o.quiet) { if (s && o.parts === undefined) checkTeach(); return; }   // new photos may have brought animals to teach
   checkTeach();
@@ -3633,8 +3634,12 @@ function openTeach() {
   window.chfTeach.show(el).then(() => { ac.abort(); if (!moved && view() === "teach") el.scrollIntoView(); });
   el.scrollIntoView();
 }
-const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
+const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : location.hash === "#gallery" ? "gallery" : "report";
 let VIEW = null;
+// what the Gallery (gallery.js) asks of this page: its requests, the picked cameras (as ids; null: every one), names, today
+const GALLERY = {api, camName: c => c == null ? "" : camName(c), today: () => iso(today()), signedOut: () => showLogin(),
+  cameras: () => !SEL ? null : [...new Set([...SEL.cameras, ...SEL.properties.flatMap(p => camsOf(p).map(c => c.camera))])].sort(),
+  allCameras: () => { setSel(null); window.chfGallery.refresh(); reload().catch(oops); }};
 let LAST_HASH = location.hash;
 function route() {
   if (location.hash === "#bucks") history.replaceState(null, "", "#photos");   // the Bucks tab is part of Photos now (U3)
@@ -3645,12 +3650,13 @@ function route() {
     if (left.length && !confirm(window.chfUnsaved.question(left))) { history.replaceState(null, "", LAST_HASH); return; }
   }
   LAST_HASH = location.hash; VIEW = v; $("view-report").hidden = v !== "report"; watchTabs();
-  $("app").dataset.view = v;   // the camera picker only shows on the report (app.css): Settings and Teach aren't per camera
-  if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
+  $("app").dataset.view = v;   // the camera picker only shows on the report and the Gallery (app.css): Settings and Teach aren't per camera
+  if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; $("view-gallery").hidden = v !== "gallery"; if (v !== "gallery") window.chfGallery.hide(); }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
   // like the other tabs, it opens at its own top (under the tabs): the photo and its answers fit on the first screen
   if (v === "teach" && window.chfTeach) openTeach();
+  if (v === "gallery" && was !== "gallery" && S) window.chfGallery.show(GALLERY);
   if (v === "report" && REPORT_STALE && S) { REPORT_STALE = false; renderReport(); }   // changed while Settings was shown
   if (v === "report" && location.hash === "#upload" && $("upopen")) {   // from setup's "Upload them…": the upload dialog
     history.replaceState(null, "", "#photos"); $("photos").scrollIntoView(); $("upopen").click(); return; }
@@ -3664,7 +3670,7 @@ window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
 async function signOutOwner(btn) {
   try { await api("web/api/logout", {method: "POST", body: {}, btn, ok: "Signed out of this browser"}); clearInterval(timer); showLogin(); } catch (err) { oops(err); }
 }
-function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = (window.chfBackup && window.chfBackup.signInNote()) || (window.chfGuest && window.chfGuest.message()); if (m) $("loginerr").textContent = m; $("token").focus(); }
+function showLogin() { window.chfGallery.hide(); VIEW = null; $("app").hidden = true; $("login").hidden = false; const m = (window.chfBackup && window.chfBackup.signInNote()) || (window.chfGuest && window.chfGuest.message()); if (m) $("loginerr").textContent = m; $("token").focus(); }
 // the sign-in's two choices only change the help under the box; the key itself decides what opens
 document.querySelectorAll('#loginform [name="who"]').forEach(r => r.onchange = () => {
   const friend = document.querySelector('#loginform [name="who"]:checked').value === "friend";
@@ -3708,8 +3714,8 @@ async function guestReload(q) {
 async function startGuest(g) {
   GUEST = g; clearInterval(timer); clearTimeout(photoCheck); SEL = readSel();
   const drop = el => { if (el) el.remove(); };
-  ["view-settings", "view-teach", "cameras"].forEach(id => drop($(id)));
-  document.querySelectorAll('nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"], .ownonly').forEach(drop);
+  ["view-settings", "view-teach", "view-gallery", "cameras"].forEach(id => drop($(id)));
+  document.querySelectorAll('nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"], nav.tabs a[data-view="gallery"], .ownonly').forEach(drop);
   Object.entries(GUEST_SECTIONS).forEach(([id, need]) => { if (!can(need)) { drop($(id)); drop(document.querySelector('nav.tabs a[href="#' + id + '"]')); } });
   $("app").classList.add("guest");
   document.querySelector("header.hero .hero-text").insertAdjacentHTML("afterbegin", '<p class="gbadge">Shared view · read-only</p>');

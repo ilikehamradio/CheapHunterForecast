@@ -19,6 +19,7 @@ TOAST_OFF = {
                        # Keep uploads on this server: its error shows in the dialog, with Try again (drawFix)
     "fixanimal.js": 2,  # Wrong animal?: what a fix would change (the picker opens without it), and the fix itself: the card says
                        # it wasn't saved, with Try again, or a toast says why it can't be (failed)
+    "gallery-save.js": 1,  # asking for one zip of the picked photos: the Gallery's bar says why not, with Try again
     "same.js": 1,      # after "Not an animal" is saved: asking for more photos of the same thing, in the background; nothing
                        # is lost when the server can't say, so nothing is shown
     "folders.js": 1,   # moving loose photos (tidy): the write warning comes back when needed, else one error toast
@@ -74,6 +75,10 @@ def test_only_the_toast_helper_talks_to_the_server():
         if name == "guest.js":
             # the shared view only reads (GET, with the share key in a header), so it has nothing to toast
             assert calls and all("method" not in c.split(");")[0] for c in calls), calls
+            continue
+        if name in ("gallery-save.js", "gallery-view.js"):
+            # reading a photo's file (GET, only the Gallery's own routes): the bar or the open photo says what went wrong
+            assert calls and all("method" not in c.split(");")[0] and c.startswith(("fetch(G + id", "fetch(host.url(")) for c in calls), calls
             continue
         assert not calls, f"{name} calls fetch itself: use window.chfToast.send (or its api() wrapper)"
 
