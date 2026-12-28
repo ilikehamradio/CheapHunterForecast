@@ -20,9 +20,14 @@ disclaimers: forecast-limits, regs
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](../images/app-forecast-camera.webp)
 
-- The forecast is text only. Photos show only on the Season log of the Android app
-  ([the season log in the app](see-recent-activity-in-the-app.md)).
+- The menu (**☰**) at the top right has **Season log**, **Gallery**, **I was at a camera**, **Upload photos** and
+  **Server**, each only for a key that may use it.
+- The forecast is text only. Photos show in the Android app's [Season log](see-recent-activity-in-the-app.md) and
+  **Gallery**: every photo by date, to look at, save or share, as on the
+  [web page](look-through-all-your-photos.md).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
-  property's cameras under **Cameras:**, and no server tools or visit logging.
+  property's cameras under **Cameras:**. No share key has the server tools, uploads or visit logging.
+
+![The menu open at the top right: Season log, Gallery, I was at a camera, Upload photos and Server](../images/app-menu.webp)
 
 ![The same screen in the dark theme](../images/app-forecast-dark.webp)

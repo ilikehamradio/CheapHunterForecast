@@ -98,6 +98,7 @@ your state's regulations.
   - [Let one buddy see your trail-camera photos](#let-one-buddy-see-your-trail-camera-photos)
   - [Change, revoke or remake a share key](#change-revoke-or-remake-a-share-key)
   - [Use a share key someone gave you](#use-a-share-key-someone-gave-you)
+  - [Own the property? See its trail cameras with the key you were given](#own-the-property-see-its-trail-cameras-with-the-key-you-were-given)
 - **[The CheapHunter app](#the-cheaphunter-app)**
   - [Connect your phone (the CheapHunter app)](#connect-your-phone-the-cheaphunter-app)
   - [Add a tablet or another phone (its own key)](#add-a-tablet-or-another-phone-its-own-key)
@@ -204,7 +205,7 @@ To go back:
 - **For good, if you turned the switch on:** in the new pages, open **Settings → Advanced** and turn off **Open these
   pages first**. It saves by itself.
 
-![The new pages on a phone: the Forecast screen, with This week, Season log, Patterns and Settings along the bottom](images/new-pages-phone.webp)
+![The new pages on a phone: the Forecast screen, with This week, Season log, Gallery, Patterns and Settings along the bottom](images/new-pages-phone.webp)
 
 ![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](images/new-pages-back.webp)
 
@@ -217,8 +218,9 @@ To go back:
 
 **Where things are in the new pages** (Settings has the same sections in both):
 
-- **This week**, **Season log**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
-- **Photos** and **Teach** are in **Settings**, and so are **How to** and **How it works**.
+- **This week**, **Season log**, **Gallery**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
+- In the **Gallery**, the camera list, the calendar (**Go to date**) and **Select** are at the top right.
+- **Photos** (each animal's visits) and **Teach** are in **Settings**, and so are **How to** and **How it works**.
 - The **Cameras** list is at the top of **This week**, **Season log** and **Patterns**. The mix of cameras called
   **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
 - Each camera's photo count and newest photo are in **Settings → Cameras & properties**.
@@ -483,7 +485,7 @@ once it is). More in
 
 With two or more cameras, a **Cameras:** list sits at the right end of the tabs. It's the only camera picker: everything
 on the page follows it:
-the counts, the next 7 days, the season log, the patterns and the photos.
+the counts, the next 7 days, the season log, the patterns, the photos and the Gallery.
 
 1. Click the **Cameras:** list (on a phone it's the last line of the tabs).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
@@ -498,7 +500,7 @@ the counts, the next 7 days, the season log, the patterns and the photos.
 - The browser remembers your choice.
 - **In the [new pages](#open-the-new-pages-first)** the list is at the top of **This week**, **Season log** and
   **Patterns**. For a mix, pick **Pick cameras…**, check the ones you want and tap **Show**; the button by the
-  list opens it again. Your choice stays while the page is open; a reload goes back to everything.
+  list opens it again. The **Gallery** has its own list at its top right. Your choice stays while the page is open; a reload goes back to everything.
 - Settings and Teach cover every camera, so the list isn't shown there.
 
 <details>
@@ -893,7 +895,11 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 - Nothing can be deleted or changed here. The animals and their counts are in the
   [season log](#look-back-at-what-your-cameras-saw-season-log).
 - Only you see the Gallery, unless you give a property's owner a [Privileged key](#give-a-propertys-owner-a-privileged-key) with it.
-  Their copies never carry the hidden details, in **Save** either.
+  Their copies never carry the hidden details, in **Save** either. It has [a guide for them](#own-the-property-see-its-trail-cameras-with-the-key-you-were-given).
+- In the CheapHunter Android app, the Gallery is in the forecast's menu (**☰**). **Save** there puts the photos in your
+  phone's own photos.
+
+![The Gallery in the CheapHunter app: photos by day, newest first, with the camera, the calendar and Select at the top right](images/app-gallery.webp)
 
 <details>
 <summary>More detail</summary>
@@ -943,7 +949,9 @@ The zip holds the originals. If one can't be read, **Photos not included.txt** i
 - A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
   among them.
 - The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
-- In a shared view (a share key) these buttons aren't there: these photos are for viewing only.
+- To save or share several at once, use the [Gallery](#look-through-all-your-photos-and-save-or-share-them-gallery).
+- In a shared view (a share key) these buttons aren't there: these photos are for viewing only. A
+  [Privileged key](#give-a-propertys-owner-a-privileged-key) can save copies from its Gallery, if you allow it.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
@@ -953,7 +961,8 @@ The zip holds the originals. If one can't be read, **Photos not included.txt** i
 
 Photos show in your own web app (signed in with the admin access key), and in the Season log of the CheapHunter
 **Android** app paired with your server. A share key gets them only if you turned on
-[Trail-camera photos](#let-one-buddy-see-your-trail-camera-photos) for that one key. The CheapHunter web app (the one iPhone users add to
+[Trail-camera photos](#let-one-buddy-see-your-trail-camera-photos) for that one key, or made it a
+[Privileged key](#give-a-propertys-owner-a-privileged-key) that has photos. The CheapHunter web app (the one iPhone users add to
 their home screen) shows no photos, on purpose: on an iPhone, open this web page in Safari to see them.
 
 Every photo comes through your server: the browser never links to your photo storage itself.
@@ -1013,7 +1022,8 @@ Every photo comes through your server: the browser never links to your photo sto
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
   a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
   answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
-- **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
+- **Person** and **Vehicle** photos are kept from share keys (a [Privileged key](#give-a-propertys-owner-a-privileged-key) gets them
+  only if you turned them on for it), and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
   refuses it.
@@ -1117,15 +1127,16 @@ share keys can't see or change it.
 
 ### See the less common visitors (coyotes, bobcats and more)
 
-*The Photos tab shows the bucks first, then a gallery per animal, rarest first.*
+*The Photos tab shows the bucks first, then each other animal, rarest first.*
 
 1. Click **Photos**.
-2. Scroll past the [buck visits](#see-when-bucks-come-by-and-every-buck-photo) to the galleries, one per animal, rarest first.
-3. Click **Show more** under a gallery for older ones, or a photo to enlarge it.
+2. Scroll past the [buck visits](#see-when-bucks-come-by-and-every-buck-photo) to the other animals, rarest first.
+3. Click **Show more** under an animal for older ones, or a photo to enlarge it.
 
 ![The Photos section: coyote visits, a grid of coyote photos with how sure the computer is, date, time and temperature, and a Show more button](images/web-photos.webp)
 
-Every visit of every animal is in the [season log](#look-back-at-what-your-cameras-saw-season-log) too.
+Every visit of every animal is in the [season log](#look-back-at-what-your-cameras-saw-season-log) too. Every photo, with or without an
+animal, is in the [Gallery](#look-through-all-your-photos-and-save-or-share-them-gallery).
 
 [Back to contents](#contents)
 
@@ -1737,20 +1748,27 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 ### Upload photos from your phone (CheapHunter app)
 
-*Connected with the admin key, tap Forecast on the app's toolbar, the menu (☰) at the top right, then Upload photos; pick the photos and the camera.*
+*Connected with the admin key, tap Forecast on the app's toolbar, the menu (☰) at the top right, then Upload photos; pick the camera and the photos. Or share photos to Cheap Hunter from your trail-camera app.*
 
 1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the CheapHunter app, tap **Forecast** on the map's toolbar, the menu (**☰**) at the top right, then **Upload photos**
    (it's also under **Server** → **Server tools**).
 3. Under **Which camera are they from?**, pick the **Camera** (or **New camera…**). Tap **Choose photos (one or
    many)** and pick them (from the gallery or a card reader).
-4. Tap **Upload … photos** and keep the screen open. The app sends two at a time and tries each again when the
-   signal drops.
+4. Tap **Upload … photos**. The app sends two at a time and tries each again when the signal drops. Keep the
+   app open until **Done**. You can go Back: the upload goes on, and **Upload photos** shows how far it is.
+
+**From your trail-camera app or gallery (Android):** pick the photos there, tap **Share**, then **Cheap Hunter**. Upload
+photos opens with them on the list. Check the camera and tap **Upload**: nothing is sent before that.
+
+![The app's Forecast menu: Season log, Gallery, I was at a camera, Upload photos and Server](images/app-menu.webp)
 
 ![The Upload photos card when it's done: photos added, and being checked for animals now](images/settings-upload-done.webp)
 
 - No [animal-spotting models](#download-the-animal-spotting-models) on the server yet? The photos are saved and wait in
   line until they're downloaded.
+- **No date inside:** some trail-camera apps take the date out of a photo when they share it, and the server needs it.
+  Save the original photo to your phone in that app, then use **Choose photos**.
 - Photos already there are skipped, so you can simply send them again.
 - The same write warning as on the web page applies the first time, and the same limits: it never overwrites or
   deletes anything.
@@ -2030,7 +2048,8 @@ CheapHunter app, starts with that camera. Only one camera can be the default, so
 clear the box for none. The camera has a small **Default** tag in this card and in the Cameras table. With one
 camera, Upload photos always starts with it.
 
-Notes and locations are never shown to share keys.
+Notes are never shown to share keys. Locations aren't either, except on a
+[Privileged key](#give-a-propertys-owner-a-privileged-key) with **Camera places** checked.
 
 [Back to contents](#contents)
 
@@ -2108,7 +2127,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 - Facing and field of view start as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - With a location and a facing, the server works out which cameras look at the same ground, so a deer that walks
   past two of them counts once ([same spot](#tell-it-which-cameras-watch-the-same-spot)).
-- Nothing is processed again, nothing is fetched from a map service, and a share key never sees any of it.
+- Nothing is processed again, and nothing is fetched from a map service. A share key never sees any of
+  it, except a [Privileged key](#give-a-propertys-owner-a-privileged-key) with **Camera places** checked.
 - Paired as admin, the CheapHunter app can send a map spot's location, facing and field of view here, and set
   Sees up to ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
 
@@ -2154,7 +2174,8 @@ example "Creek crossing and Meadow (from the map)".
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
 - In the CheapHunter app, a linked camera spot shows **Same spot as** and **Sees up to** too, with the same choices
   ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
-- Camera locations and these groups are for you only: a share key never sees them.
+- These groups are for you only: a share key never sees them. It never sees where your cameras are either, unless it's a
+  [Privileged key](#give-a-propertys-owner-a-privileged-key) with **Camera places** checked.
 
 <details>
 <summary>More detail</summary>
@@ -2548,6 +2569,8 @@ it always has.
 - **Change your mind?** Open the key's row, pick the other kind or check different things, and click **Save**. It
   works at once, with the same key. [Revoking](#change-revoke-or-remake-a-share-key) cuts it off.
 - They're told the photos are for personal use, and that their state's laws apply to them too.
+- **Send them this too:** [the property owner's own guide](#own-the-property-see-its-trail-cameras-with-the-key-you-were-given) shows how to open the key,
+  see the photos and save them.
 - Check your state's regulations before you share, and again each season.
 
 <details>
@@ -2586,7 +2609,8 @@ say `--all-properties`. The first time it prints the note and needs `--accept-pr
 ![Key made for Cousin: the key in a big box (a made-up example) with Copy key, a QR code, the URL, Copy message to send, Done, and the key's settings](images/settings-new-share-key.webp)
 
 - Send it only to the person it's for: anyone who has it can read what it allows.
-- What they do with it: [use a share key someone gave you](#use-a-share-key-someone-gave-you).
+- What they do with it: [use a share key someone gave you](#use-a-share-key-someone-gave-you), or, for a property's
+  owner, [their own guide](#own-the-property-see-its-trail-cameras-with-the-key-you-were-given).
 
 > **Good to know**
 >
@@ -2607,7 +2631,8 @@ say `--all-properties`. The first time it prints the note and needs `--accept-pr
 ![Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on](images/settings-share-activity.webp)
 
 - They then see **Season log** and **Patterns**, with each day's visits as text, without photos.
-- Never: settings, notes, locations, when people were at the camera, or anything that changes something.
+- On a **Privileged** key, for [the property's owner](#give-a-propertys-owner-a-privileged-key), this is **Season log and activity**.
+- Never: settings, notes, camera locations, when people were at the camera, or anything that changes something.
 - Nothing is pushed to them: their page shows what's there when they open or reload it.
 - Uncheck **Which days animals came** and **Save** to stop it (that turns off **Trail-camera photos** too).
 
@@ -2646,7 +2671,8 @@ What they get, and what they don't:
   stays visible: look at a few of your photos first.
 - **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
   The number of photos on a visit's card counts only the ones they may see.
-- The Gallery isn't part of it: only a [Privileged key](#give-a-propertys-owner-a-privileged-key) can have that.
+- The Gallery, saving photos and photos with people aren't part of it: only a
+  [Privileged key](#give-a-propertys-owner-a-privileged-key) can have those.
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 
@@ -2717,12 +2743,12 @@ whole message and tap **Connect**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, When deer are moving, Deer times, last 14 days and Next 7 days](images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
-  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
-- A **Privileged** key (for the property's owner) shows what the owner of the server left checked: it can also have the
-  Gallery, saving and sharing copies, and where the cameras are. What it doesn't have doesn't show.
+  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only).
+- **Own the property?** A **Privileged** key can also have the Gallery, saving and sharing copies, and where the cameras
+  are. It has [a guide of its own](#own-the-property-see-its-trail-cameras-with-the-key-you-were-given).
 - Never there: Settings, Teach, notes, when people were at the camera, or any button that changes
   something.
-- Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
+- Photos are for personal viewing only. Don't pass the photos or the key on, and check your state's regulations.
 
 <details>
 <summary>More screenshots</summary>
@@ -2743,6 +2769,69 @@ whole message and tap **Connect**.
 > - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
 > - **No live game locations:** The server never sends live "animal there now" alerts; several states restrict live game information for hunting. [More](#no-live-game-locations)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
+> - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
+
+[Back to contents](#contents)
+
+### Own the property? See its trail cameras with the key you were given
+
+*Open the link you were sent and paste your key, or paste the whole message in the CheapHunter app. Then look at the photos, and save the ones you want.*
+
+For the owner of a property, when the person who hunts there gave you a **Privileged** key. You can look at what they
+shared, and you can't change or break anything.
+
+**Open it on a computer or a phone:**
+
+1. Open the web address in the message you were sent.
+2. Tap **A friend shared this with me**.
+3. Paste your key (it starts with `chs_`) in **Paste your key here** and tap **Sign in**. This browser remembers it.
+
+**Or in the CheapHunter app:** tap **Forecast**, then **Someone sent me a key**. Paste the whole message and tap
+**Connect**. What was shared is in the menu (**☰**) at the top right.
+
+**See the photos:**
+
+1. Tap **Gallery**: every photo by date, newest first.
+2. Tap a photo to see it large. Go to the next one with **‹** and **›** or a swipe.
+3. To go to a day, tap **Go to date** (in the app, the calendar at the top right).
+
+**Save a photo to your phone or computer:**
+
+1. Open the photo and tap **Save**.
+2. For several, tap **Select**, tap each photo (up to 50), then tap **Save**.
+
+![The Gallery opened with a property owner's key: Shared view, read-only at the top with Sign out, the tabs, the notice about personal use and state laws, and the photos by date](images/web-owner-gallery.webp)
+
+- **What else you may see:** **This week** (when animals are moving), **Season log** (which days they came),
+  **Photos** (the animals' visits), **Patterns**, and where the cameras are (**Cameras** on the page; the **Server** screen in the app). A part you don't
+  see wasn't shared: ask the person who gave you the key.
+- **Only your property.** You see the cameras on the places they picked for you.
+- **People and vehicles.** Photos where the server spotted one are left out, unless the person who gave you the key turned
+  them on. It can miss some. Respect the privacy of anyone in a photo.
+- **What you save is a copy** without the GPS position and other hidden details. What's printed on the picture stays.
+- **Before you share a photo:** the photos are for your personal use. Some states limit sharing trail-camera photos for
+  hunting: check your state's regulations.
+- **Keep the key to yourself.** Anyone who has it sees what you see. Lost it? Ask for a new one.
+- **It stopped working?** The person who gave it to you can change or stop a key at any time. Ask them. Photos you saved
+  stay with you.
+- You never see their notes or settings, and nothing is sent to you: the page shows
+  what's there when you open it.
+
+<details>
+<summary>On a phone, and more help</summary>
+
+![The shared view on a phone: Shared view, read-only, the key's name, Sign out, and the tabs that were shared, Gallery among them](images/web-owner-phone.webp)
+
+[More about signing in with a key](#use-a-share-key-someone-gave-you) and [the Gallery](#look-through-all-your-photos-and-save-or-share-them-gallery).
+Are you the one giving out the key? See [give a property's owner a Privileged key](#give-a-propertys-owner-a-privileged-key).
+
+</details>
+
+> **Good to know**
+>
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
+> - **People in your photos:** People in your photos are only counted as disturbance, never recognized; follow privacy laws for anyone your cameras record. [More](#people-in-your-photos)
 > - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
 
 [Back to contents](#contents)
@@ -2863,10 +2952,15 @@ this is the way to add a device from your phone).
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit](images/app-forecast-camera.webp)
 
-- The forecast is text only. Photos show only on the Season log of the Android app
-  ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
+- The menu (**☰**) at the top right has **Season log**, **Gallery**, **I was at a camera**, **Upload photos** and
+  **Server**, each only for a key that may use it.
+- The forecast is text only. Photos show in the Android app's [Season log](#see-the-last-14-days-any-range-and-the-season-log-in-the-app) and
+  **Gallery**: every photo by date, to look at, save or share, as on the
+  [web page](#look-through-all-your-photos-and-save-or-share-them-gallery).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
-  property's cameras under **Cameras:**, and no server tools or visit logging.
+  property's cameras under **Cameras:**. No share key has the server tools, uploads or visit logging.
+
+![The menu open at the top right: Season log, Gallery, I was at a camera, Upload photos and Server](images/app-menu.webp)
 
 ![The same screen in the dark theme](images/app-forecast-dark.webp)
 
@@ -2894,6 +2988,7 @@ this is the way to add a device from your phone).
 - Admins see it; a share key sees it only if the owner checked **Which days animals came** for that key.
 - In the **Android** app, the admin key, and a share key with **Trail-camera photos**, also see each visit's photo, shown
   while the screen is open and never saved on the phone.
+- To save or share a photo, open the **Gallery** in the same menu.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
   page in Safari for the photos.
 - **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from. On
@@ -2968,7 +3063,8 @@ To change or revoke it later, tap the key under **Your share keys**
 - Paired as admin, the app can copy the camera's location, facing and field of view from the server, or save the
   spot's to the server, asking first each time ([camera facing](#set-where-a-camera-is-which-way-it-faces-and-how-far-it-sees)). It also
   shows and sets **Same spot as** and **Sees up to**, as the web app's Cameras card does
-  ([same spot](#tell-it-which-cameras-watch-the-same-spot)). A share key never gets any of them.
+  ([same spot](#tell-it-which-cameras-watch-the-same-spot)). A share key gets none of these, except a
+  [Privileged key](#give-a-propertys-owner-a-privileged-key) with **Camera places**, which can look at where the cameras are.
 
 [Back to contents](#contents)
 
@@ -4001,8 +4097,9 @@ Daniel's Law.
 
 ### People in your photos
 
-People the cameras see are detected only so their trips count as disturbance. No faces are recognized and nothing
-about them leaves your server. Privacy laws may cover people your cameras record: follow them.
+People the cameras see are detected only so their trips count as disturbance. No faces are recognized. Photos of
+them leave your server only if you save or share one from the Gallery, or turn on **Photos with people or vehicles** for a
+Privileged share key. The detector can miss someone, so look before you share. Privacy laws may cover people your cameras record: follow them.
 
 ### Your own species model
 

@@ -161,6 +161,9 @@ want howto && node "$ROOT/tools/screenshots/howto.cjs" "http://127.0.0.1:$PORT" 
 # the shared view: what a share key opens on the web page
 # (SHOTS_COMPARE=DIR also saves the owner's page next to the shared view's, full page, to look at side by side)
 [[ -z ${SHOTS_COMPARE:-} ]] || mkdir -p "$SHOTS_COMPARE"
+# (a property owner's Privileged key is made only now: the share form's picture above shows its note not accepted yet)
+want guest && { OWNER_KEY=$($CHF share create "Clear Creek key" --tier privileged --property 2 --relation "Property owner" \
+    --accept-privileged-warning | sed -n 's/^  Key: //p'); [[ $OWNER_KEY == chs_* ]] || { echo "couldn't make the demo owner's key" >&2; exit 1; }; export OWNER_KEY; }
 want guest && COMPARE_DIR=${SHOTS_COMPARE:-} ADMIN_TOKEN=$API_TOKEN \
     node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
 # the new pages (/next/): This week on a computer and a phone, and the way back

@@ -24,4 +24,5 @@ CheapHunter app, starts with that camera. Only one camera can be the default, so
 clear the box for none. The camera has a small **Default** tag in this card and in the Cameras table. With one
 camera, Upload photos always starts with it.
 
-Notes and locations are never shown to share keys.
+Notes are never shown to share keys. Locations aren't either, except on a
+[Privileged key](share-with-a-property-owner.md) with **Camera places** checked.

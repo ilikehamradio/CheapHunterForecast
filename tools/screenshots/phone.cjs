@@ -257,6 +257,15 @@ async function main() {
     await t.settle(2500);
     await t.top(see('[data-test="cams"]'));
     await t.shot("app-activity", 1000);
+    // the forecast's menu, then the Gallery in it (every photo by date)
+    await t.open("/forecast");
+    await see('[data-test="menu-button"]').click();
+    await see('[data-test="gallery"]').waitFor();
+    await t.shot("app-menu", 800);
+    await see('[data-test="gallery"]').click();
+    await page.locator(".tile img.on").nth(8).waitFor({ timeout: 30000 });
+    await t.settle(1500);
+    await t.shot("app-gallery");
   });
 
   // the buddy's phone: the app's own message pasted (with the example home address), connected, then revoked

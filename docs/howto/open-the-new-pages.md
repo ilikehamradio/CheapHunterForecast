@@ -24,7 +24,7 @@ To go back:
 - **For good, if you turned the switch on:** in the new pages, open **Settings → Advanced** and turn off **Open these
   pages first**. It saves by itself.
 
-![The new pages on a phone: the Forecast screen, with This week, Season log, Patterns and Settings along the bottom](../images/new-pages-phone.webp)
+![The new pages on a phone: the Forecast screen, with This week, Season log, Gallery, Patterns and Settings along the bottom](../images/new-pages-phone.webp)
 
 ![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](../images/new-pages-back.webp)
 
@@ -37,8 +37,9 @@ To go back:
 
 **Where things are in the new pages** (Settings has the same sections in both):
 
-- **This week**, **Season log**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
-- **Photos** and **Teach** are in **Settings**, and so are **How to** and **How it works**.
+- **This week**, **Season log**, **Gallery**, **Patterns** and **Settings** are along the bottom, or down the left side on a computer.
+- In the **Gallery**, the camera list, the calendar (**Go to date**) and **Select** are at the top right.
+- **Photos** (each animal's visits) and **Teach** are in **Settings**, and so are **How to** and **How it works**.
 - The **Cameras** list is at the top of **This week**, **Season log** and **Patterns**. The mix of cameras called
   **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
 - Each camera's photo count and newest photo are in **Settings → Cameras & properties**.

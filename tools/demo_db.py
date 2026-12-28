@@ -9,8 +9,8 @@ web UI has something to show. Needs nothing but this repo:
 it, with the forecast's clock (chforecast.clock) pinned to the same moment, so they never depend on the day they run.
 
 With --photos, every made-up sighting shows a real trail-camera photo of that animal from the folder instead (by day
-or by infrared at night, as the made-up photo's hour asks), with the photo's own boxes. The folder holds the photos
-and photos.json (file, label, ir, boxes); see tools/screenshots/demo-photos/README.md.
+or by infrared at night, as the made-up photo's hour asks), with the photo's own boxes; a photo with no animal shows
+the bare ground beside one. The folder holds the photos and photos.json (file, label, ir, boxes); see tools/screenshots/demo-photos/README.md.
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/demo-data/photos WEATHER_ENABLED=false \
         LAT=33.30 LON=-108.45 TZ=America/Denver chforecast serve
 
@@ -236,6 +236,12 @@ class DemoPhotos:
         for m in meta:
             src = cache / (Path(m["file"]).stem + ".jpg")
             Image.open(folder / m["file"]).convert("RGB").save(src, "JPEG", quality=88)
+            with Image.open(folder / m["file"]) as im:
+                bare = empty_part(im.convert("RGB"), m["boxes"])
+            if bare:                       # the photos with no animal: the bare ground beside one
+                bsrc = cache / (Path(m["file"]).stem + "-empty.jpg")
+                bare.save(bsrc, "JPEG", quality=88)
+                self.pools.setdefault((None, bool(m["ir"])), []).append((bsrc, []))
             entry = (src, [tuple(b) for b in m["boxes"]])
             self.pools.setdefault((m["label"], bool(m["ir"])), []).append(entry)
             self.pools.setdefault((m["label"], None), []).append(entry)
@@ -254,6 +260,20 @@ class DemoPhotos:
     @staticmethod
     def place(src: Path, f: Path, tag: str):
         f.write_bytes(unique_jpeg(src.read_bytes(), tag))
+
+
+def empty_part(im, boxes, least=0.63):
+    """The widest part of a demo photo with no animal in it, in the photo's own shape and size; None if it's too narrow."""
+    cur, best = 0.0, (0.0, 0.0)
+    for x, x2 in sorted((b[0] - 0.02, b[0] + b[2] + 0.02) for b in boxes) + [(1.0, 1.0)]:
+        best = max(best, (x - cur, cur))
+        cur = max(cur, x2)
+    wide, left = best
+    if wide < least:
+        return None
+    w, h = im.size
+    x, y = round(left * w), round(h * (1 - wide))
+    return im.crop((x, y, x + int(wide * w), h)).resize((w, h))
 
 
 def unique_jpeg(data: bytes, tag: str) -> bytes:
@@ -325,7 +345,7 @@ def fake(a):
                         rel = f"{cam}/{t:%Y%m%d_%H%M}_{j}.jpg"
                         f = photos_dir / rel
                         ir = not 6 <= t.hour < 18
-                        shown = real.pick(lab, ir) if real and lab else None
+                        shown = real.pick(lab, ir) if real else None
                         if shown:
                             real.place(shown[0], f, rel)
                         else:

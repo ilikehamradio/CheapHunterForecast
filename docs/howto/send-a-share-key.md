@@ -20,4 +20,5 @@ disclaimers: secrets
 ![Key made for Cousin: the key in a big box (a made-up example) with Copy key, a QR code, the URL, Copy message to send, Done, and the key's settings](../images/settings-new-share-key.webp)
 
 - Send it only to the person it's for: anyone who has it can read what it allows.
-- What they do with it: [use a share key someone gave you](open-a-share-key-you-were-given.md).
+- What they do with it: [use a share key someone gave you](open-a-share-key-you-were-given.md), or, for a property's
+  owner, [their own guide](look-at-your-property-with-a-key.md).

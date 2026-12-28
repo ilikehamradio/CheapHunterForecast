@@ -166,7 +166,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
   (`/data/thumbs`, a cache) and what it detected; it never overwrites, moves or deletes anything in your storage
   (Upload photos only adds new files, with its own `rclone copyto` per photo, after you accept a warning), and
-  photos are never served to share keys (but for the opt-in [photos scope](legal-review-shared-photos.md)).
+  photos are never served to share keys, unless you turn photos on for a key ([how that works](legal-review-shared-photos.md)).
 - **What we send:** your token, key or password (to that storage only), and list and read requests for the folder
   you chose; and only when the owner uses Upload photos (after accepting the [warning](write-access.md)), the
   uploaded photos as new files in `<camera>/<date>/`. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.
@@ -192,7 +192,7 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
   password; the link is treated as a secret: shown only as its host name, never returned, scrubbed from messages
   and logs), plus when you accepted the warning and which version (`share_link_ack:<connection>` in the database).
 - **Privacy:** a public link lets anyone who has it see those photos; that's the user's own sharing, set up at their
-  storage provider. The server itself serves photos to share keys only with the opt-in photos scope, and never makes a
+  storage provider. The server itself serves photos only to share keys you turned photos on for, and never makes a
   link public.
 
 ## GitHub and ghcr.io

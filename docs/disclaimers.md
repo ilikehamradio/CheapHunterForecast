@@ -153,8 +153,9 @@ Daniel's Law.
 
 Short: People in your photos are only counted as disturbance, never recognized; follow privacy laws for anyone your cameras record.
 
-People the cameras see are detected only so their trips count as disturbance. No faces are recognized and nothing
-about them leaves your server. Privacy laws may cover people your cameras record: follow them.
+People the cameras see are detected only so their trips count as disturbance. No faces are recognized. Photos of
+them leave your server only if you save or share one from the Gallery, or turn on **Photos with people or vehicles** for a
+Privileged share key. The detector can miss someone, so look before you share. Privacy laws may cover people your cameras record: follow them.
 
 ## Your own species model {#own-model}
 

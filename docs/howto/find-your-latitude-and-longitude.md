@@ -1,8 +1,8 @@
 ---
 title: Find and paste your latitude and longitude
 summary: Press and hold the spot in your phone's map app, copy the two numbers, and paste them into either box.
-keywords: latitude, longitude, coordinates, gps, map, paste, google maps, location
-synonyms: what are my coordinates, where do i get lat long, gps numbers, location numbers, paste from google maps, coordinates swapped
+keywords: latitude, longitude, coordinates, gps, map, paste, google maps, location, open coordinates
+synonyms: what are my coordinates, where do i get lat long, gps numbers, location numbers, paste from google maps, coordinates swapped, open coordinates in my map app
 section: Cameras and properties
 order: 30
 image: settings-properties.webp

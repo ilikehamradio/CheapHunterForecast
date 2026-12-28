@@ -39,6 +39,8 @@ it always has.
 - **Change your mind?** Open the key's row, pick the other kind or check different things, and click **Save**. It
   works at once, with the same key. [Revoking](change-revoke-or-remake-a-share-key.md) cuts it off.
 - They're told the photos are for personal use, and that their state's laws apply to them too.
+- **Send them this too:** [the property owner's own guide](look-at-your-property-with-a-key.md) shows how to open the key,
+  see the photos and save them.
 - Check your state's regulations before you share, and again each season.
 
 <details>

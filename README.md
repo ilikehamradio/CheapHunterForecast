@@ -49,7 +49,7 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 </tr>
 <tr>
 <td><img src="docs/images/new-pages.webp" alt="This week in the new pages on a computer: a menu on the left, the camera and animal lists, When deer are moving, and Deer times, last 14 days"><br><b>The new pages (optional).</b> The same server in the look of the CheapHunter app: <a href="docs/howto/open-the-new-pages.md">try them, and get back</a>.</td>
-<td align="center"><img src="docs/images/new-pages-phone.webp" width="240" alt="The new pages on a phone: the Forecast screen with This week, Season log, Patterns and Settings along the bottom"><br><b>The new pages on a phone.</b></td>
+<td align="center"><img src="docs/images/new-pages-phone.webp" width="240" alt="The new pages on a phone: the Forecast screen with This week, Season log, Gallery, Patterns and Settings along the bottom"><br><b>The new pages on a phone.</b></td>
 </tr>
 </table>
 
@@ -63,6 +63,8 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 ![The shared view: what a hunting partner's read-only share key opens on the web page: the same banner and pages as the owner's, without Settings or Teach](docs/images/web-guest-view.webp)
 
 ![The shared view's season log with the opt-in Trail-camera photos: the day's photos, as on the owner's page](docs/images/web-guest-photos.webp)
+
+![The Gallery opened with a property owner's Privileged key: read-only, with the notice about personal use and state laws, and the photos by date](docs/images/web-owner-gallery.webp)
 
 ![The report in the dark theme](docs/images/web-report-dark.webp)
 
@@ -87,7 +89,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   animal to count it alone, and a day for its photos, hours and weather.
 - **Gallery:** every photo by date, like the photo app on a phone. Open one to zoom in, or pick up to 50 and save the
   originals or share clean copies without GPS or other hidden details
-  ([how](docs/howto/look-through-all-your-photos.md)). Admin only. Some states limit sharing trail-camera photos for
+  ([how](docs/howto/look-through-all-your-photos.md)). For you, and a property owner's **Privileged** key if you allow it. Some states limit sharing trail-camera photos for
   hunting: check your state's regulations.
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
@@ -97,7 +99,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **Cameras on the same spot count a deer once:** give each camera its location, facing, field of view and how far
   it sees, and the server works out which ones look at the same ground (or set it by hand with **Same spot as**).
   Their photos within the visit gap are one visit, even across properties, while each property keeps its own forecast
-  ([how](docs/howto/tell-it-which-cameras-watch-the-same-spot.md)). Camera locations stay admin-only.
+  ([how](docs/howto/tell-it-which-cameras-watch-the-same-spot.md)). Camera locations stay with you, unless you check **Camera
+  places** on a property owner's Privileged key.
 - **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
   Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a key for one bucket), or
   Google Drive and OneDrive (read-only sign-in), connected from the browser. Read-only is the default and the safest
@@ -105,7 +108,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   ([how](docs/sources.md#write-access-for-upload-photos)).
   [Why only these?](docs/sources.md#why-only-these)
 - **Upload photos** from the web page or the CheapHunter app (owner only): pick photos or a whole SD card's folder,
-  pick the camera, and they're saved into your photo storage and checked like the rest. Nothing is ever
+  pick the camera, and they're saved into your photo storage and checked like the rest. In the Android app, you can also share photos
+  straight from your trail-camera app. Nothing is ever
   overwritten or deleted, and you accept a warning before the server first writes to a storage
   ([Giving the server write access](docs/write-access.md)). With a read-only login or key it says why it can't save;
   give it read, write and delete in that folder or bucket only to use it. [Step by step](docs/install/upload/README.md).
@@ -118,10 +122,11 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   page, read-only: the forecast, and the season log and patterns if you allow activity. Some states
   restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
   turn it on and confirm. A **Privileged** key, meant for the owner of the property you hunt, can look at whatever you
-  check on a list: the Gallery, saved copies, patterns and camera places too. No key ever gets settings,
+  check on a list: the Gallery, saved copies, patterns and camera places too
+  ([how](docs/howto/share-with-a-property-owner.md), and [a guide for the owner](docs/howto/look-at-your-property-with-a-key.md)). No key ever gets settings,
   Teach, notes or anything that changes. Photos
   only if you turn on **Trail-camera photos** for that one key, after accepting a short note about state laws once for
-  the server (off by default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
+  the server (off by default; photos go out without their GPS and other hidden details, never ones where a person or vehicle was spotted, unless you turn those on for a Privileged key).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
   to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
   by file). The web app and the CheapHunter app show each copy live. See
@@ -577,8 +582,9 @@ chforecast recount [--no-requeue]
   for your own devices: it refuses connections from outside the home network's private addresses, and its import
   status, like everything under `/api/v1/admin/`, needs the admin token (never a share key) and shows file counts
   and sizes, never photos or locations.
-- People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
-  them leaves your server.
+- People in photos are detected only so their trips count as disturbance. No faces are recognized. Photos
+  of them leave your server only if you save or share one, or turn on **Photos with people or vehicles** for a Privileged
+  share key.
 - **No landowner data.** A property is only your own label, note and optional location. The server never asks for,
   looks up, stores or shares anything about landowners or other people (names, addresses, land records or sale
   data), and has no mailing or export features for people (protected-person address laws, such as New Jersey's
@@ -652,8 +658,9 @@ chforecast recount [--no-requeue]
 - **Baiting and feeding** are illegal for hunting in some states and counties, and in many CWD zones. The feeder
   and refill features are for record keeping. Check your state's regulations.
 - **Shooting hours** shown are approximate (sunrise−30 min to sunset+30 min). Your state's rules govern.
-- **People in photos** are detected only so their trips can count as disturbance. No faces are recognized and
-  nothing about them leaves your server.
+- **People in photos** are detected only so their trips can count as disturbance. No faces are recognized. Photos
+  of them leave your server only if you save or share one, or turn on **Photos with people or vehicles** for a Privileged
+  share key.
 
 ## Credits
 

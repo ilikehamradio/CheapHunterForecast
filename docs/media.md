@@ -11,7 +11,7 @@ of the project's documentation, under the project's license (GPL-3.0-or-later).
 
 ## Demo trail-camera photos
 
-The animal photos the demo data shows (in the screenshots' Season log, Photos, Teach and photo viewer) are
+The animal photos the demo data shows (in the screenshots' Season log, Photos, Gallery, Teach and photo viewer) are
 in [tools/screenshots/demo-photos/](../tools/screenshots/demo-photos/): **trail-cam photos by the project author**,
 of deer, turkeys, coyotes and raccoons, by day and by infrared at night.
 
@@ -33,6 +33,8 @@ How they were prepared, so nothing in them points to a place, a camera or a pers
 - The files have generic names (`buck-01.webp`, `doe-01.webp`, ...). [photos.json](../tools/screenshots/demo-photos/photos.json)
   lists each one's animal, whether it's a night (infrared) photo, and where the animals are in it, which is all the
   demo needs.
+
+In the Gallery's pictures, a photo with no animal is the bare ground beside one, cut from these same photos.
 
 The demo's dates, times, places and weather around the photos are made up; they're not when or where the photos
 were taken.

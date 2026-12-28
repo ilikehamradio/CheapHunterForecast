@@ -83,6 +83,9 @@ def test_fake_demo_db_with_real_photos(tmp_path):
         if any(x["label"] == label and x["ir"] == bool(ir) for x in meta):
             assert m["ir"] == bool(ir)                       # a night photo for a night hour, where there is one
     assert Image.open(f).format == "JPEG"
+    # a photo with no animal shows bare ground cut from a demo photo, never a plain color (the Gallery's pictures)
+    bare = [r[0] for r in con.execute("SELECT path FROM photos WHERE photo_id NOT IN (SELECT photo_id FROM sightings)")]
+    assert bare and all(len(Image.open(tmp_path / "photos" / x).convert("L").getcolors(256) or []) > 20 for x in bare[:40])
     # the same photo shown again isn't taken for a static object: a recount changes nothing
     from chforecast import db, recount
     from chforecast.config import Settings

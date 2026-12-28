@@ -2,7 +2,7 @@
 title: Look through all your photos, and save or share them (Gallery)
 summary: Click Gallery for every photo by date, newest first. Click one to open it, or Select several (up to 50) and Save or Share them all.
 keywords: gallery, all photos, photo album, thumbnails, by date, save photos, download originals, share photos, select several, zip, go to date, photo app
-synonyms: see every picture, camera roll, photo library, download many photos, save pictures to my phone, send pictures, text a photo, pick multiple photos, browse photos, empty photos too
+synonyms: save photos to my phone, see every picture, camera roll, photo library, download many photos, save pictures to my phone, send pictures, text a photo, pick multiple photos, browse photos, empty photos too
 section: Season log and photos
 order: 15
 image: web-gallery.webp
@@ -49,7 +49,11 @@ disclaimers: photos-sharing, privacy
 - Nothing can be deleted or changed here. The animals and their counts are in the
   [season log](look-back-at-the-season-log.md).
 - Only you see the Gallery, unless you give a property's owner a [Privileged key](share-with-a-property-owner.md) with it.
-  Their copies never carry the hidden details, in **Save** either.
+  Their copies never carry the hidden details, in **Save** either. It has [a guide for them](look-at-your-property-with-a-key.md).
+- In the CheapHunter Android app, the Gallery is in the forecast's menu (**☰**). **Save** there puts the photos in your
+  phone's own photos.
+
+![The Gallery in the CheapHunter app: photos by day, newest first, with the camera, the calendar and Select at the top right](../images/app-gallery.webp)
 
 <details>
 <summary>More detail</summary>

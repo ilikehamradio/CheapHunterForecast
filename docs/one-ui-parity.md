@@ -36,11 +36,11 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | # | Screen / feature | Usual pages | `/next/` | Notes |
 |---|---|---|---|---|
 | 1 | Sign in (access key, pairing code, share message) | login form | **Done** | One box; the server says which kind it was; plain errors (wrong key, too many tries, offline) |
-| 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; Season log and Patterns only with the activity scope; Sign out |
+| 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; only the screens the key has (Season log, Gallery, Patterns, where the cameras are); Sign out |
 | 3 | This week: best sits, week grid, cameras picker, log a visit | report top | **Done** | The app's Forecast screen; best sits are the app's BestSitCard in the chosen look (whole card one button, ›, the % in the right column) |
 | 4 | Season log: calendar, day card, ranges, photos, Wrong animal? | `#log` | **Done** | The app's Season log screen; photos same-origin. The animal buttons are above the calendar and change its numbers, a plain 0 is a day a camera was on without that animal, **Whole season** starts July 1, and a card opens all of its visit's photos |
 | 5 | Patterns: totals, when to expect what, time of day, what moves the odds | `#patterns` | **Done** | New screen, one card per animal; each card's number (visits, busiest hour) in a right-hand column |
-| 6 | Share keys (create, edit, revoke, photos opt-in warning) | Settings › Sharing | **Done** | The app's Share screen (reached from Settings › Sharing & access for now) |
+| 6 | Share keys (create, edit, revoke, Standard or Privileged with its checklist, the two notes) | Settings › Sharing | **Done** | The app's Share screen (reached from Settings › Sharing & access for now) |
 | 7 | Upload photos | upload dialog | **Done** | The app's Upload screen |
 | 8 | Storage view and imports | Settings › Photos | **Done** (view) | The app's Storage screen; Tidy, SFTP and SD card are row 15 |
 | 9 | Needs a look (no location, photos waiting for a camera, new version) | banners | **Done** | Settings tab, each with the one place to fix it |
@@ -61,6 +61,7 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
 | 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen of the new pages with demo data |
+| 27 | Gallery (every photo by date, Save, Share) | `#gallery` | **Done** | The app's own Gallery screen; its own tab; also for a Privileged key that has it, as clean copies |
 
 ## The switch
 

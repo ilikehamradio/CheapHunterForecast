@@ -1,6 +1,6 @@
 // The shared view's documentation shots: made-up demo share keys signed in on the web page, which then shows the
 // owner's page, read-only (app.js guest mode). Run through shoot.sh, which starts the demo server and makes the keys:
-//   GUEST_ACT_KEY=chs_... GUEST_PHOTO_KEY=chs_... node guest.cjs BASE_URL OUT_DIR
+//   GUEST_ACT_KEY=chs_... GUEST_PHOTO_KEY=chs_... [OWNER_KEY=chs_...] node guest.cjs BASE_URL OUT_DIR
 // With COMPARE_DIR (and ADMIN_TOKEN) set it also saves full pages of the owner's page and the shared view (with
 // and without photos) at 1280 px dark and 360 px light, to look at side by side (not for the docs).
 // A fresh, throwaway Chromium context that may only reach the local demo server.
@@ -55,6 +55,18 @@ async function main() {
   await page.locator("#log").scrollIntoViewIfNeeded();
   await page.locator("#log").screenshot({ path: `${out}/web-guest-photos.png`, animations: "disabled", style });
   await ctx.close();
+  // a property owner's Privileged key: its Gallery, on a computer (the notice and the photos) and on a phone (the tabs)
+  const ownerKey = process.env.OWNER_KEY;
+  if (ownerKey) for (const [width, name] of [[1280, "web-owner-gallery"], [390, "web-owner-phone"]]) {
+    const { ctx: c, page: p } = await open(browser, width, ownerKey);
+    await p.click('nav.tabs a[data-view="gallery"]');
+    await p.locator(".gt img").first().waitFor();
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.waitForLoadState("networkidle");
+    await p.waitForTimeout(800);
+    await p.screenshot({ path: `${out}/${name}.png`, animations: "disabled" });
+    await c.close();
+  }
   const cmp = process.env.COMPARE_DIR, admin = process.env.ADMIN_TOKEN;
   if (cmp && admin) for (const [width, theme] of [[1280, "dark"], [360, "light"]])
     for (const [who, k] of [["owner", admin], ["guest-photos", photoKey], ["guest-nophotos", key]]) {

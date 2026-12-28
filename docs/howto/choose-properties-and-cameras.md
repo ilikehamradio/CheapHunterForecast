@@ -10,7 +10,7 @@ disclaimers: none
 ---
 With two or more cameras, a **Cameras:** list sits at the right end of the tabs. It's the only camera picker: everything
 on the page follows it:
-the counts, the next 7 days, the season log, the patterns and the photos.
+the counts, the next 7 days, the season log, the patterns, the photos and the Gallery.
 
 1. Click the **Cameras:** list (on a phone it's the last line of the tabs).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
@@ -25,7 +25,7 @@ the counts, the next 7 days, the season log, the patterns and the photos.
 - The browser remembers your choice.
 - **In the [new pages](open-the-new-pages.md)** the list is at the top of **This week**, **Season log** and
   **Patterns**. For a mix, pick **Pick cameras…**, check the ones you want and tap **Show**; the button by the
-  list opens it again. Your choice stays while the page is open; a reload goes back to everything.
+  list opens it again. The **Gallery** has its own list at its top right. Your choice stays while the page is open; a reload goes back to everything.
 - Settings and Teach cover every camera, so the list isn't shown there.
 
 <details>

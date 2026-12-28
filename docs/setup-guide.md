@@ -1151,7 +1151,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the menu button at the top right, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, the server's address, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
 
-Using the forecast in the app (cameras, the season log, share keys, offline) is in the
+Using the forecast in the app (cameras, the season log, the Gallery, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
 
 **If it doesn't work:**
@@ -1184,8 +1184,9 @@ Give a hunting partner their own **read-only share key** instead of your admin a
 **Best times to hunt** (the forecast), and if you choose, **Which days animals came** (the season log: recent visits
 and sightings, as text). You can limit it to some properties or cameras. They can use it in the CheapHunter app or on your server's web page (a read-only
 shared view). A share key can never reach settings, pairing or the admin pages, and it can't change anything.
-Photos stay private unless you turn on **Trail-camera photos** for that one key and accept its warning
-([Trail-camera photos](#trail-camera-photos-opt-in)). You can change what it sees, or revoke it, at any time.
+Photos stay private unless you turn on **Trail-camera photos** for that one key, after a short note
+([Trail-camera photos](#trail-camera-photos-opt-in)). For the owner of the property you hunt, there's a **Privileged**
+key that can show more ([below](#a-privileged-key-for-the-propertys-owner)). You can change what it sees, or revoke it, at any time.
 
 You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
 shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,
@@ -1195,7 +1196,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 
 1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
 2. Open **Sharing & access** and click **+ Share with a buddy**. Under **Buddy's name**, type a name, e.g.
-   *Neighbor*.
+   *Neighbor*. **Who are they? (optional)** is a label only you see. Leave **What kind of key?** on **Standard**.
 3. Under **What can they see?**, tap the rows you want. **Best times to hunt** is checked for you. Check **Which days
    animals came** only if you want them to see recent visits and sightings: a note about state laws opens, and it
    turns on only when you click **Turn on** (**Cancel** leaves it off; see
@@ -1236,8 +1237,8 @@ key don't see these screens.
    ([how](howto/share-with-a-property-owner.md)).
 4. Under **What can they see?**, **Best times to hunt** is checked. Leave **Which days animals came** off unless you
    want to share recent visits and sightings; if you check it, the app shows the state-law note and asks you to tap
-   **Turn on** first. **Trail-camera photos** are turned on only from the web control panel, after its warning
-   ([below](#trail-camera-photos-opt-in)); the app keeps them on a key that has them and can turn them off.
+   **Turn on** first. **Trail-camera photos** are off unless you check them ([below](#trail-camera-photos-opt-in)). With an
+   older server, the app offers to open its web page to turn them on.
 5. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
    properties or single cameras.
 6. Tap **Make a key to send**.
@@ -1272,7 +1273,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 
 - **Web control panel:** in **Sharing & access**, each key is one row with what it can see and when it was
   last used. Click it to open it (one row is open at a time):
-  - Change the buddy's name, **What can they see?** or **Which places?**, then click **Save** (it turns on once something changed;
+  - Change the buddy's name, **Who are they?**, the kind of key, **What can they see?** or **Which places?**, then click **Save** (it turns on once something changed;
     **Share key saved** confirms it).
   - **Make a new key for** the name: for a lost key. Confirm, and the new key is shown once with **Copy key**, same
     name and access; the old one stops working at once.
@@ -1295,7 +1296,8 @@ Hunting on someone's land? Under **What kind of key?**, pick **Privileged** to g
 yours. It can look at whatever you leave checked on a list: the forecast, the season log and its photos, the Gallery,
 saved copies, patterns and camera places. Photos with people or vehicles start off. It never opens Settings and never
 changes anything. Pick which property is theirs, and accept a short state-law note the first time. Step by step:
-[give a property's owner a Privileged key](howto/share-with-a-property-owner.md).
+[give a property's owner a Privileged key](howto/share-with-a-property-owner.md). Send them
+[their own short guide](howto/look-at-your-property-with-a-key.md) with it.
 
 <img src="images/settings-share-privileged.webp" width="440" alt="The share form with Privileged picked: the property, the checklist, and the short state-law note with its box">
 

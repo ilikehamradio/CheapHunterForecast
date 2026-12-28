@@ -27,7 +27,8 @@ disclaimers: none
 - Facing and field of view start as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - With a location and a facing, the server works out which cameras look at the same ground, so a deer that walks
   past two of them counts once ([same spot](tell-it-which-cameras-watch-the-same-spot.md)).
-- Nothing is processed again, nothing is fetched from a map service, and a share key never sees any of it.
+- Nothing is processed again, and nothing is fetched from a map service. A share key never sees any of
+  it, except a [Privileged key](share-with-a-property-owner.md) with **Camera places** checked.
 - Paired as admin, the CheapHunter app can send a map spot's location, facing and field of view here, and set
   Sees up to ([link a map spot](link-a-map-spot-to-a-camera.md)).
 

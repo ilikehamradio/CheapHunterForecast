@@ -24,12 +24,12 @@ whole message and tap **Connect**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, When deer are moving, Deer times, last 14 days and Next 7 days](../images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
-  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
-- A **Privileged** key (for the property's owner) shows what the owner of the server left checked: it can also have the
-  Gallery, saving and sharing copies, and where the cameras are. What it doesn't have doesn't show.
+  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only).
+- **Own the property?** A **Privileged** key can also have the Gallery, saving and sharing copies, and where the cameras
+  are. It has [a guide of its own](look-at-your-property-with-a-key.md).
 - Never there: Settings, Teach, notes, when people were at the camera, or any button that changes
   something.
-- Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
+- Photos are for personal viewing only. Don't pass the photos or the key on, and check your state's regulations.
 
 <details>
 <summary>More screenshots</summary>

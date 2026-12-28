@@ -17,11 +17,12 @@ What it does:
 1. Builds a throwaway database with `tools/demo_db.py --fake --photos demo-photos` in a temporary folder: three
    made-up properties, five cameras, made-up weather and sightings. Each made-up sighting shows one of the real
    animal photos in [demo-photos/](demo-photos/README.md) (trail-cam photos by the project author, CC BY 4.0,
-   people-free, info bar cropped off, no metadata; see [docs/media.md](../../docs/media.md)); the other photos are
-   tiny solid-color files. No archive, no network, no other real data.
+   people-free, info bar cropped off, no metadata; see [docs/media.md](../../docs/media.md)); a photo with no animal
+   shows the bare ground beside one, cut from the same photos. No archive, no network, no other real data.
    Twelve of Trail's photos get a second copy, for the Cameras table's copies (its button reads **Delete copies** in
    the shot; on this read-only demo it says Show copies).
-2. Adds two made-up share keys, and placeholder model files (onnxruntime's tiny sample model) so the Server card
+2. Adds three made-up share keys (and, for the property owner's pictures `web-owner-gallery` and `web-owner-phone`, a
+   Privileged one, once the share form's pictures are done), and placeholder model files (onnxruntime's tiny sample model) so the Server card
    reads "installed". The placeholders only load: every demo photo is already processed, so they never run.
 3. Starts the server on `127.0.0.1:8765` with fake settings only: `PUBLIC_URL=https://forecast.example.com`, a
    fake admin token, weather off, and the demo location (33.30, -108.45, `America/Denver`): inside the Gila
@@ -164,7 +165,7 @@ All `app-*` pictures in `docs/images/` come from `phone.cjs`, together, from the
 bar. `app-setup-link` pastes a made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never opened), and
 `app-setup-required` is a try against the still unclaimed setup server, so the phone part runs before `setup.cjs`
 sets that server up. `app-update-check`'s newer version and `app-offline`'s silent server are answered in the browser.
-For `app-activity` the app is paired with its own address, answered from the demo server, so its cards show their
+For `app-activity`, `app-menu` and `app-gallery` the app is paired with its own address, answered from the demo server, so its cards show their
 photos as the Android app does. The "Hunting buddy" key is made in the app on the throwaway demo server, opened in a
 second fresh profile and revoked; the pictures show only the start of its message, never the key. The app shows an
 Android share sheet after a key is made; a browser can't, so there is no picture of it.

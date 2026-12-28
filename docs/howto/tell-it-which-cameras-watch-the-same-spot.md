@@ -35,7 +35,8 @@ example "Creek crossing and Meadow (from the map)".
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
 - In the CheapHunter app, a linked camera spot shows **Same spot as** and **Sees up to** too, with the same choices
   ([link a map spot](link-a-map-spot-to-a-camera.md)).
-- Camera locations and these groups are for you only: a share key never sees them.
+- These groups are for you only: a share key never sees them. It never sees where your cameras are either, unless it's a
+  [Privileged key](share-with-a-property-owner.md) with **Camera places** checked.
 
 <details>
 <summary>More detail</summary>

@@ -101,6 +101,12 @@ def test_search_finds_what_a_hunter_types(tmp_path):
         "forgot admin token": "find-a-lost-admin-token",
         "move loose photos": "move-loose-photos-into-a-folder",
         "back up the server": "download-a-backup",
+        "gallery": "look-through-all-your-photos",
+        "save photos to my phone": "look-through-all-your-photos",
+        "property owner": "share-with-a-property-owner",
+        "landowner": "look-at-your-property-with-a-key",
+        "share from my trail camera app": "upload-photos-from-the-app",
+        "open coordinates": "find-your-latitude-and-longitude",
     }
     r = subprocess.run([NODE, str(script), json.dumps(list(queries))], capture_output=True, text=True, check=True)
     got = json.loads(r.stdout)

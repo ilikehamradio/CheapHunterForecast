@@ -34,7 +34,9 @@ disclaimers: privacy
 - A visit's photos are the ones counted in it. Photos from the same minutes with no animal, or with a person, aren't
   among them.
 - The small pictures don't show on a short screen, such as a phone held sideways: swipe, or use **‹** and **›**.
-- In a shared view (a share key) these buttons aren't there: these photos are for viewing only.
+- To save or share several at once, use the [Gallery](look-through-all-your-photos.md).
+- In a shared view (a share key) these buttons aren't there: these photos are for viewing only. A
+  [Privileged key](share-with-a-property-owner.md) can save copies from its Gallery, if you allow it.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
@@ -44,7 +46,8 @@ disclaimers: privacy
 
 Photos show in your own web app (signed in with the admin access key), and in the Season log of the CheapHunter
 **Android** app paired with your server. A share key gets them only if you turned on
-[Trail-camera photos](share-photos-with-a-key.md) for that one key. The CheapHunter web app (the one iPhone users add to
+[Trail-camera photos](share-photos-with-a-key.md) for that one key, or made it a
+[Privileged key](share-with-a-property-owner.md) that has photos. The CheapHunter web app (the one iPhone users add to
 their home screen) shows no photos, on purpose: on an iPhone, open this web page in Safari to see them.
 
 Every photo comes through your server: the browser never links to your photo storage itself.

@@ -21,6 +21,7 @@ disclaimers: activity-sharing, live-locations, photos-sharing
 - Admins see it; a share key sees it only if the owner checked **Which days animals came** for that key.
 - In the **Android** app, the admin key, and a share key with **Trail-camera photos**, also see each visit's photo, shown
   while the screen is open and never saved on the phone.
+- To save or share a photo, open the **Gallery** in the same menu.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
   page in Safari for the photos.
 - **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from. On
