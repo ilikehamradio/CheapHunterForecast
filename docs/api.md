@@ -203,8 +203,8 @@ share key: no settings, status, Teach, corrections, uploads, trips or other keys
 | `forecast` | on | the forecast |
 | `activity` | on | the season log, visits and sightings |
 | `photos` | on | the photos of those visits (needs `activity`) |
-| `gallery` | on | `GET /api/v1/gallery`, `/days`, `/{id}/thumb`, `/{id}/full` |
-| `save` | on | `GET /api/v1/gallery/{id}/clean`, `/original`, `POST /api/v1/gallery/zip` (needs `gallery`) |
+| `gallery` | on | the [Gallery](#gallery)'s list, days, `thumb` and `full` |
+| `save` | on | the Gallery's `clean`, `original` and zip (needs `gallery`) |
 | `patterns` | on | `summary` and `tod` in `/web/api/season` (needs `activity`; a Standard key with `activity` has them) |
 | `places` | on | where its cameras are and how they face |
 | `people` | off | photos where a person or vehicle was spotted, held back otherwise (needs `photos` or `gallery`) |
@@ -1010,7 +1010,7 @@ version-2 step (properties) migrates a version-1 database: every camera, visit a
 row becomes property 1's feeder, and the weather cache is dropped and refetched per location on the next forecast
 rebuild (needs network access and `WEATHER_ENABLED`).
 
-The only `/api/v1` routes that serve photos are the [Gallery's](#gallery-admin-only), for the admin alone. The web app's own photo routes (`/web/api/photos/...`) do, so you can look
+The only `/api/v1` routes that serve photos are the [Gallery's](#gallery), for the admin and a Privileged share key that has it. The web app's own photo routes (`/web/api/photos/...`) do, so you can look
 at your photos on your own server: for the admin (the token or the web app's sign-in cookie), and for a share key only
 with the opt-in `photos` scope ([Share keys with photos](#share-keys-with-photos)).
 
