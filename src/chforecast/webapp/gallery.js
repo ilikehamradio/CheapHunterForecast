@@ -508,7 +508,8 @@ function show(c) {
 }
 function hide() {
   if (!shown) return;
-  scrollWas = lastY; shown = false;                       // (scrollY is 0 already: this page is hidden) history.scrollRestoration = "auto";
+  scrollWas = lastY; shown = false;                       // (scrollY is 0 already: this page is hidden)
+  history.scrollRestoration = "auto";
   closeCal();
   if (root.chfGalleryView) root.chfGalleryView.gone();
   if (picked) unselect(true);

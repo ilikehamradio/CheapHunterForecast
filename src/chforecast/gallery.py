@@ -296,24 +296,32 @@ class Cache:
     def names(self) -> set[str]:
         return {os.path.basename(p)[:-4] for _, size, p in self._files() if size and p.endswith(".jpg")}
 
-    def put(self, name: str, data: bytes) -> None:
-        """Keep one. When it can't be (a full disk, the cache just emptied), it's made again next time."""
+    def room(self) -> bool:
+        """Whether the disk has room to keep any: worth asking before a photo is read just to make one."""
+        try:
+            return shutil.disk_usage(self.data_dir).free >= self.FREE_MIN
+        except OSError:
+            return False
+
+    def put(self, name: str, data: bytes) -> bool:
+        """Keep one. When it can't be (a full disk, the cache just emptied), it's made again next time. True: it's kept."""
         tmp = self.dir / f"{name}.{threading.get_ident()}.part"
         try:
             if not self.dir.parent.is_dir():
                 photocache._stamp(self.dir.parent)       # without its version the next start would empty the whole cache
             self.dir.mkdir(parents=True, exist_ok=True)
-            if shutil.disk_usage(self.dir).free < self.FREE_MIN:
-                return
+            if not self.room():
+                return False
             tmp.write_bytes(data)
             tmp.replace(self.dir / f"{name}.jpg")
         except OSError:
             tmp.unlink(missing_ok=True)
-            return
+            return False
         with self._lock:
             self._bytes = sum(x[1] for x in self._files()) if self._bytes is None else self._bytes + len(data)
             if self._bytes > self.most:
                 self._shrink()
+        return True
 
     def _shrink(self) -> None:
         files = sorted(self._files())            # counted afresh: a restore may have emptied it meanwhile

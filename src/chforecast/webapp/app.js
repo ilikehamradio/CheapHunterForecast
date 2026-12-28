@@ -2662,7 +2662,7 @@ async function loadShare(keep) {
 function drawShare(focus) {
   const box = $("share");
   if (SK_OPEN !== null && SK_OPEN !== "new" && !SK.keys.some(k => k.key_id === SK_OPEN)) SK_OPEN = null;
-  box.innerHTML = '<p class="note">Give a hunting buddy a key that can only <b>look</b> at what you pick: never your settings, pairing or this web app, and no photos unless you turn them on. A <b>Privileged</b> key is for a property’s owner: it can look at everything there except your settings. Change what they see at any time; revoke the key to cut them off.'
+  box.innerHTML = '<p class="note">Give a hunting buddy a key that can only <b>look</b> at what you pick, in the app or on this server’s web page: never your settings or pairing, and no photos unless you turn them on. A <b>Privileged</b> key is for a property’s owner: it can look at more, but only what you check. Photos with people or vehicles start unchecked. Change what they see at any time; revoke the key to cut them off.'
       + (S.cameras.length > 1 || manyProps() ? " Which places? limits the forecast and the season log too." + (manyProps() ? " Picking a whole property also covers cameras you add there later." : "") : "") + "</p>"
     + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ Share with a buddy</button></div>"
     + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">You aren’t sharing with anyone yet.</p>')) + "</div>";

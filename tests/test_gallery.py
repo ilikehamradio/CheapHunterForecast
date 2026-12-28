@@ -319,7 +319,7 @@ def test_the_cache_never_grows_past_its_cap_and_drops_the_least_seen(tmp_path):
 def test_a_nearly_full_disk_keeps_nothing(tmp_path, monkeypatch):
     c = gallery.Cache(tmp_path)
     monkeypatch.setattr(gallery.Cache, "FREE_MIN", 1 << 62)
-    c.put("p", b"x")
+    assert not c.room() and c.put("p", b"x") is False
     assert c.get("p") is None and not list(c.dir.iterdir())
 
 
@@ -356,6 +356,55 @@ def test_small_pictures_are_there_before_anyone_looks(service, source):
     service.warmer._sleep = lambda s: None
     service.warmer._why_wait = lambda con: None
     assert service.warmer.run_once() == 6 and len(list(d.iterdir())) == 3 and service.warmer.run_once() == 0
+
+
+def test_with_no_room_no_photo_is_read_and_it_goes_on_when_there_is(service, source, monkeypatch):
+    """Under Cache.FREE_MIN nothing is kept, so a photo read for it would be read again on every run (5,000, off a NAS)."""
+    for i in range(4):
+        source.add(f"cam1/{i}.jpg", datetime(2026, 11, 2, 6, i))
+    service.poll_once()
+    service.work_once()
+    w, cache = service.warmer, service.gallery_cache
+    w._sleep, w._why_wait = (lambda s: None), (lambda con: None)
+    photocache.clear(service.settings.data_dir)
+    w.run_once()                                                    # the sightings' own thumbnails, and these
+    for f in cache.dir.iterdir():
+        f.unlink()
+    reads, was, free = [], source.read, [0]
+    source.read = lambda p: reads.append(p) or was(p)
+    monkeypatch.setattr(gallery.Cache, "room", lambda self: free[0] > 0)
+    for _ in range(3):
+        assert w.run_once() == 0
+    assert reads == [] and w.no_room
+    w._want.clear()
+    service.poll_once()
+    assert not w._want.is_set()                                     # still none
+    free[0], put = 1, cache.put
+    monkeypatch.setattr(cache, "put", lambda n, d: (put(n, d), free.__setitem__(0, 0 if len(reads) == 2 else 1))[0])
+    service.poll_once()
+    assert w._want.is_set() and not w.no_room
+    assert w.run_once() == 2 and len(reads) == 2 and w.no_room      # it ran out midway: stopped there
+    assert "no room" in w.last_run["stopped"] and w.job is None
+    free[0] = 1
+    monkeypatch.setattr(cache, "put", put)
+    service.poll_once()
+    assert w._want.is_set() and w.run_once() == 2 and len(reads) == 4 and w.run_once() == 0
+
+
+def test_a_picture_that_cant_be_kept_stops_the_run_and_isnt_counted(service, source, monkeypatch):
+    for i in range(3):
+        source.add(f"cam1/{i}.jpg", datetime(2026, 11, 2, 6, i))
+    service.poll_once()
+    service.work_once()
+    w, cache = service.warmer, service.gallery_cache
+    w._sleep, w._why_wait = (lambda s: None), (lambda con: None)
+    w.run_once()
+    for f in cache.dir.iterdir():
+        f.unlink()
+    reads, was = [], source.read
+    source.read = lambda p: reads.append(p) or was(p)
+    monkeypatch.setattr(cache, "put", lambda n, d: False)
+    assert w.run_once() == 0 and len(reads) == 1
 
 
 def test_the_switch_for_background_thumbnails_covers_these_too(service, source):

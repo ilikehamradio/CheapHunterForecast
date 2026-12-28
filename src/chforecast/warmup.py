@@ -10,6 +10,8 @@ How gently: one photo at a time, at the lowest priority (pages, then the detecto
 paused while a page is reading photos, while photos wait for the detector, and while "Sync photos with storage"
 checks or syncs, and throttled to Settings → "Background thumbnails speed (MB/s)" (0: automatic, 1 MB/s). The
 "Background thumbnails" switch turns them off.
+With too little room on the disk to keep them (gallery.Cache.FREE_MIN), the Gallery's aren't made, so no photo is read for
+nothing; the next look for new photos that finds room starts it again (service.poll_once).
 It shows as a job, "Making thumbnails: X of Y", with Cancel; canceled, it waits for the next reason to run.
 """
 from __future__ import annotations
@@ -40,6 +42,8 @@ class Warmer:
         self.job = None
         self.made = 0                 # thumbnails made since start (tests, logs)
         self.last_run: dict | None = None
+        self.no_room = False          # the Gallery's wait for room on the disk
+        self._unkept = False          # the last one made couldn't be kept
 
     # ---------------------------------------------------------------- control
     def kick(self, new_photos: bool = False):
@@ -49,6 +53,12 @@ class Warmer:
             return
         self._cancel.clear()
         self._want.set()
+
+    def kick_if_room(self):
+        """The Gallery's pictures waited for room on the disk: on with them once there is some."""
+        if self.no_room and self.service.gallery_cache.room():
+            self.no_room = False
+            self.kick(new_photos=True)
 
     def cancel(self) -> bool:
         running = self.job is not None
@@ -107,6 +117,9 @@ class Warmer:
             name = photocache.key(self.service.spec_for(row["source_id"]), row["path"], row["size"], box, web.THUMB_PX)
             if not (d / f"{name}.jpg").exists():
                 out.append((pid, row["path"], row["size"], box, name, row["source_id"]))
+        self.no_room = not self.service.gallery_cache.room()
+        if self.no_room:
+            return out
         out += [(pid, path, size, WHOLE, name, sid) for pid, path, size, name, sid in
                 gallery.ahead(con, self.service.spec_for, self.service.gallery_cache)]
         return out
@@ -146,8 +159,8 @@ class Warmer:
                 if e.kind in (photocache.NOT_CONNECTED, photocache.SOURCE_ERROR):
                     unreadable.add(sid)
                 return None
-            cache.put(name, data)
-            return data
+            self._unkept = not cache.put(name, data)
+            return None if self._unkept else data
 
     def run_once(self) -> int:
         """Make the missing thumbnails. Returns how many were made."""
@@ -162,6 +175,7 @@ class Warmer:
         self.job = svc.jobs.begin("thumbnails", "Making thumbnails", len(todo), cancel=CANCEL)
         made = done = 0
         stopped = None
+        self._unkept = False
         op = svc.storages                          # the storages opened now: they change, the run starts over
         unreadable: set[int] = set()
         try:
@@ -189,8 +203,13 @@ class Warmer:
                     self.job.update(note="")
                     f = photocache.cache_dir(svc.settings.data_dir) / f"{name}.jpg"
                     data = None
-                    if box == WHOLE:
-                        data = self._whole(path, name, sid, unreadable)
+                    if box == WHOLE:                    # these are last: nothing after them needs doing
+                        self.no_room = not svc.gallery_cache.room()
+                        if not self.no_room:
+                            data = self._whole(path, name, sid, unreadable)
+                        if self.no_room or self._unkept:
+                            stopped = "no room on the disk for more of the Gallery's pictures"
+                            break
                         if all(x in unreadable or x in op.skip() for x, _ in op.items()):
                             stopped = "the photo source can't be read"
                             break

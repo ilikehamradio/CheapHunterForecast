@@ -895,7 +895,7 @@ class Service:
     def _gallery_thumb(self, row, data: bytes) -> None:
         """The Gallery's small picture of a photo just read, while its file is at hand (10 to 30 ms). Never a reason for the
         photo to fail: a picture that can't be made now is made when it's looked at."""
-        if not self.settings.thumb_warmup:
+        if not self.settings.thumb_warmup or not self.gallery_cache.room():
             return
         try:
             name = gallery.thumb_name(self.spec_for(row["source_id"]), row["path"], row["size"])
@@ -1196,6 +1196,7 @@ class Service:
                 self._wake.set()
             if warm_again:
                 self.warmer.kick(new_photos=True)      # thumbnails it stopped on when the source went away
+            self.warmer.kick_if_room()
             if self.forward.state.get("waiting") and self.storages.default not in self.storages.down:
                 self.forward.run_once()              # the default storage answers again: send what waits now
         finally:
