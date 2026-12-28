@@ -77,10 +77,11 @@ def day_after(day: str) -> str | None:
 
 
 def _cams(cameras) -> tuple[str, list]:
-    return (f" AND camera IN ({','.join('?' * len(cameras))})", list(cameras)) if cameras else ("", [])
+    """cameras: None for every one (photos without a camera too); an empty list is no camera at all, so no photo."""
+    return ("", []) if cameras is None else (f" AND camera IN ({','.join('?' * len(cameras))})", list(cameras))
 
 
-def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=(), before: str | None = None) -> dict:
+def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=None, before: str | None = None) -> dict:
     """One page. before: only photos before this day (YYYY-MM-DD), and the undated ones."""
     cam_sql, cam_args = _cams(cameras)
     rows: list = []
@@ -101,11 +102,13 @@ def page(con, limit: int, cursor: tuple[str | None, int] | None = None, cameras=
             f"SELECT photo_id, camera {_FROM}{where} AND {_UNDATED} ORDER BY photo_id DESC LIMIT ?",
             (*args, limit + 1 - len(out)))]
     more, out = len(out) > limit, out[:limit]
-    return {"photos": [{"id": p, "ts": ts, "camera": cam, "w": None, "h": None} for p, ts, cam in out],
+    ids = [x[0] for x in out]
+    size = dict(tuple(r) for r in con.execute(f"SELECT photo_id, size FROM photos WHERE photo_id IN ({','.join('?' * len(ids))})", ids))
+    return {"photos": [{"id": p, "ts": ts, "camera": cam, "size": size.get(p), "w": None, "h": None} for p, ts, cam in out],
             "next": encode_cursor(out[-1][1], out[-1][0]) if more else None}
 
 
-def days(con, cameras=()) -> dict:
+def days(con, cameras=None) -> dict:
     """How many photos each day has, newest first; the undated ones; and all of them together."""
     cam_sql, args = _cams(cameras)
     # the day first, the check once for each photo: a day never counts a photo page() lists as undated
@@ -124,12 +127,22 @@ class CantOpen(Exception):
         self.kind, self.reason = kind, reason
 
 
-def photo_row(con, pid: int):
-    """(path, size, storage id) of a photo in the gallery, or None."""
+def photo_row(con, pid: int, cameras=None):
+    """(path, size, storage id) of a photo in the gallery, or None. cameras: only one of these cameras' (_cams)."""
     if not 0 < pid <= MAX_ID:
         return None
-    r = con.execute("SELECT path, size, source_id FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone()
+    cam_sql, args = _cams(cameras)
+    r = con.execute(f"SELECT path, size, source_id FROM photos WHERE photo_id = ? AND status = 'done'{cam_sql}",
+                    (pid, *args)).fetchone()
     return None if r is None else (r["path"], r["size"], r["source_id"])
+
+
+def photo_rows(con, ids: list[int], cameras=None) -> dict:
+    """photo id -> its row, of those of `ids` that are in the gallery (and on one of `cameras`, _cams)."""
+    cam_sql, args = _cams(cameras)
+    return {r["photo_id"]: r for r in con.execute(
+        "SELECT photo_id, path, source_id, ts FROM photos WHERE status = 'done' "
+        f"AND photo_id IN ({','.join('?' * len(ids))}){cam_sql}", (*ids, *args))}
 
 
 def read(source, path: str) -> bytes:
@@ -309,7 +322,7 @@ class Cache:
 
 
 # --------------------------------------------------------------------------- several at once, as one zip
-NOT_SAVED = "Not saved.txt"
+NOT_SAVED = "Photos not included.txt"
 
 
 class _Out(io.RawIOBase):
@@ -366,7 +379,7 @@ class Zip:
     def end(self) -> bytes:
         if self._missed:
             n = len(self._missed)
-            self._zip.writestr(NOT_SAVED, f"{n} photo{'' if n == 1 else 's'} couldn't be saved in this zip:\r\n\r\n"
+            self._zip.writestr(NOT_SAVED, f"{n} photo{'' if n == 1 else 's'} couldn't be included in this zip:\r\n\r\n"
                                + "\r\n".join(self._missed) + "\r\n")
         self._zip.close()
         return self._out.take()

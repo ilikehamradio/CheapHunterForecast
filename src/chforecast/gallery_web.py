@@ -8,6 +8,8 @@
     GET /api/v1/gallery/{id}/original    the untouched file, as a download
     GET /api/v1/gallery/{id}/clean       full size, written again from the pixels: no GPS or other hidden details
     POST /api/v1/gallery/zip             {"ids": [...]}: the originals of the photos the owner picked, as one zip
+    POST /api/v1/gallery/zip/link        the same list -> {"url"}: an address a browser can download that zip from, once
+    GET /api/v1/gallery/zip/{key}        that download; it needs the owner's sign-in like the rest
 
 A photo that can't be shown answers an error with a plain message, never a stand-in picture: 404 when its file is gone,
 415 when the file isn't a readable picture, 503 when its storage can't be reached now (or too many wait: try again).
@@ -20,13 +22,15 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
-from . import gallery, photocache, web
+from . import access, gallery, photocache, web
 from .sources import pool
 
 THUMB_THREADS = 1 if (os.cpu_count() or 1) <= 2 else 2
@@ -35,6 +39,8 @@ WAITING_MAX = 300                # small pictures asked for and not made yet; mo
 CAMERAS_MAX = 500
 ZIP_MAX = 50                     # photos in one zip
 ZIPS = 2                         # zips made at once
+LINK_SECONDS = 120               # how long a zip's address waits for its download
+LINKS_MAX = 50
 ZIP_BODY = 4000                  # bytes: 50 ids of 19 digits are a quarter of it
 STATUS = {photocache.MISSING: 404, photocache.UNREADABLE: 415}
 WORDS = {photocache.MISSING: "This photo's file isn't in the photo folder any more.",
@@ -49,31 +55,45 @@ _opens = ThreadPoolExecutor(OPEN_THREADS, thread_name_prefix="gallery-open")
 
 
 def router(service, admin) -> APIRouter:
-    r = APIRouter(prefix="/api/v1/gallery", tags=["gallery"], dependencies=[Depends(admin)])
+    # Who may open the Gallery, decided here and nowhere else: `who` guards every route, and every photo a route lists or
+    # opens goes through cams(), row() or the zip's own list, each limited to the cameras its caller may see
+    # (Principal.allowed; None: every camera). The admin only.
+    who = admin
+
+    r = APIRouter(prefix="/api/v1/gallery", tags=["gallery"], dependencies=[Depends(who)])
     cache = service.gallery_cache
     waiting = {"n": 0, "zips": 0}                # only touched on the event loop
 
-    def cams(camera: list[str]) -> list[str]:
+    def mine(p: access.Principal) -> list[str] | None:
+        """The cameras this caller may see; None: every one."""
+        allowed = p.allowed(service.reader())
+        return None if allowed is None else sorted(allowed)
+
+    def cams(camera: list[str], p: access.Principal) -> list[str] | None:
+        """The cameras asked for that this caller may see (none asked for: all of those)."""
         if len(camera) > CAMERAS_MAX:
             raise HTTPException(422, f"at most {CAMERAS_MAX} cameras at once")
-        return sorted(set(camera))
+        allowed = mine(p)
+        if not camera:
+            return allowed
+        return sorted(set(camera) if allowed is None else set(camera) & set(allowed))
 
     @r.get("")
     def photos(limit: int = Query(120, ge=1, le=200), cursor: str | None = None, camera: list[str] = Query([]),
-               until: str | None = None):
+               until: str | None = None, p: access.Principal = Depends(who)):
         try:
             at = None if cursor is None else gallery.decode_cursor(cursor)
             before = None if until is None else gallery.day_after(until)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        return gallery.page(service.reader(), limit, at, cams(camera), before)
+        return gallery.page(service.reader(), limit, at, cams(camera, p), before)
 
     @r.get("/days")
-    def days(camera: list[str] = Query([])):
-        return gallery.days(service.reader(), cams(camera))
+    def days(camera: list[str] = Query([]), p: access.Principal = Depends(who)):
+        return gallery.days(service.reader(), cams(camera, p))
 
-    def row(pid: int):
-        found = gallery.photo_row(service.reader(), pid)
+    def row(pid: int, p: access.Principal):
+        found = gallery.photo_row(service.reader(), pid, mine(p))
         if found is None:
             raise HTTPException(404, "This photo isn't in the gallery any more.", headers=NEVER)
         return found
@@ -103,8 +123,8 @@ def router(service, admin) -> APIRouter:
         return data
 
     @r.get("/{pid}/thumb")
-    async def thumb(pid: int, request: Request):
-        path, size, sid = row(pid)
+    async def thumb(pid: int, request: Request, p: access.Principal = Depends(who)):
+        path, size, sid = row(pid, p)
         name = gallery.thumb_name(service.spec_for(sid), path, size)
         f = cache.get(name)
         if f is not None:
@@ -123,22 +143,22 @@ def router(service, admin) -> APIRouter:
         return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=KEPT)
 
     @r.get("/{pid}/full")
-    async def full(pid: int, request: Request):
-        path, _, sid = row(pid)
+    async def full(pid: int, request: Request, p: access.Principal = Depends(who)):
+        path, _, sid = row(pid, p)
         data = await run(request, _opens, pool.INTERACTIVE, lambda: gallery.picture(
             gallery.read(service.source_for(sid), path), gallery.FULL_PX))
         return web.gone() if data is None else Response(data, media_type="image/jpeg", headers=KEPT)
 
     @r.get("/{pid}/clean")
-    async def clean(pid: int, request: Request):
-        path, _, sid = row(pid)
+    async def clean(pid: int, request: Request, p: access.Principal = Depends(who)):
+        path, _, sid = row(pid, p)
         data = await run(request, _opens, pool.INTERACTIVE, lambda: gallery.clean(service.source_for(sid), path))
         return web.gone() if data is None else Response(data, media_type="image/jpeg", headers={
             **KEPT, "Content-Disposition": 'inline; filename="trail-photo.jpg"'})
 
     @r.get("/{pid}/original")
-    async def original(pid: int, request: Request):
-        path, _, sid = row(pid)
+    async def original(pid: int, request: Request, p: access.Principal = Depends(who)):
+        path, _, sid = row(pid, p)
 
         def get():
             src = service.source_for(sid)
@@ -171,12 +191,33 @@ def router(service, admin) -> APIRouter:
             raise bad
         return ids
 
+    links: dict[str, tuple[float, list[int]]] = {}       # one-use addresses: key -> (until, ids); in memory only
+
+    @r.post("/zip/link")
+    async def zip_link(request: Request):
+        ids, now = await picked(request), time.monotonic()
+        for k in [k for k, (until, _) in links.items() if until < now]:
+            del links[k]
+        while len(links) >= LINKS_MAX:
+            del links[next(iter(links))]
+        key = secrets.token_urlsafe(24)
+        links[key] = (now + LINK_SECONDS, ids)
+        return Response(json.dumps({"url": f"{r.prefix}/zip/{key}"}), media_type="application/json", headers=NEVER)
+
+    @r.get("/zip/{key}")
+    async def zip_get(key: str, request: Request, p: access.Principal = Depends(who)):
+        until, ids = links.pop(key, (0, []))
+        if not ids or until < time.monotonic():
+            raise HTTPException(404, "This download has been used or has run out. Go back to the Gallery and save again.",
+                                headers=NEVER)
+        return zip_of(request, ids, p)
+
     @r.post("/zip")
-    async def zipped(request: Request):
-        ids = await picked(request)
-        rows = {x["photo_id"]: x for x in service.reader().execute(
-            "SELECT photo_id, path, source_id, ts FROM photos WHERE status = 'done' AND photo_id IN "
-            f"({','.join('?' * len(ids))})", ids)}
+    async def zipped(request: Request, p: access.Principal = Depends(who)):
+        return zip_of(request, await picked(request), p)
+
+    def zip_of(request: Request, ids: list[int], p: access.Principal) -> Response:
+        rows = gallery.photo_rows(service.reader(), ids, mine(p))
         if not rows:
             raise HTTPException(404, "These photos aren't in the gallery any more.", headers=NEVER)
         if waiting["zips"] >= ZIPS:

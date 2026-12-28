@@ -81,7 +81,7 @@ def test_newest_first_with_the_undated_last_and_only_whole_photos(client, servic
     for limit in (1, 2, 3, 4, 5, 11, 200):
         got = walk(client, limit)
         assert [p["id"] for p in got] == [fut, b, a, old, *undated], limit
-    assert got[1] == {"id": b, "ts": "2026-11-02T06:41:00", "camera": "cam1", "w": None, "h": None}
+    assert got[1] == {"id": b, "ts": "2026-11-02T06:41:00", "camera": "cam1", "size": 1000, "w": None, "h": None}
     assert [p["ts"] for p in got[4:]] == [None] * 8 and got[-1]["camera"] is None
     assert client.get(G + "/days", headers=A).json() == {
         "days": [["2099-05-05", 1], ["2026-11-02", 2], ["2000-01-01", 1]], "undated": 8, "total": 12}
@@ -231,7 +231,7 @@ def test_a_path_never_leads_out_of_the_photo_folder(client, service, tmp_path):
             r = client.get(f"{G}/{pid}/{what}", headers=A)
             assert r.status_code == 503 and str(tmp_path) not in r.text, (path, what)
         r = client.post(G + "/zip", headers=A, json={"ids": [pid]})
-        assert zipfile.ZipFile(io.BytesIO(r.content)).namelist() == ["Not saved.txt"]
+        assert zipfile.ZipFile(io.BytesIO(r.content)).namelist() == ["Photos not included.txt"]
 
 
 def test_photos_that_cant_be_shown_say_why(client, service, source):
@@ -399,8 +399,8 @@ def test_a_zip_says_which_photos_it_couldnt_get(client, service, source, one):
     c = service.reader()
     gone, dup = add(c, "cam/gone.jpg", None), add(c, "cam/dup.jpg", None, status="duplicate")
     z = zipfile.ZipFile(io.BytesIO(client.post(G + "/zip", headers=A, json={"ids": [gone, one, dup, 999]}).content))
-    assert len(z.namelist()) == 2 and z.namelist()[-1] == "Not saved.txt"
-    text = z.read("Not saved.txt").decode()
+    assert len(z.namelist()) == 2 and z.namelist()[-1] == "Photos not included.txt"
+    text = z.read("Photos not included.txt").decode()
     assert text.startswith("3 photos couldn't") and "gone.jpg: " in text and f"Photo {dup}: " in text and "Photo 999: " in text
     assert client.post(G + "/zip", headers=A, json={"ids": [dup, 999]}).status_code == 404
 
@@ -422,6 +422,35 @@ def test_a_zip_is_sent_photo_by_photo_and_keeps_none(service):
     assert len(z.end()) < 20_000                                    # only the list of names is left for the end
 
 
+def test_a_zips_address_works_once_and_not_for_long(client, one, monkeypatch):
+    def link():
+        r = client.post(G + "/zip/link", headers=A, json={"ids": [one]})
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+        return r.json()["url"]
+    url = link()
+    assert url.startswith(G + "/zip/") and len(url) > 45 and url != link()
+    assert client.get(url).status_code == 401                       # the address alone opens nothing, and isn't used up by it
+    r = client.get(url, headers=A)
+    assert len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == 1 and r.headers["content-disposition"].startswith("attachment")
+    assert client.get(url, headers=A).status_code == 404            # once
+    url = link()
+    monkeypatch.setattr(gallery_web, "LINK_SECONDS", -1)
+    late = link()
+    assert client.get(late, headers=A).status_code == 404
+    monkeypatch.setattr(gallery_web, "LINK_SECONDS", 120)
+    for _ in range(gallery_web.LINKS_MAX):
+        link()
+    assert client.get(url, headers=A).status_code == 404            # only so many wait at once: the oldest goes
+    assert client.post(G + "/zip/link", headers=A, json={"ids": list(range(1, 52))}).status_code == 422
+    assert client.get(G + "/zip/nope", headers=A).status_code == 404
+
+
+def test_a_download_says_how_long_it_is_and_never_redirects(client, one):
+    for what in ("original", "clean"):
+        r = client.get(f"{G}/{one}/{what}", headers=A, follow_redirects=False)
+        assert r.status_code == 200 and int(r.headers["content-length"]) == len(r.content)
+
+
 # --------------------------------------------------------------------------- who may see it
 @pytest.mark.parametrize("scopes", [["forecast"], ["activity"], ["forecast", "activity", "photos"]])
 def test_no_share_key_reaches_any_of_it(client, one, scopes):
@@ -429,10 +458,12 @@ def test_no_share_key_reaches_any_of_it(client, one, scopes):
     if "photos" in scopes:
         body["photos_ack"] = {"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION}
     tok = client.post("/api/v1/share-keys", headers=A, json=body).json()["token"]
+    link = client.post(G + "/zip/link", headers=A, json={"ids": [one]}).json()["url"].rsplit("/", 1)[1]
     for h, want in (({}, 401), ({"Authorization": "Bearer wrong"}, 401), ({"Authorization": "Bearer " + tok}, 403),
                     ({"X-API-Token": tok}, 403)):
         answers = [client.get(p.replace("{pid}", str(one)), headers=h) for p in READS]
-        answers += [client.post(G + "/zip", headers=h, json={"ids": [one]}), client.post(G + "/zip", headers=h, content=b"junk")]
+        answers += [client.post(G + "/zip", headers=h, json={"ids": [one]}), client.post(G + "/zip", headers=h, content=b"junk"),
+                    client.post(G + "/zip/link", headers=h, json={"ids": [one]}), client.get(G + "/zip/" + link, headers=h)]
         for r in answers:
             assert r.status_code == want and set(r.json()) == {"detail"}, (r.request.url, h)
 
@@ -444,7 +475,36 @@ def test_another_site_cant_start_a_zip_with_the_owners_sign_in(client, one):
         assert client.post(G + "/zip", headers=h, json={"ids": [one]}).status_code == want, h
 
 
+def test_a_caller_limited_to_some_cameras_gets_only_their_photos(service, source):
+    """The routes' one check (gallery_web.who) with a caller who may see cam2 only: every route keeps to it, and a caller
+    with no camera left sees nothing, never everything."""
+    from fastapi import FastAPI
+    c, ids = service.reader(), {}
+    for cam in ("cam1", "cam2"):
+        with c:
+            c.execute("INSERT INTO cameras (camera, name, created_at) VALUES (?, ?, '')", (cam, cam))
+        source.files[f"{cam}/a.jpg"] = photo(320, 180)
+        ids[cam] = add(c, f"{cam}/a.jpg", "2026-11-02T06:41:00", camera=cam)
+    nocam = add(c, "x.jpg", None, camera=None)
+    for cameras, seen in ((("cam2",), [ids["cam2"]]), ((), [])):
+        app = FastAPI()
+        app.include_router(gallery_web.router(service, lambda: access.Principal("share", 1, cameras=cameras)))
+        lim = TestClient(app)
+        assert [p["id"] for p in lim.get(G).json()["photos"]] == seen
+        assert lim.get(G, params={"camera": "cam1"}).json()["photos"] == []
+        assert lim.get(G + "/days").json()["total"] == len(seen)
+        for pid in (*ids.values(), nocam):
+            for what in ("thumb", "full", "clean", "original"):
+                assert lim.get(f"{G}/{pid}/{what}").status_code == (200 if pid in seen else 404)
+        r = lim.post(G + "/zip", json={"ids": list(ids.values())})
+        if seen:
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            assert z.namelist() == ["a.jpg", "Photos not included.txt"] and z.read("a.jpg") == source.files["cam2/a.jpg"]
+        else:
+            assert r.status_code == 404
+
+
 def test_the_routes_are_owner_only_and_on_no_share_list(service):
     have = {(m, p) for m, p in api_routes(create_app(service)) if p.startswith(G)}
-    assert have == {("GET", p) for p in READS} | {("POST", G + "/zip")}
+    assert have == {("GET", p) for p in READS} | {("POST", G + "/zip"), ("POST", G + "/zip/link"), ("GET", G + "/zip/{key}")}
     assert not have & (set(access.SHARE_ROUTES) | access.PUBLIC_ROUTES)
