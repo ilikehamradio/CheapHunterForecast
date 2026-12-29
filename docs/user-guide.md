@@ -3815,15 +3815,15 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 
 ### Support the project (optional tip)
 
-*CheapHunter Forecast is free forever; if it helped you, there's an optional Ko-fi tip link on the project's GitHub page.*
+*CheapHunter Forecast is free forever; if it helped you, there's an optional Ko-fi tip link in Settings.*
 
-1. Open the project's [GitHub page](https://github.com/ilikehamradio/CheapHunterForecast#support-the-project) and
-   scroll to **Support the project**.
-2. Tap **tip whatever it was worth to you** only if you want to. It opens ko-fi.com.
+1. Open **Settings** and scroll to **Support the project**.
+2. Tap **Leave a tip** only if you want to. It opens ko-fi.com in a new tab.
 
-![The How it works screen, which explains how your server makes its forecast](images/web-method.webp)
+![The bottom of Settings: the sections on this server, then Support the project with Leave a tip, and Sign out](images/settings-server-list.webp)
 
-- The server's own pages have no tip link. They load nothing from Ko-fi, and the server never contacts it.
+- It's a plain link: the server's pages load nothing from Ko-fi, and the server never contacts it. The same link is on
+  the project's [GitHub page](https://github.com/ilikehamradio/CheapHunterForecast#support-the-project).
 - Tips are optional and don't buy support or features.
 - There are no ads, no paid tiers and no tracking.
 
@@ -4088,6 +4088,6 @@ kind** (sections 15 and 16 of the license). You run it on your own server, at yo
 
 ### Free, with an optional tip
 
-CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link on
-the project's GitHub page is optional and a plain link. The server's pages load nothing from Ko-fi. Tips aren't tax-deductible and don't buy
+CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link in
+Settings and on the project's GitHub page is optional and a plain link. The server's pages load nothing from Ko-fi. Tips aren't tax-deductible and don't buy
 support or features.

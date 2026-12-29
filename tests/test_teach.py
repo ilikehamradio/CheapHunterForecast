@@ -185,6 +185,15 @@ def test_wrong_animal_gives_that_photos_boxes_labeled_or_not(client, svc):
     assert client.get("/web/api/teach/photo/999999", headers=A).json() == {"crops": [], "waiting": 0}
 
 
+def test_teach_gives_the_cameras_own_name(client, svc):
+    with svc.reader() as con:
+        cam, pid = con.execute("SELECT camera, photo_id FROM photos WHERE path = 'cam/b00.jpg'").fetchone()
+    assert client.patch(f"/api/v1/cameras/{cam}", headers=A, json={"name": "Water hole"}).status_code == 200
+    for path in ("next?limit=48", f"photo/{pid}"):
+        crops = client.get(f"/web/api/teach/{path}", headers=A).json()["crops"]
+        assert crops and {(c["camera"], c["camera_name"]) for c in crops} == {(cam, "Water hole")}, path
+
+
 def test_train_refuses_too_few_labels(client, svc):
     det_id = svc.reader().execute("SELECT det_id FROM detections LIMIT 1").fetchone()[0]
     client.post("/web/api/teach/label", headers=A, json={"det_id": det_id, "label": "buck"})

@@ -2986,7 +2986,7 @@
   {
    "slug": "support-the-project",
    "title": "Support the project (optional tip)",
-   "summary": "CheapHunter Forecast is free forever; if it helped you, there's an optional Ko-fi tip link on the project's GitHub page.",
+   "summary": "CheapHunter Forecast is free forever; if it helped you, there's an optional Ko-fi tip link in Settings.",
    "keywords": [
     "tip",
     "donate",
@@ -3006,13 +3006,13 @@
     "subscription"
    ],
    "section": "Server and security",
-   "image": "web-method.webp",
+   "image": "settings-server-list.webp",
    "disclaimers": [
     "tips-only",
     "as-is"
    ],
-   "text": "1. Open the project's GitHub page and scroll to Support the project . 2. Tap tip whatever it was worth to you only if you want to. It opens ko-fi.com. - The server's own pages have no tip link. They load nothing from Ko-fi, and the server never contacts it. - Tips are optional and don't buy support or features. - There are no ads, no paid tiers and no tracking.",
-   "html": "<ol><li>Open the project's <a href=\"https://github.com/ilikehamradio/CheapHunterForecast#support-the-project\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub page</a> and\nscroll to <strong>Support the project</strong>.</li><li>Tap <strong>tip whatever it was worth to you</strong> only if you want to. It opens ko-fi.com.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-method.webp\" alt=\"The How it works screen, which explains how your server makes its forecast\" loading=\"lazy\"></p>\n<ul><li>The server's own pages have no tip link. They load nothing from Ko-fi, and the server never contacts it.</li><li>Tips are optional and don't buy support or features.</li><li>There are no ads, no paid tiers and no tracking.</li></ul>"
+   "text": "1. Open Settings and scroll to Support the project . 2. Tap Leave a tip only if you want to. It opens ko-fi.com in a new tab. - It's a plain link: the server's pages load nothing from Ko-fi, and the server never contacts it. The same link is on the project's GitHub page. - Tips are optional and don't buy support or features. - There are no ads, no paid tiers and no tracking.",
+   "html": "<ol><li>Open <strong>Settings</strong> and scroll to <strong>Support the project</strong>.</li><li>Tap <strong>Leave a tip</strong> only if you want to. It opens ko-fi.com in a new tab.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}settings-server-list.webp\" alt=\"The bottom of Settings: the sections on this server, then Support the project with Leave a tip, and Sign out\" loading=\"lazy\"></p>\n<ul><li>It's a plain link: the server's pages load nothing from Ko-fi, and the server never contacts it. The same link is on\nthe project's <a href=\"https://github.com/ilikehamradio/CheapHunterForecast#support-the-project\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub page</a>.</li><li>Tips are optional and don't buy support or features.</li><li>There are no ads, no paid tiers and no tracking.</li></ul>"
   },
   {
    "slug": "messages-you-may-see",
@@ -3177,7 +3177,7 @@
   "tips-only": {
    "title": "Free, with an optional tip",
    "short": "Free forever; the optional tip link buys no features or support.",
-   "html": "<p>CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link on\nthe project's GitHub page is optional and a plain link. The server's pages load nothing from Ko-fi. Tips aren't tax-deductible and don't buy\nsupport or features.</p>"
+   "html": "<p>CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link in\nSettings and on the project's GitHub page is optional and a plain link. The server's pages load nothing from Ko-fi. Tips aren't tax-deductible and don't buy\nsupport or features.</p>"
   }
  },
  "images": {
@@ -3245,7 +3245,7 @@
   "settings-same.webp": "0e5a30d56f44",
   "settings-sdcard.webp": "88a19a5392d9",
   "settings-server-address.webp": "28f8681c2b9a",
-  "settings-server-list.webp": "331a7b2788e1",
+  "settings-server-list.webp": "c5d39ebce078",
   "settings-server-status.webp": "d3b4ee914f9b",
   "settings-sftp-connect.webp": "6eda4b50e1e7",
   "settings-sftp-password.webp": "5b9ab31d7a35",
@@ -3310,7 +3310,7 @@
   "web-sign-in-code.webp": "c561f6b649db",
   "web-sign-in-error.webp": "fe81d318c2b4",
   "web-sign-in.webp": "3405a6b9cc90",
-  "web-teach-label.webp": "0edc6915db0d",
+  "web-teach-label.webp": "0be70af6b46f",
   "web-teach-train.webp": "903f1c60ebdd",
   "web-upload-read-only.webp": "25efbceec3d3",
   "web-week-day-phone.webp": "91f2c72842e0"

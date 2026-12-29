@@ -93,9 +93,10 @@ def candidates(con, classifier, s: Settings, limit: int = 12, skip_photos=()) ->
     """Unlabeled counted animal boxes with an embedding, deer first, least certain first. skip_photos: photos the page
     is done with, or couldn't show."""
     rows = con.execute(
-        "SELECT d.det_id, d.photo_id, d.label, d.conf, d.x, d.y, d.w, d.h, e.vec, p.ts, p.camera FROM detections d "
+        "SELECT d.det_id, d.photo_id, d.label, d.conf, d.x, d.y, d.w, d.h, e.vec, p.ts, p.camera, "
+        "cam.name AS camera_name FROM detections d "
         "JOIN embeddings e USING (det_id) JOIN photos p USING (photo_id) "
-        "LEFT JOIN user_labels u ON u.det_id = d.det_id "
+        "LEFT JOIN cameras cam ON cam.camera = p.camera LEFT JOIN user_labels u ON u.det_id = d.det_id "
         "WHERE d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND u.label_id IS NULL AND p.status = 'done' "
         "ORDER BY d.det_id DESC LIMIT ?", (s.min_animal_conf, MAX_POOL)).fetchall()
     # a second box on an animal that's already named isn't asked about ("not an animal" was about that box alone)
@@ -138,7 +139,7 @@ def candidates(con, classifier, s: Settings, limit: int = 12, skip_photos=()) ->
         seen.add(bucket)
         j = int(P[i].argmax())
         out.append({"det_id": r["det_id"], "photo_id": r["photo_id"], "ts": r["ts"], "camera": r["camera"],
-                    "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
+                    "camera_name": r["camera_name"] or r["camera"], "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
                     "deer_prob": round(float(deer[i]), 2)})
         if len(out) >= limit:
             break
@@ -151,9 +152,10 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
     are still waiting for theirs (backfill). x, y, w, h: the box, 0..1 of the photo as shown. same: the other boxes on
     the same animal (one_animal), so the page asks about each animal once."""
     rows = con.execute(
-        "SELECT d.det_id, d.photo_id, d.label, d.x, d.y, d.w, d.h, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
+        "SELECT d.det_id, d.photo_id, d.label, d.x, d.y, d.w, d.h, d.w * d.h AS area, e.vec, p.ts, p.camera, "
+        "cam.name AS camera_name, u.label AS mine FROM detections d "
         "JOIN photos p USING (photo_id) LEFT JOIN embeddings e USING (det_id) "
-        "LEFT JOIN user_labels u ON u.det_id = d.det_id "
+        "LEFT JOIN user_labels u ON u.det_id = d.det_id LEFT JOIN cameras cam ON cam.camera = p.camera "
         "WHERE d.photo_id = ? AND d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND p.status = 'done' "
         "ORDER BY area DESC, d.det_id", (photo_id, s.min_animal_conf)).fetchall()
     boxes = {r["det_id"]: box_of(r) for r in rows}
@@ -167,7 +169,7 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
         for i, r in enumerate(ready):
             j = int(P[i].argmax())
             out.append({"det_id": r["det_id"], "photo_id": r["photo_id"], "ts": r["ts"], "camera": r["camera"],
-                        "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
+                        "camera_name": r["camera_name"] or r["camera"], "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
                         "deer_prob": round(float(P[i, dd].sum()) if dd else 0.0, 2), "label": r["mine"],
                         **{k: round(v, 5) for k, v in zip("xywh", boxes[r["det_id"]])},
                         "same": [o["det_id"] for o in ready if o is not r

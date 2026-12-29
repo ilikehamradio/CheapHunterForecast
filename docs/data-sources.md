@@ -69,8 +69,8 @@ local routing table, without sending anything.
   use. **If you run this server as part of a business, or sell access to it, you need an
   [Open-Meteo API subscription](https://open-meteo.com/en/pricing).**
 - **This project and the tip jar:** CheapHunter Forecast is free, non-commercial software: no subscriptions, no
-  paid tiers, no ads. It has an optional tip jar (a plain link to <https://ko-fi.com/cheaphunter> in the README;
-  nothing is loaded from Ko-fi and the server never contacts it). Open-Meteo's terms list it
+  paid tiers, no ads. It has an optional tip jar (a plain link to <https://ko-fi.com/cheaphunter> in the README and
+  in the web app's Settings; nothing is loaded from Ko-fi and the server never contacts it). Open-Meteo's terms list it
   among non-commercial uses: "Voluntary donations, including contributions through a tip jar, are permitted."
   Tips are optional, aren't tax-deductible and don't buy support or features.
 - **Data license:** API data is under **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>), which

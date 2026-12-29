@@ -585,8 +585,9 @@ chforecast recount [--no-requeue]
 - **Plain `http://` isn't encrypted.** Fine on your home network; away from home, anyone along the way could read
   your admin token. The web app, the setup wizard and the CheapHunter app warn about it; use `https://` over the
   internet ([reverse proxies](docs/reverse-proxy.md)).
-- The optional tip link is only in this README, as a plain link. The server's pages load nothing from Ko-fi, and the
-  server never contacts it.
+- The optional tip link (in Settings, and in this README) is a plain link: the server's pages load nothing from Ko-fi
+  and the server never contacts it. Only if you tap it does your browser open ko-fi.com in a new tab, under Ko-fi's own
+  privacy policy.
 - During setup, the installer contacts only: **GitHub** (github.com and its release download host, for the
   installer itself and its release's `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
   repository, only if Docker isn't installed and you agree to install it (or your system's package repository, if
@@ -720,7 +721,7 @@ Like CheapHunter? It's free and always will be. If it helped you,
 [tip whatever it was worth to you](https://ko-fi.com/cheaphunter). It keeps the updates coming. ☕
 
 Tips are optional, aren't tax-deductible, and don't buy support or features. The software stays as is under the
-GPL. There are no ads, no paid tiers and no tracking: the server's pages load nothing from Ko-fi.
+GPL. There are no ads, no paid tiers and no tracking: the server's pages have only a plain link in Settings, and load nothing from Ko-fi.
 
 ## License
 
