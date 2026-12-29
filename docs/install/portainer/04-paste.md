@@ -6,13 +6,13 @@
 
 Copy this and paste it into the editor. Then change **two things**:
 
-- the version, `0.1.53`, to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page;
+- the version, `0.1.54`, to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page;
 - **`your-proxy-network`** (twice) to the Docker network your reverse proxy is on.
 
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.53   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.54   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -54,7 +54,7 @@ For a server reached at `http://192.168.50.50` at home (port 80 published, no pr
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.53
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.54
     container_name: cheaphunter-forecast
     restart: unless-stopped
     ports:
