@@ -1,8 +1,8 @@
 ---
 title: Find the best times to sit this week
 summary: Open This week: how often deer came in the morning and the evening lately, every visit of the last 14 days, and the week's weather, wind and shooting light.
-keywords: when are deer moving, morning or evening, percent, count, deer times, chart, dots, daylight, wind, shooting light, best sits, this week, best time, forecast, when to hunt, 2-hour window
-synonyms: when should I hunt, best time to go, best day this week, when will deer move, best sit, hunting forecast
+keywords: when are deer moving, morning or evening, percent, count, deer times, chart, dots, daylight, wind, shooting light, best sits, this week, best time, moon, moon phase, moon overhead, weather, forecast, when to hunt, 2-hour window
+synonyms: does the moon matter, do deer move on a full moon, does weather matter, when should I hunt, best time to go, best day this week, when will deer move, best sit, hunting forecast
 section: The forecast
 order: 40
 image: web-best-sits-and-week.webp
@@ -25,11 +25,17 @@ disclaimers: forecast-limits, regs, not-legal-advice
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
    in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Tap a line to open that day in the [season log](look-back-at-the-season-log.md).
-5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
+   - The **moon** beside each day is its phase. The orange mark at the top of a line is when it was overhead, the gray one at
+     the bottom when it was underfoot. They come about 50 minutes later each day, so you can see if the visits follow.
+5. **Moon and weather**: how often deer (or the animal you picked) came with the moon overhead, underfoot, rising or
+   setting, in each moon phase, and by temperature, sky and wind, from all your photos. *31 of 181 hours* is the hours a
+   camera ran that way and how many had a visit. **+30%** or **−20%** is against the usual for the same hours of the day. The
+   line on top names only what's more than luck explains, and those rows are bold. It looks back: it isn't a prediction.
+6. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Tap a
    day to [open it](read-the-week-grid.md): deer by hour, and the weather and wind hour by hour.
-   - **Best first** above the days numbers the days, 1 on top. It's a rough guess from the temperature and time of year, so
-     don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
+   - **Best first** above the days numbers the days, 1 on top. It's a rough guess from the temperature, the moon and time of
+     year, and each day shows its **Best time**: the best 2 hours of shooting light by the same guess. So don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
      them back in order. Your pick is remembered in this browser.
 
 Other words you may see there:

@@ -501,11 +501,17 @@ bear: [turn off animals that don't live there](#choose-the-animals-that-live-whe
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
    in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Tap a line to open that day in the [season log](#look-back-at-what-your-cameras-saw-season-log).
-5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
+   - The **moon** beside each day is its phase. The orange mark at the top of a line is when it was overhead, the gray one at
+     the bottom when it was underfoot. They come about 50 minutes later each day, so you can see if the visits follow.
+5. **Moon and weather**: how often deer (or the animal you picked) came with the moon overhead, underfoot, rising or
+   setting, in each moon phase, and by temperature, sky and wind, from all your photos. *31 of 181 hours* is the hours a
+   camera ran that way and how many had a visit. **+30%** or **−20%** is against the usual for the same hours of the day. The
+   line on top names only what's more than luck explains, and those rows are bold. It looks back: it isn't a prediction.
+6. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Tap a
    day to [open it](#read-a-days-hours): deer by hour, and the weather and wind hour by hour.
-   - **Best first** above the days numbers the days, 1 on top. It's a rough guess from the temperature and time of year, so
-     don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
+   - **Best first** above the days numbers the days, 1 on top. It's a rough guess from the temperature, the moon and time of
+     year, and each day shows its **Best time**: the best 2 hours of shooting light by the same guess. So don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
      them back in order. Your pick is remembered in this browser.
 
 Other words you may see there:
@@ -537,7 +543,8 @@ Other words you may see there:
 
 1. Open **This week**, scroll to **Next 7 days** and tap a day (the whole row is one button). It opens in the list's
    place. With several properties, the buttons above pick which one.
-2. At the top: its shooting light, weather and moon.
+2. At the top: its shooting light, weather, moon (its phase, and when it's overhead, underfoot, rises and sets) and
+   **Best time**: the best 2 hours of shooting light by the server's rough guess, with the moon counted in.
 3. **Deer by hour, last 3 weeks**: for each daylight hour, on how many days deer (or the animal you picked) came, of the
    days a camera ran, such as *6 of 21 days*. The busiest hours are bold with a bright bar. It's a count of your
    photos, not a prediction, so it's the same for every day.
@@ -597,7 +604,7 @@ Other words you may see there:
    orange is its busiest. Its busiest hour is at the right, and its three best hours are in words under the strip ("Most often
    6–7 PM (about 1 visit every 3 days), 7–8 AM …").
 5. **What moves the odds:** what the forecast model learned, one card per animal, with the size of the change to the
-   nearest 10%: "When nobody’s been there for 5+ days: better than usual (+40%)", "On a waning moon: a bit worse than usual
+   nearest 10%: "When nobody’s been there for 5+ days: better than usual (+40%)", "With the moon overhead: better than usual (+30%)", "On a waning moon: a bit worse than usual
    (−30%)". **Nothing stands out yet** means no condition made a clear difference. Each card also sets the last 2 weeks
    against the whole season ("Last 2 weeks: about 2 visits a day, busier than the whole season (about 1 visit a day)").
 

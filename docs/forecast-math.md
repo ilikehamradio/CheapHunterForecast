@@ -37,7 +37,7 @@ In plain words:
    (`VISIT_GAP_MINUTES`), at one property.
 2. Every hour a property's cameras were running becomes one row: **did a visit start in this hour, yes or no?**
 3. Each row gets its facts: the 2-hour block of the clock, the light (dawn, day, dusk, night), the air temperature
-   band, how long since people were at the spot, the property, and (only if you entered them and they help) where the
+   band, where the moon is (overhead, underfoot, rising or setting), how long since people were at the spot, the property, and (only if you entered them and they help) where the
    day is against the rut and the season opener.
 4. A **logistic regression** learns how much each fact raises or lowers the chance of a yes. Recent weeks count more
    than old ones (a 4-week half-life).
@@ -138,6 +138,8 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 | Time block | 00, 02, 04 ... 22 (12 blocks) | The hour of the clock, in 2-hour blocks: block = 2 × ⌊hour / 2⌋ |
 | Light | Dawn, Day, Dusk, Night | At the middle of the hour (h + 30 min): Dawn if within 1 h of sunrise, Dusk if within 1 h of sunset, else Day or Night. Sun times: the NOAA approximation for the property's location. Without a location: Night outside 06:00–18:00 |
 | Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather stored for an hour (no location, weather off, a failed fetch) the temperature is unknown, the same for every such hour. The camera's own temperature stamp is never used: a camera reads it only when it takes a photo, so "temperature known" would mean "something walked by this hour" and give the model the answer |
+| Moon position | overhead, underfoot, rising or setting, in between | At the middle of the hour, from the moon's orbit (its main terms, within a few minutes) and the property's location: overhead or underfoot within about an hour of its highest or lowest point, rising or setting within 45 minutes. Without a location: unknown |
+| Moon phase (optional) | new, waxing, full, waning | From the date. Only for an animal where the self-check finds it helps |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
 | Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. The property's date is the **peak of breeding** (conception): the typical one for its state or province from the table built into the server ([sources](data-sources.md#rut-dates-built-into-the-server)), or the owner's own. Where a state's rut spans months (the Deep South, Texas) or the property has no location, there is no typical date and the owner enters one. A property with neither date gets no rut stretch, and the forecast's notes say so, naming the screen that sets it. Only if the self-check finds it helps |
@@ -151,9 +153,9 @@ hours the same way when it works out "usual" and the self-check's scores (`fcmod
 
 Not used, on purpose, because the backtest found they made it worse (see [how well it does](#how-well-it-does)):
 
-- **The moon** (new, waxing, full, waning). Dropping it raised the skill on the real season's deer from −0.7% to
-  +3.2% and on bucks from +1.8% to +4.4%. The research agrees: the moon's effect on deer movement is small and
-  inconsistent.
+- **The moon's phase**, as a rule. Dropping it raised the skill on the real season's deer from −0.7% to +3.2% and on bucks
+  from +1.8% to +4.4%. The self-check still tries it for each animal every day and takes it where it's clearly better (on
+  that season: any animal, raccoons, fawns). See [the moon](#the-moon).
 - **How many cameras were running** (1, 2, 3+). Slightly worse on the real season, no change on the demo.
 - **Temperature against the week before** (much colder ... much warmer than the same hour over the 7 days before).
   Worse for bucks (−2.0 points) and for any animal (−2.9) on the real season, slightly worse on the demo.
@@ -365,7 +367,7 @@ still show a busy stretch long after it ended.
 
 **The coming days** carry their light and weather, and a `rank` for the "Best first" order: the days sorted by the hourly
 model's chance for each day's best 2 hours in shooting light, the same score the [best sits](#from-the-model-to-the-screens)
-use. It's a rough guess. On that season, days rated best were no better than the rest of their week, so no day gets a %, and
+use, and those 2 hours (`best`), cut to the day's shooting light. It's a rough guess. On that season, before the moon was in, days rated best were no better than the rest of their week, so no day gets a %, and
 the list starts in date order.
 
 ## A worked example
@@ -489,7 +491,7 @@ weights, before calibration.)
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
 your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
-first start after an upgrade that changed the check, its `MODEL_VERSION`, now 6) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+first start after an upgrade that changed the check, its `MODEL_VERSION`, now 7) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
@@ -510,7 +512,7 @@ once for a setup change.
    a date (at least 28 days), forecast the next 7 days the way the real forecast would (your sit counts in shooting
    light, the feeder as on the coming week), then move on a week. Up to 26 weeks back.
 2. **Pick the model.** It scores the model it uses now against the default setup, and, if you entered season dates,
-   the default setup plus the rut and opener facts. A challenger replaces the current one only if its Brier score is
+   the default setup plus the rut and opener facts, and the default setup plus the moon's phase. A challenger replaces the current one only if its Brier score is
    at least 0.5% lower and its log loss is no higher.
 3. **Calibrate.** The Platt fix (a, b) is fitted on all the replayed weeks' forecasts, with its slope b pulled
    toward 1 (L2 strength 25 on b − 1, "shrunk"; the same in the replay), so a few odd weeks can't stretch or squash
@@ -672,6 +674,30 @@ sits that's within chance (both are noisy), and the best fifth of all sits and t
   model doesn't learn from.
 
 So, again: **use the comparison words to pick a sit; treat the percentages as rough.**
+
+### The moon
+
+Many hunters set their clock by where the moon is, so its position in the hour always counts in the model, and with it in
+the best times and the "Best first" order. How much, and which way, comes from your photos: with no pattern in them its
+weights stay near 0. On the real season (about 3 moon cycles) it neither helped nor hurt much:
+
+| Animal | BSS without the moon | With its position | With its phase too |
+|---|---|---|---|
+| Any deer | +4.2% | +4.2% | +3.6% |
+| Doe | +2.0% | +2.1% | +2.7% |
+| Buck | +4.8% | +4.4% | +3.5% |
+| Any animal | +1.7% | +1.5% | +3.1% |
+
+Sets of moon times shifted by a random number of days did as well as the real ones, so on that season nothing shows that
+deer kept to the moon. The phase is taken only by the self-check's usual margin, which is why does don't get it here: their
+Brier score was a little better with it, their log loss worse.
+
+**The "Moon and weather" card** (`conditions.py`) is a count, not the model. For each condition: the hours a camera ran with
+it, and in how many of them a visit started. Each is set against what the same clock hours at the same property usually had
+(ratio = visits / Σ of those hours' usual rates), so a warm hour isn't "good" only because it's midday. A row is called
+clear only when it's at least 20% off, on 10 days or more, with 5 usual visits or more, and more than 2.6 standard errors
+off, with a whole day as the unit (for the phase a whole moon cycle, and 4 of them or more). It doesn't take the time of year
+out: a full moon in the rut looks like a good moon until there are more seasons.
 
 ## Research behind the choices
 

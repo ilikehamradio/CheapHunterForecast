@@ -2,8 +2,9 @@
 
 Fitted on every hour the selected cameras were running (visits and misses), per property. Features are kept small on
 purpose: backtests on a real season and on made-up data (docs/forecast-math.md) showed that pressure, wind, rain,
-cloud, weekday, the moon, the number of cameras running and the temperature against the week added noise, not
-skill. Features: 2-hour time block, light, air temperature band, time since people were last at the spot (person
+cloud, weekday, the number of cameras running and the temperature against the week added noise, not skill.
+Features: 2-hour time block, light, air temperature band, where the moon is (overhead, underfoot, rising or setting;
+its phase only for an animal whose self-check it helps), time since people were last at the spot (person
 detections plus logged visits: card pulls, refills, checks; for the coming week, your own sit counts) and, with
 several properties, the property. Recent weeks count more (half-life). The self-check (selfcheck.py) calibrates the
 percentages on the server's own photos and decides when they are shown. The model's parts are in fcmodel.py.
@@ -18,7 +19,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 
-from . import astro, clock, db, fcmodel as M, odds, places, selfcheck, views, weather
+from . import astro, clock, conditions, db, fcmodel as M, odds, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS, group_key
@@ -30,7 +31,7 @@ C = 0.5                  # inverse L2 strength (the default model's; fcmodel.DEF
 GROUPS = {"deer_all": ("Any deer", DEER), "doe": ("Doe", ("doe",)), "buck": ("Buck", ("buck",)),
           "fawn": ("Fawn", ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
 # the facts the web app's and the app's "What moves the odds" cards know how to word
-EFFECT_FEATS = ("block", "light", "temp", "moon", "since")
+EFFECT_FEATS = ("block", "light", "temp", "moon", "moonpos", "since")
 PCT_NOTE = "No % yet: checking it takes a few more weeks of your photos."
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = "Checking the forecast against your photos… (about {n} min). A % shows if it passes."
@@ -364,10 +365,12 @@ def build(con, s, cameras=None, days=7) -> dict:
         base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
     checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
+    looked = conditions.Hours(blocks)          # the moon and weather of every hour, for each animal's count
     # the odds by time of day (odds.py): from every camera's newest photos, whatever the check says
     local = clock.now(zone).replace(tzinfo=None)
     for b in blocks:
         b.light_of = functools.cache(functools.partial(odds.light, pl=b.pl, zone=zone))
+        b.moon_of = functools.partial(odds.moon, pl=b.pl, zone=zone)
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
         runs = []                     # every property's visits, for the combined counts (copies dropped)
@@ -447,7 +450,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             if len(ok) >= 2:
                 m = np.mean([c for _, c in ok])
                 effects[f] = [{"value": v, "x": round(math.exp(c - m), 2), "hours": seen[f][v]} for v, c in ok]
-        all_windows, day_best = [], {}
+        all_windows, day_best, day_sit = [], {}, {}
         for i, b in enumerate(blocks):
             pf = M.calibrate(M.sigmoid(Xfs[i] @ w + b0), cal) if b.fut else np.array([])
             win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
@@ -463,13 +466,17 @@ def build(con, s, cameras=None, days=7) -> dict:
                 # when there is one), else the plain reason (pct_reason / record_reason)
                 x["headline"] = ("pct" if x["pct"] is not None else "record" if x["record_sits"] else "reason")
             all_windows += win
-            prop_best = {}                 # each day's best sit, for the days' "Best first" order
+            prop_best, prop_sit = {}, {}   # each day's best sit, for the days' "Best first" order
             for x, j in sit_chances(b.fut, pf, b.fshoot, k=k):
                 d = b.fut[j].date().isoformat()
-                prop_best[d], day_best[d] = max(x, prop_best.get(d, 0)), max(x, day_best.get(d, 0))
+                sit = {"start": b.fut[j], "end": b.fut[j] + timedelta(hours=2), "property_id": b.pl.property_id,
+                       "property": b.pl.name}
+                for chance, sits in ((prop_best, prop_sit), (day_best, day_sit)):
+                    if d not in chance or x > chance[d]:
+                        chance[d], sits[d] = x, sit
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],
-                              "windows": win_out, **odds.set_ranks(odds.combine([by_part[i]]), prop_best)}
+                              "windows": win_out, **odds.set_ranks(odds.combine([by_part[i]]), prop_best, prop_sit)}
         acc = gm.get("accuracy")
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
@@ -513,11 +520,11 @@ def build(con, s, cameras=None, days=7) -> dict:
             "visits": n_all,
             "season_per_day": round(n_all / max(1, len(season_days)), 2),
             "recent_per_day": round(n_late / max(1, len(recent_cal)), 2),
-            "effects": effects,
+            "effects": effects, "conditions": looked.examine(y),
             # best sits across every property in the selection, each naming its property
             "windows": [{k2: v for k2, v in x.items() if k2 != "_p"}
                         for x in sorted(all_windows, key=lambda x: -x["_p"])[:5]],
-            **odds.set_ranks(odds.combine(by_part), day_best),
+            **odds.set_ranks(odds.combine(by_part), day_best, day_sit),
         }
     for i, b in enumerate(blocks):
         pl, fc = b.pl, b.fc
@@ -583,7 +590,7 @@ def build(con, s, cameras=None, days=7) -> dict:
 def day_odds(b, labs, gap: timedelta, local: datetime, g: str, name: str) -> dict:
     """The odds by time of day for one property and animal (odds.build)."""
     h = odds.History(b.keyhours, group_visits([t for t, lab in b.sightings if lab in labs], gap), b.light_of)
-    return odds.build(h, b.pl, b.fc, local, g, name)
+    return odds.build(h, b.pl, b.fc, local, g, name, b.moon_of)
 
 
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:

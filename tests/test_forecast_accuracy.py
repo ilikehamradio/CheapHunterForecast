@@ -99,8 +99,10 @@ def test_bands_match_the_web():
     assert [M.heat(r) for r in (0.5, 0.8, 1.0, 1.5, 3)] == ["cold", "cold", "usual", "warm", "hot"]
 
 
-def test_moon_is_out_of_the_model():
-    assert "moon" not in M.DEFAULT["feats"] and "moon" in M.LEGACY["feats"]
+def test_the_moon_in_the_model():
+    """Where it is in the hour always counts; its phase only where the self-check finds it helps."""
+    assert "moonpos" in M.DEFAULT["feats"] and "moonpos" in M.with_season(M.DEFAULT)["feats"]
+    assert "moon" not in M.DEFAULT["feats"] and M.with_phase(M.with_phase(M.DEFAULT))["feats"] == M.DEFAULT["feats"] + ["moon"]
     assert "cams" not in M.DEFAULT["feats"] and "tanom" not in M.DEFAULT["feats"]
 
 
@@ -209,6 +211,7 @@ def test_season_dates_are_used_only_if_they_help(demo, tmp_path):
     assert model["season_dates"] is True
     plain = M.config_key(M.DEFAULT)
     for g in model["groups"].values():
+        assert M.config_key(M.with_phase(M.DEFAULT)) in g["tried"] and "moonpos" in g["config"]["feats"]
         assert M.config_key(M.with_season(M.DEFAULT)) in g["tried"] and plain in g["tried"]
         if "rut" in g["config"]["feats"]:          # kept: it beat the setup without them by the margin
             assert g["scores"]["brier"] < g["tried"][plain]["brier"] * (1 - selfcheck.MARGIN)

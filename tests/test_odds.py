@@ -24,7 +24,7 @@ PL = Place(1, "Main property", 33.30, -108.45, True, "own")
 NOWHERE = Place(1, "Main property", None, None, False)
 FIELDS = {"start", "end", "pct", "low", "high", "hits", "days", "basis", "trend", "before_hits", "before_days", "trend_basis",
           "property_id", "property"}
-DAY = {"date", "light_start", "light_end", "temp_low", "temp_high", "wind_mph", "wind_dir", "sky", "flag", "rank"}
+DAY = {"date", "light_start", "light_end", "temp_low", "temp_high", "wind_mph", "wind_dir", "sky", "flag", "rank", "moon", "best"}
 D0 = date(2026, 9, 20)
 
 
@@ -84,7 +84,7 @@ def check(r, now=None, pl=None, zone=DENVER):
     assert [x["date"] for x in r["days"]] == sorted({x["date"] for x in r["days"]})
     assert [x["date"] for x in r["recent"]] == sorted((x["date"] for x in r["recent"]), reverse=True)
     for x in r["recent"]:
-        assert set(x) == {"date", "light_start", "light_end", "running", "visits"}
+        assert set(x) == {"date", "light_start", "light_end", "running", "visits", "moon"}
         assert all(0 <= a < b <= 24 for a, b in x["running"])
         assert all(set(v) == {"ts", "daylight", "property_id"} and v["ts"][:10] == x["date"] for v in x["visits"])
 
@@ -293,6 +293,11 @@ def test_the_days_rank_by_their_best_sit():
     r = O.set_ranks({"days": days}, {"2026-12-27": .2, "2026-12-28": .31, "2026-12-29": .2 + 1e-9, "2026-12-31": .05, "2026-12-26": .9})
     assert [x["rank"] for x in r["days"]] == [2, 1, 2, None, 4]
     assert [x["rank"] for x in O.set_ranks({"days": [dict(x) for x in days]}, {})["days"]] == [None] * 5
+    # the day's best sit, cut to its shooting light; none for a day without a chance
+    lit_day = {"date": "2026-12-27", "light_start": "2026-12-27T06:21:00", "light_end": "2026-12-27T17:05:00"}
+    sit = {"start": datetime(2026, 12, 27, 6), "end": datetime(2026, 12, 27, 8), "property_id": 1, "property": "West Fork"}
+    x = O.set_ranks({"days": [dict(lit_day), {**lit_day, "date": "2026-12-28", "best": None}]}, {"2026-12-27": .2}, {"2026-12-27": sit})["days"]
+    assert x[0]["best"] == {**sit, "start": "2026-12-27T06:21:00", "end": "2026-12-27T08:00:00"} and x[1]["best"] is None
     hs = [at(0, h) for h in (6, 7, 8, 10, 11)]                        # a gap in the hours is no sit
     assert [i for _, i in forecast.sit_chances(hs, [.1] * 5, [True, True, False, True, True])] == [0, 3]
 
@@ -305,11 +310,16 @@ def test_the_ranks_follow_the_best_sit_cards(season):
         listed = {q["date"] for q in x["days"]}
         top = next((w["start"][:10] for w in x["windows"] if w["start"][:10] in listed), None)
         assert sorted(q["rank"] for q in x["days"] if q["rank"])[:1] == [1] and top in first
+        for q in x["days"]:                                            # the best time, inside that day's light; the moon's times
+            assert (q["best"] is None) == (q["rank"] is None)
+            assert q["best"] is None or q["light_start"] <= q["best"]["start"] < q["best"]["end"] <= q["light_end"]
+            assert q["moon"]["phase"] and all(v is None or v[:10] == q["date"] for k, v in q["moon"].items() if k != "phase")
+        assert all(q["moon"]["phase"] for q in x["recent"])
     assert all(q["rank"] is None for x in f["skipped"].values() for q in x["days"])
     with con:                                                          # no weather for the coming week: no rank, still 7 days
         con.execute("DELETE FROM weather_forecast")
     bare = forecast.build(con, settings(d))["animals"]["deer_all"]["days"]
-    assert len(bare) == 7 and {q["rank"] for q in bare} == {None}
+    assert len(bare) == 7 and {q["rank"] for q in bare} == {None} == {q["best"] for q in bare}
 
 
 def test_no_location_a_far_north_winter_and_the_clock_change():

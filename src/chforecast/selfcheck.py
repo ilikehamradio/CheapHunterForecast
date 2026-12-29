@@ -3,8 +3,8 @@
 Train on every week before a date, predict the week after it, step a week, and so on (rolling origin): every
 prediction it scores was made without seeing what it predicts. From those out-of-sample predictions it learns the
 calibration (Platt scaling, so "30%" comes true about 30% of the time), says how often the forecast was right, and
-picks the model version per animal: the current one stays unless a challenger (the default model, or the default
-with the owner's season dates) scores better by a clear margin. Saved in the meta table (MODEL_META); the forecast
+picks the model version per animal: the current one stays unless a challenger (the default model, the default
+with the owner's season dates, or with the moon's phase) scores better by a clear margin. Saved in the meta table (MODEL_META); the forecast
 reads it (forecast.build). Formulas and the scores' meaning: docs/forecast-math.md.
 
 Nothing leaves the server, and it reads only what the forecast reads.
@@ -25,10 +25,11 @@ from . import clock, db, fcmodel as M, places, views
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 6               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 7               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
                                 # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
-                                # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps)
+                                # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps;
+                                # 7: where the moon is in the hour, and its phase where it helps)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -508,7 +509,8 @@ def run(con, s) -> dict:
         cur = (old.get("groups", {}).get(g) or {}).get("config") or M.DEFAULT
         if not dated and any(f in M.SEASON_FEATS for f in cur["feats"]):
             cur = M.DEFAULT            # the dates were cleared
-        cands = [cur] + [c for c in ([M.DEFAULT] + ([M.with_season(M.DEFAULT)] if dated else []))
+        cands = [cur] + [c for c in ([M.DEFAULT] + [M.with_phase(M.DEFAULT)]
+                                  + ([M.with_season(M.DEFAULT)] if dated else []))
                          if M.config_key(c) != M.config_key(cur)]
         res = {}
         for c in cands:

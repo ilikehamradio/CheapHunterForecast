@@ -10,7 +10,8 @@ disclaimers: forecast-limits, regs
 ---
 1. Open **This week**, scroll to **Next 7 days** and tap a day (the whole row is one button). It opens in the list's
    place. With several properties, the buttons above pick which one.
-2. At the top: its shooting light, weather and moon.
+2. At the top: its shooting light, weather, moon (its phase, and when it's overhead, underfoot, rises and sets) and
+   **Best time**: the best 2 hours of shooting light by the server's rough guess, with the moon counted in.
 3. **Deer by hour, last 3 weeks**: for each daylight hour, on how many days deer (or the animal you picked) came, of the
    days a camera ran, such as *6 of 21 days*. The busiest hours are bold with a bright bar. It's a count of your
    photos, not a prediction, so it's the same for every day.

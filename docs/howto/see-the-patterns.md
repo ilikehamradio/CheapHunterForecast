@@ -20,7 +20,7 @@ disclaimers: forecast-limits
    orange is its busiest. Its busiest hour is at the right, and its three best hours are in words under the strip ("Most often
    6–7 PM (about 1 visit every 3 days), 7–8 AM …").
 5. **What moves the odds:** what the forecast model learned, one card per animal, with the size of the change to the
-   nearest 10%: "When nobody’s been there for 5+ days: better than usual (+40%)", "On a waning moon: a bit worse than usual
+   nearest 10%: "When nobody’s been there for 5+ days: better than usual (+40%)", "With the moon overhead: better than usual (+30%)", "On a waning moon: a bit worse than usual
    (−30%)". **Nothing stands out yet** means no condition made a clear difference. Each card also sets the last 2 weeks
    against the whole season ("Last 2 weeks: about 2 visits a day, busier than the whole season (about 1 visit a day)").
 

@@ -4,8 +4,8 @@ light, in the last 2, and in between.
 The % is a plain count anyone can check against the photos (docs/forecast-math.md, "The odds by time of day"): days with
 a visit out of days a camera ran, nothing weighted, scaled or guessed. low and high say how far luck alone can move a count that
 small. trend compares it with the 3 weeks before. Every camera's newest photos count at once; nothing waits
-for an SD card or the self-check. It's what was seen, not a forecast. The coming days carry weather and light, and a
-rank from the hourly model (set_ranks) for the "Best first" order.
+for an SD card or the self-check. It's what was seen, not a forecast. The coming days carry weather, light and the
+moon's times, and from the hourly model (set_ranks) a rank for the "Best first" order and the day's best 2 hours.
 """
 from __future__ import annotations
 
@@ -50,6 +50,13 @@ def light(d: date, pl, zone) -> tuple[float, float] | None:
     midnight = datetime(d.year, d.month, d.day)
     a, b = ((x - midnight).total_seconds() / 60 for x in astro.sun_times(d, pl.lat, pl.lon, zone))
     return (max(0.0, a - 30), min(1440.0, b + 30)) if b > a else None
+
+
+def moon(d: date, pl, zone) -> dict:
+    """The day's moon: its phase, and when it's overhead, underfoot, rises and sets (null: not that day, or no location)."""
+    at = (astro.moon_times(d, pl.lat, pl.lon, zone) if pl.has_location
+          else dict.fromkeys(("overhead", "underfoot", "rise", "set")))
+    return {"phase": astro.moon_phase(d), **{k: t and t.strftime("%Y-%m-%dT%H:%M:00") for k, t in at.items()}}
 
 
 def spans(lit) -> dict:
@@ -184,7 +191,7 @@ def by_hour(h: History) -> dict:
     return out
 
 
-def recent(h: History, today: date, pid: int) -> list[dict]:
+def recent(h: History, today: date, pid: int, moon_of=None) -> list[dict]:
     """The last RECENT days, newest first: the light, the hours a camera ran, and when the visits started."""
     out = []
     for i in range(RECENT):
@@ -196,7 +203,7 @@ def recent(h: History, today: date, pid: int) -> list[dict]:
                 runs[-1][1] = x + 1
             else:
                 runs.append([x, x + 1])
-        out.append({"date": d.isoformat(), **_light(d, lit), "running": runs,
+        out.append({"date": d.isoformat(), **_light(d, lit), "running": runs, "moon": moon_of(d) if moon_of else None,
                     "visits": [{"ts": t.strftime(ISO), "daylight": _lit(t, lit), "property_id": pid}
                                for t in h.starts.get(d, ())]})
     return out
@@ -224,10 +231,11 @@ def compass(deg) -> str | None:
     return COMPASS[round(deg / 45) % 8] if deg is not None and 0 <= deg <= 360 else None
 
 
-def coming(d: date, lit, fc: dict) -> dict:
-    """One coming day's light and its weather in that light. flag: always None for now. rank: set_ranks()."""
+def coming(d: date, lit, fc: dict, moon_of=None) -> dict:
+    """One coming day's light and its weather in that light. flag: always None for now. rank and
+    best: set_ranks()."""
     out = {"date": d.isoformat(), **_light(d, lit), "temp_low": None, "temp_high": None, "wind_mph": None, "wind_dir": None,
-           "sky": None, "flag": None, "rank": None}
+           "sky": None, "flag": None, "moon": moon_of(d) if moon_of else None, "rank": None, "best": None}
     hs = [fc.get(datetime.combine(d, time(h))) or {} for h in range(24) if lit and h * 60 < lit[1] and h * 60 + 60 > lit[0]]
 
     def of(key, lo, hi):                                          # a sensible value for every hour of light, or none
@@ -247,15 +255,15 @@ def coming(d: date, lit, fc: dict) -> dict:
     return out
 
 
-def build(h: History, pl, fc: dict, now: datetime, g: str, name: str) -> dict:
-    """The odds for one property and animal, for combine(). now: the local time."""
+def build(h: History, pl, fc: dict, now: datetime, g: str, name: str, moon_of=None) -> dict:
+    """The odds for one property and animal, for combine(). now: the local time. moon_of(day): moon() there."""
     today = now.date()
     lit = h.light_of(today)
     over = lit is None or now >= datetime.combine(today, time()) + timedelta(minutes=lit[1])
     lights = [(d, h.light_of(d)) for d in (today + timedelta(days=int(over) + i) for i in range(DAYS))]
     seen = [t for ts in h.starts.values() for t in ts if _lit(t, h.light_of(t.date()))]
     out = {"parts": dict.fromkeys(PARTS), "reason": None, "through": h.through, "today": today, "located": pl.has_location,
-           "days": [coming(d, x, fc) for d, x in lights], "hours": {}, "recent": recent(h, today, pl.property_id),
+           "days": [coming(d, x, fc, moon_of) for d, x in lights], "hours": {}, "recent": recent(h, today, pl.property_id, moon_of),
            "last_daylight": {"ts": max(seen).strftime(ISO), "property_id": pl.property_id} if seen else None}
     if h.through is None:
         return out | {"reason": "No % yet: no photos."}
@@ -325,13 +333,18 @@ def combine(lists: list[dict]) -> dict:
             "last_daylight": max((o["last_daylight"] for o in lists if o["last_daylight"]), key=lambda x: x["ts"], default=None)}
 
 
-def set_ranks(a: dict, best: dict) -> dict:
+def set_ranks(a: dict, best: dict, sits: dict | None = None) -> dict:
     """The coming days' rank, 1 = best, by the hourly model's chance for each day's best 2 hours (best: date -> chance).
-    Equal chances share one; a day without a chance has none."""
+    Equal chances share one; a day without a chance has none. sits: date -> that sit (start, end, property_id, property),
+    for the day's best: cut to its shooting light, so it never names a minute outside it."""
     of = {x["date"]: round(best[x["date"]], 4) for x in a["days"] if best.get(x["date"]) is not None}
     for x in a["days"]:
         mine = of.get(x["date"])
         x["rank"] = None if mine is None else 1 + sum(v > mine for v in of.values())
+        sit = (sits or {}).get(x["date"]) if mine is not None else None
+        if sit:
+            a_, b_ = sit["start"].strftime(ISO), sit["end"].strftime(ISO)
+            x["best"] = {**sit, "start": max(a_, x["light_start"] or a_), "end": min(b_, x["light_end"] or b_)}
     return a
 
 

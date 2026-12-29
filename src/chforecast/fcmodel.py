@@ -32,7 +32,7 @@ RUT = [(-21, -7, "pre-rut"), (-7, 8, "peak rut"), (8, 22, "post-rut")]
 OPENER = [(0, 3, "opening days"), (3, 15, "first two weeks"), (15, 90, "later season")]
 CAMS = ["1", "2", "3+"]
 VALUES = {"block": [f"{h:02d}" for h in range(0, 24, 2)], "light": astro.LIGHTS,
-          "temp": [b[2] for b in TEMP_BANDS], "moon": astro.MOON_BUCKETS, "since": [b for _, b in SINCE],
+          "temp": [b[2] for b in TEMP_BANDS], "moon": astro.MOON_BUCKETS, "moonpos": astro.MOON_SPOTS, "since": [b for _, b in SINCE],
           "cams": CAMS, "tanom": [b[2] for b in TANOM], "rut": [b[2] for b in RUT] + ["not rut"],
           "opener": ["before the opener"] + [b[2] for b in OPENER]}
 SEASON_FEATS = ("rut", "opener")
@@ -53,9 +53,10 @@ SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
 # the L2 strength (C: smaller pulls the weights harder toward 0). DEFAULT was picked by the backtest in
-# docs/forecast-math.md; the self-check keeps it, or the season-date version, per animal, whichever scores better on
-# the server's own photos. LEGACY is the model before v0.1.38, kept for the backtest's "before" column.
-DEFAULT = {"feats": ["block", "light", "temp", "since", "prop"], "half_life_days": 28, "c": 0.5}
+# docs/forecast-math.md; the self-check keeps it, or the version with the season dates or the moon's phase, per animal,
+# whichever scores better on the server's own photos. Where the moon is in the hour (moonpos) always counts: the owner's
+# choice, and it cost next to nothing in the backtest; the photos decide how much. The phase (moon) made deer worse there. LEGACY is the model before v0.1.38, kept for the backtest's "before" column.
+DEFAULT = {"feats": ["block", "light", "temp", "moonpos", "since", "prop"], "half_life_days": 28, "c": 0.5}
 LEGACY = {"feats": ["block", "light", "temp", "moon", "since"], "half_life_days": None, "c": 0.5}
 
 
@@ -65,6 +66,10 @@ def config_key(cfg: dict) -> str:
 
 def with_season(cfg: dict) -> dict:
     return dict(cfg, feats=[f for f in cfg["feats"] if f not in SEASON_FEATS] + list(SEASON_FEATS))
+
+
+def with_phase(cfg: dict) -> dict:
+    return dict(cfg, feats=[f for f in cfg["feats"] if f != "moon"] + ["moon"])
 
 
 def temp_band(v):
@@ -482,6 +487,7 @@ def attrs(p: Prop, h: datetime, zone, dates: dict, future: bool = False, shoot: 
     return {"block": f"{(h.hour // 2) * 2:02d}",
             "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
             "temp": temp_band(t), "moon": astro.moon_bucket(h.date()),
+            "moonpos": astro.moon_spot(h, pl.lat, pl.lon, zone),
             "since": (future_since(p, h, shoot, known_until or h) if future
                       else since_bucket(since_people(h, p.people))),
             "cams": cams_bucket(p.cams_now if future else p.ncam.get(h, 0)),

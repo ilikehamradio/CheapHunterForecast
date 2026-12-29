@@ -371,7 +371,9 @@ that property's own. Scoped to a share key's cameras exactly like `windows`. The
 "last_daylight": {"ts": "2026-12-26T07:12:40", "property_id": 1},
 "days": [
   {"date": "2026-12-27", "light_start": "2026-12-27T06:45:00", "light_end": "2026-12-27T17:30:00",
-   "temp_low": 31, "temp_high": 46, "wind_mph": 6, "wind_dir": "NW", "sky": "Mostly cloudy", "flag": null, "rank": 2}
+   "temp_low": 31, "temp_high": 46, "wind_mph": 6, "wind_dir": "NW", "sky": "Mostly cloudy", "flag": null, "rank": 2,
+   "moon": {"phase": "Waning gibbous", "overhead": "2026-12-27T03:02:00", "underfoot": "2026-12-27T15:27:00", "rise": "2026-12-27T21:45:00", "set": "2026-12-27T10:16:00"},
+   "best": {"start": "2026-12-27T07:00:00", "end": "2026-12-27T09:00:00", "property_id": 1, "property": "West Fork"}}
 ]
 ```
 
@@ -402,6 +404,9 @@ that property's own. Scoped to a share key's cameras exactly like `windows`. The
 | `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` (some in those hours) |
 | `flag` | string or `null` | Always `null` today |
 | `rank` | integer or `null` | 1 = best: the hourly model's chance for the day's best 2 hours in shooting light, the score behind `windows`, set against the other days (of the 7, before `days` cuts the list). Days that score the same share a rank (1, 2, 2, 4). `null` without a score: an animal in `skipped`, no weather for the day, or no 2 hours of light left today. At the top level each day has its best property's score. For a "Best first" order only: call it a rough guess, show no % with it, and when no two ranks differ say that no day stands out. Absent on older servers |
+| `moon` (also on each `recent[]` day) | object | `phase` (`New`, `Waxing crescent`, `First quarter`, `Waxing gibbous`, `Full`, `Waning gibbous`, `Last quarter`, `Waning crescent`), and the local times it's `overhead`, `underfoot`, `rise` and `set`: `null` when it doesn't that day, or without a location. Absent on older servers |
+| `best` | object or `null` | The day's best 2 hours, the ones behind `rank`: `start` and `end` (cut to the shooting light, so it can be shorter), `property_id`, `property`. `null` with `rank`. Call it a rough guess. Absent on older servers |
+| `conditions` (per animal, in `animals{g}` only) | object or `null` | How often it came by the moon and weather, counted from all the photos: `from`, `through` (days), `hours` (a camera ran), `moon_cycles`, and `factors[]`: `factor` (`moonpos`, `moon`, `temp`, `sky`, `wind`) with `levels[]`: `value`, `hits` of `hours` had a visit, `daylight_hits` of those in shooting light, `ratio` (to the usual of the same clock hours) and `clear` (more than luck explains: only then say it matters). `null` without a visit |
 
 Animals with too few visits for the hourly forecast have the same fields in `skipped{g}` (a low % is an answer
 too). **Share keys:** `recent` and `last_daylight` need the `activity` scope, the one that opens the season log, and hold
