@@ -7,7 +7,7 @@
 On this computer, open `http://localhost:8080` in a browser. On your phone (same Wi-Fi), use the computer's
 address with `:8080`, e.g. `http://192.168.50.50:8080`.
 
-**What you'll see:** "Welcome to CheapHunter Forecast", like the next page shows.
+**What you'll see:** "Welcome", like the next page shows.
 
 *(Text only, not tested.)*
 

@@ -1,6 +1,6 @@
 ---
 title: Train it on your labels, or go back to the starter
-summary: Tap Train now on the Teach page; it says how it did, then relabels every photo. Revert to the starter undoes it.
+summary: Tap Train now on the Teach page; it says how it did, then labels every photo again. Undo training goes back to the starter.
 keywords: train now, revert, starter, test result, relabel, classifier, accuracy
 synonyms: train the model, undo training, it got worse, start over, reset teach, how accurate is it
 section: Teach
@@ -8,15 +8,16 @@ order: 20
 image: web-teach-train.webp
 disclaimers: forecast-limits
 ---
-1. On the **Teach** page, once the bars show enough labels, tap **Train now**.
-2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
+1. Open **Settings → Teach**. Once the bars under **Labeled so far** show enough labels, tap **Train now** under **Train**.
+2. It takes a few seconds. **Last training** then tells you, in plain words, how it did on some of your labels it didn't
+   train on.
 3. Every stored photo is relabeled (but the ones you labeled or [fixed](fix-a-wrong-animal.md): they keep your
    answer), and the visits, the season log and the forecast are recounted in the background.
-4. **Buck** and **Doe** get their own forecasts, and [buck photos](see-when-bucks-come-by.md) lead the Photos tab.
+4. **Buck** and **Doe** get their own forecasts, and [buck photos](see-when-bucks-come-by.md) come first in **Settings → Photos**.
 
-![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](../images/web-teach-train.webp)
+![Teach after training: the Labeled so far bars with 37 bucks and 36 does, and under Train where the species come from, the test result in plain words, and the Train now and Undo training buttons](../images/web-teach-train.webp)
 
-- **Revert to the starter** throws away what it learned. Your labels and fixes stay (and keep counting), so you
+- **Undo training**, then **Go back**, throws away what it learned and returns to the built-in starter. Your labels and fixes stay (and keep counting), so you
   can train again.
 - Every few [fixes](fix-a-wrong-animal.md) it trains itself again, and keeps that only if it doesn't do worse.
 - *The test result is poor?* Label more, especially the side you have fewer of (often bucks), and **Skip** anything

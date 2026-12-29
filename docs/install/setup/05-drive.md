@@ -7,20 +7,20 @@
 **Only on a Raspberry Pi, or with a drive plugged in.** Don't see this step? Go on to the next one.
 
 - **The page shows your drive?** Tap **Read photos from the drive**, then **Continue**.
-- **It says "No external drive is set up"?** Open **Use a USB stick or hard disk for photos** for the steps, or tap
-  **Skip for now**: you can add a drive later. (In the new pages that line is **Use a USB flash drive or hard drive**.)
+- **It says "No external drive is set up"?** Open **Use a USB flash drive or hard drive** for the steps, or tap
+  **Skip for now**: you can add a drive later.
 
-<img src="../../images/setup-storage.webp" width="320" alt="The setup page on a Raspberry Pi with no drive yet: No external drive is set up, the steps to rename a drive CHFPHOTOS and add it, and Skip for now">
+<img src="../../images/setup-storage.webp" width="320" alt="Use an external drive for photos, on a Raspberry Pi with no drive yet: No external drive is set up, the steps to rename a drive CHFPHOTOS and add it, and Skip for now">
 
 **What you'll see:** with a drive, its name, how much space is free and whether it's healthy. The picture shows a Pi
-with no drive yet.
+with no drive yet. With this step, setup has 8 steps instead of 7.
 
 <details>
 <summary>If it doesn't work</summary>
 
 - **"No external drive is set up", but it's plugged in:** the drive isn't named `CHFPHOTOS`, or `DRIVE=photo-drive` is missing from
   `.env`. See [Pi step 20](../pi/20-drive.md). You can also set it up later in
-  **Settings → Photos → Keep photos on this server → Storage**.
+  **Settings → Photos → Photos kept on this server**.
 </details>
 
 <!-- nav-bottom -->

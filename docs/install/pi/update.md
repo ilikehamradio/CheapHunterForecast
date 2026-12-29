@@ -20,12 +20,12 @@ Your settings, photos and results are kept. About 5 minutes, most of it the down
    docker compose --profile sdcard up -d
    ```
 
-4. Reload the web app. **Settings → Status** shows the new version.
+4. Reload the web page. **Settings → Status → This server** shows the new version.
 
 **What you'll see:** a download, then lines ending in **Started** (or **Running**), as in
 [step 22](22-start.md). Your `.env` (the drive lines) stays as it is.
 
-![The Updates card in Settings → Status: Check for new versions, and Version 0.1.30 is out (you have 0.1.29) with How to update and Release notes](../../images/settings-updates.webp)
+<img src="../../images/settings-updates.webp" width="420" alt="Settings → Status: the server's version, and under Updates, Check for new versions turned on, a line saying a newer version is out, How to update and Release notes">
 
 *(Text only: the update itself wasn't shot on a real Pi.)*
 

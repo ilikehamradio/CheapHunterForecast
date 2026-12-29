@@ -13,7 +13,7 @@ Change the version in the stack and redeploy. The volumes, with your settings, p
    [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page (without the `v`), e.g.
    `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.53`.
 5. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
-6. Reload the web app. **Settings → Status** shows the new version.
+6. Reload the web page. **Settings → Status → This server** shows the new version.
 
 **What you'll see:** Portainer's "Stack successfully deployed", then the container **running** and **healthy**
 again, as in [step 6](06-running.md).

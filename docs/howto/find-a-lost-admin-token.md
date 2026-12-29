@@ -1,6 +1,6 @@
 ---
 title: Find a lost admin access key, or fix "Wrong access key"
-summary: On a signed-in device, click Connect your phone, open Type the address instead and click Copy.
+summary: On a browser signed in with it, open Settings → Sharing & access, tap Show under Your admin access key, then Copy.
 keywords: lost token, forgot token, wrong token, admin token, recover, reset, access key
 synonyms: forgot my password, wrong token, can't log in, lost the key, token doesn't work, locked out
 section: Getting started
@@ -8,22 +8,22 @@ order: 70
 image: web-sign-in-error.webp
 disclaimers: secrets
 ---
-1. On a device that's still signed in, click **Connect your phone** at the top of the page (or **Settings → Connect
-   your phone**), then open **Type the address instead**.
-2. Click **Copy** next to **Access key** (or **Show** to see it first).
-3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
+1. In a browser that's still signed in with the admin access key, open **Settings → Sharing & access**.
+2. Under **Your admin access key**, tap **Show**, then **Copy**.
+3. Paste it on the sign-in screen. Check you copied all of it.
 
-![The sign-in screen after a wrong access key: This is my server (paste the key you saved at setup, or type a pairing code), the key box, the Sign in button and the message Wrong access key in red](../images/web-sign-in-error.webp)
+![The sign-in screen after a wrong access key: the box with the key typed in, and under it in red "That key doesn't work on this server. Check you copied all of it, or ask the owner for a new one."](../images/web-sign-in-error.webp)
 
-- Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
+- A device you connected with a code has its own key, so **Show** doesn't show the admin access key there. You don't
+  need it to sign in one more device: use **Settings → Connect your phone → Connect a phone or tablet**
   ([how](add-another-device.md)).
-- **"Wrong access key"** means it was mistyped, or someone pressed **New access key** since you saved it (that replaces the
-  old one).
+- **"That key doesn't work on this server"** (a wrong access key) means it was mistyped or cut short, or someone made a
+  **New key** since you saved it (that replaces the one before).
 
 <details>
 <summary>No device signed in any more</summary>
 
-The sign-in page's **Lost your key?** link opens this page.
+**Where do I find it?** on the sign-in page gives the short version of this.
 
 - **Portainer:** **Containers →** the forecast container **→ Console → Connect**, type `chforecast pair` and press
   Enter. Copy the `Token:` line: that's the access key.

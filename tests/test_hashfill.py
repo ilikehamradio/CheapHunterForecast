@@ -5,10 +5,7 @@ It carries on after a restart, skips a storage that can't be read, shows its pro
 from __future__ import annotations
 
 import hashlib
-import json
 import os
-import shutil
-import subprocess
 from datetime import datetime, timedelta
 
 import pytest
@@ -274,19 +271,6 @@ def test_it_never_writes_to_a_storage(tmp_path):
 
 
 # --------------------------------------------------------------------------- the line in Folders & cameras
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_the_progress_line():
-    from chforecast.web import WEB_DIR
-    cases = [{"total": 37000, "done": 12300, "left": 24700, "waiting": 0, "finished": False},
-             {"total": 37000, "done": 36000, "left": 1000, "waiting": 1000, "finished": False},
-             {"total": 37000, "done": 37000, "left": 0, "waiting": 0, "finished": True}, None]
-    js = ("globalThis.window = globalThis; require(%s);"
-          "console.log(JSON.stringify(%s.map(c => window.chfFolders.fingerprintHtml(c))))") % (
-        json.dumps(str(WEB_DIR / "folders.js")), json.dumps(cases))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "Fingerprinting older photos so moved ones are recognized: 12,300 of 37,000." in out[0]
-    assert "Waiting for a storage" not in out[0] and "Waiting for a storage" in out[1]
-    assert out[2] == "" and out[3] == ""
 
 
 def test_it_waits_while_loose_photos_are_moved(old):

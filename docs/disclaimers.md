@@ -182,6 +182,6 @@ kind** (sections 15 and 16 of the license). You run it on your own server, at yo
 
 Short: Free forever; the optional tip link buys no features or support.
 
-CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link in the
-footer is optional and a plain link: the page loads nothing from Ko-fi. Tips aren't tax-deductible and don't buy
+CheapHunter Forecast is free and always will be. There are no ads, no paid tiers and no tracking. The tip link on
+the project's GitHub page is optional and a plain link. The server's pages load nothing from Ko-fi. Tips aren't tax-deductible and don't buy
 support or features.

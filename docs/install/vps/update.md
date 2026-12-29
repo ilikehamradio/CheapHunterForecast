@@ -13,7 +13,7 @@ The same as on any Linux computer: run the installer one-liner again on the serv
    ```
 
 3. Type `y` at **Update it?**.
-4. Reload the web app. **Settings → Status** shows the new version.
+4. Reload the web page. **Settings → Status → This server** shows the new version.
 
 **What you'll see:** the same as the [Linux update](../linux/update.md).
 

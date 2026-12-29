@@ -12,9 +12,9 @@ http://trailcam.local
 
 (or `http://192.168.50.50`, its address on your network).
 
-![A browser at http://192.168.50.50/setup: Welcome to CheapHunter Forecast. You're on the same home network as the server, so you don't need a setup code. A Set up this server button](../images/pi-setup-page.webp)
+![The setup page: Welcome. You're on the same home network as the server, so you don't need a setup code. A Set up this server button](../images/browser-home-network.webp)
 
-**What you'll see:** "Welcome to CheapHunter Forecast" and a **Set up this server** button. From your home
+**What you'll see:** "Welcome" and a **Set up this server** button. From your home
 network, no code is needed.
 
 <details>

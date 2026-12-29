@@ -4,7 +4,7 @@ How to use your CheapHunter Forecast server day to day, one task at a time. Each
 screenshot. The web app is the page at your server's address, for example `https://forecast.example.com/`. The
 CheapHunter phone app shows the same forecast on its Forecast screen.
 
-**Looking for one thing?** Tap **How to** at the top of your server's web page: it searches every how-to as you
+**Looking for one thing?** Open **Settings → How to** on your server's web page: it searches every how-to as you
 type, and works without internet. The same search is on the [How-to website](https://ilikehamradio.github.io/CheapHunterForecast/).
 Try "share with my buddy", "camera clock is wrong" or "photos not showing".
 

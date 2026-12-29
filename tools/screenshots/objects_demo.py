@@ -1,4 +1,4 @@
-"""Made-up demo data with a stump and a salt block the server takes for animals (statics.py), for objects.cjs's shots.
+"""Made-up demo data with a stump and a salt block the server takes for animals (statics.py), for teach.cjs's shots.
 
     .venv/bin/python tools/screenshots/objects_demo.py DIR      (DIR: made by tools/demo_db.py --fake --photos)
 

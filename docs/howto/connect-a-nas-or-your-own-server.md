@@ -1,6 +1,6 @@
 ---
 title: Connect a NAS or your own server (SFTP, SMB, WebDAV)
-summary: Pick your kind of connection, fill in the address, user and password, and click Test connection.
+summary: Pick your kind of connection, fill in the address, user and password, and press Connect.
 keywords: NAS, SFTP, SMB, samba, windows share, WebDAV, synology, own server, fingerprint
 synonyms: photos are on my nas, connect synology, network drive, windows share, home server, file server, connect sftp
 section: Photo source
@@ -8,18 +8,17 @@ order: 40
 image: settings-cloud-sftp-fingerprint.webp
 disclaimers: http, secrets, privacy
 ---
-1. Open **Settings → Photos → Photo source → Choose your storage**, then **More choices for tech folks**.
-2. Under **Your own server or NAS**, pick **SFTP (secure file transfer)**, **Windows share / NAS share (SMB)** or
-   **Web folder (WebDAV)**.
+1. Open **Settings → Photos → Add photo storage**.
+2. Under **Your own server or NAS**, pick **Web folder (WebDAV)**, **SFTP (secure file transfer)** or
+   **Windows share / NAS share (SMB)**.
 3. Fill in the address, user name and password (or key). Use a separate login that can only read the camera
-   folder: the **How?** link under the form says how.
-4. Click **Test connection**. The server signs in and lists the top folders. If it fails, it says why and keeps
-   nothing.
-5. **SFTP:** the first click shows the server's fingerprint. Compare it with your NAS's, check **It matches: trust
-   this server** only if it does, then click **Trust and test connection**.
+   folder, not your main password.
+4. Press **Connect**. If it can't connect, it says why.
+5. **SFTP:** the first press shows the server's fingerprint. Compare it with your NAS's, check **It matches: trust
+   this server** only if it does, then press **Trust and connect**.
 6. [Choose the folder](choose-the-photo-folder.md) that holds your camera folders.
 
-![The SFTP form for a NAS, port 22, a user, and the server's fingerprint to compare, with It matches: trust this server](../images/settings-cloud-sftp-fingerprint.webp)
+![The SFTP form for a NAS, port 22, a user, the server's fingerprint to compare, It matches: trust this server, and Trust and connect](../images/settings-cloud-sftp-fingerprint.webp)
 
 - WebDAV with a plain `http://` address shows a red notice: the password and photos travel unencrypted. Check
   **Send it unencrypted** only on your own home network.

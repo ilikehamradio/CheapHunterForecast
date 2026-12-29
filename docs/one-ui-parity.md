@@ -1,19 +1,19 @@
 # One UI: parity checklist
 
-The server is moving to one web UI: the CheapHunter app itself, served by the server from its own address under
-`/next/` (`src/chforecast/nextui.py`). The older web pages at `/` keep working, unchanged. The owner can make the
-server's address open the new pages with one switch (see "The switch" below); the older pages then stay at `/old`.
-They are retired only after everything in "What you can do on the older pages" is ticked and checked side by side.
+The server has one web UI: the CheapHunter app itself, served by the server at its plain address
+(`src/chforecast/pages.py`). The web pages it had before are gone. An address from before (`/next/...`,
+`/old`) goes on to the plain one, and `#settings/location` style links open the same screen. This is the record of what
+moved, and what is still to do.
 
 Look rules for every ported screen (approved by the user): the four-tab bar; a card's headline number (%, range,
 count, "N times better") in a right-hand column, never a line of its own; text and controls never touch.
 
-How the new pages are built and kept safe:
+How the pages are built and kept safe:
 
 - **One codebase, two shells.** The forecast screens are the phone app's own views (CheapHunter `src/views`). The
   server shell (CheapHunter `src/server`, `vite.server.config.ts`) swaps in a few server-only parts: no database (the
   server is the store; the browser keeps only two display choices: light or dark, and a finished move's note already read), its own sign-in and navigation. Build it with
-  `tools/build_next_ui.sh /path/to/CheapHunter`.
+  `tools/build_pages.sh /path/to/CheapHunter`.
 - **Nothing phone-only comes along.** The app's build fails if any map, land, parcel, landowner, contacts or
   tracks code, SQLite, or a third-party host is in the server shell (CheapHunter
   `scripts/build/checkServerBundle.mjs`). The server never shows owner data (rule 1) and its pages contact only the
@@ -29,11 +29,11 @@ How the new pages are built and kept safe:
   server shell). `tests/test_one_ui.py` checks every route it calls still exists and is gated the same way. The
   owner-only screens' calls are CheapHunter `src/server/admin.ts` (`ADMIN_ROUTES`, checked the same way).
 
-Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in the new pages opens the older pages except the one row in Settings ("Open the older pages") and the start-up failure page.
+Status: **Done** (works, tested), **Partly**, **To do**.
 
 ## Screens
 
-| # | Screen / feature | Usual pages | `/next/` | Notes |
+| # | Screen / feature | Before | Now | Notes |
 |---|---|---|---|---|
 | 1 | Sign in (access key, pairing code, share message) | login form | **Done** | One box; the server says which kind it was; plain errors (wrong key, too many tries, offline) |
 | 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; only the screens the key has (Season log, Gallery, Patterns, where the cameras are); Sign out |
@@ -52,36 +52,20 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 15 | Settings: Photos (source, cloud sign-in, folders, storage, Tidy, SFTP, SD card) | Settings | **Done** | Places for photos with stop, read again, send uploads here and remove; adding a folder on this server, your own server or NAS, a cloud sign-in (your own sign-in app's ID under Advanced on that step), a share link; changing a saved connection (its form, a new sign-in, a share link's new link or password, accepting a link's warning again); folders and cameras with the server's notes; moving loose photos into a folder (Tidy) behind the write warning; keeping photos on this server and the drive they are on (the steps for a USB drive); the SFTP inbox; SD cards. A cloud sign-in page is only ever a link the person opens |
 | 16 | Settings: Sharing & access (access key, pairing) | Settings | **Done** | Share keys are row 6 and Connect is row 10, one tap away. The server's address with the server's own warning. The admin access key is asked for only on Show, kept in memory only and gone on Hide or on leaving; a device key gets none. A new key asks first and shows the server's reason when it can't |
 | 17 | Settings: Backup & restore, merge | Settings | **Done** | A password is on by default, typed twice, sent in the request body only; restore asks first and says why a file was refused. Bring in results: check the other server's backup (nothing changes), read what would come in, then bring it in, with a progress bar |
-| 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change, and "Open these pages first" |
-| 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer, as on the older pages |
+| 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change |
+| 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer |
 | 20 | Photos tab (gallery) | `#photos` | **Done** | The app's own photo card, viewer (all of a visit's photos, one at a time), correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
-| 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | Every question, the drive step (a Raspberry Pi, or a USB drive plugged in), or a backup to restore instead; at the end the phone's pairing code, and the access key to save, print or copy. Which setup the link opens follows the switch, below |
+| 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | Every question, the drive step (a Raspberry Pi, or a USB drive plugged in), or a backup to restore instead; at the end the phone's pairing code, and the access key to save, print or copy. |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
-| 23 | How to | `/howto` | **Done** | A screen in the new pages: the server's own how-tos, searched and shown there, pictures zoom. The words and pictures still describe the older pages: see "Before the older pages are retired" |
+| 23 | How to | `/howto` | **Done** | The server's own how-tos, searched and shown there, pictures zoom. |
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
-| 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen of the new pages with demo data |
+| 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen with demo data |
 | 27 | Gallery (every photo by date, Save, Share) | `#gallery` | **Done** | The app's own Gallery screen; its own tab; filters by camera and by animal; **Wrong animal?** on the open photo (the owner only); also for a Privileged key that has it, as clean copies |
 
-## The switch
+## What you can do
 
-**Settings → Advanced → Open these pages first** (the setting `new_pages`, `NEW_PAGES` in `.env`; off by default).
-It is on both sets of pages; only the owner can change it.
-
-- **Off:** the server's address opens the older pages, and the setup link (`/setup?code=…`) the older setup. The new pages are at `/next/`; the older pages link to them
-  at the top and in Settings → Help.
-- **On:** the server's address opens the new pages, and the setup link the new setup, with its code. The older pages are at `/old`, and Settings in the new pages
-  has one row back to them ("Open the older pages"). `/howto` opens the how-tos in the new pages. An address of the older pages that someone saved
-  (ending in `#settings/location`, `#log`, `#teach` and so on) opens the same place in the new pages.
-- `/setup?old=1` is always the older setup and `/next/setup` the new one. On a server that isn't set up yet, `/next/`
-  leads to the new one.
-- A build without the new pages ignores the switch: nobody is sent to pages that aren't there.
-- The switch moves pages only. Every data route, sign-in rule and share-key limit is the same either way.
-
-## What you can do on the older pages
-
-Everything a person can do there, and whether the new pages do it too. `[x]` works in the new pages and is tested;
-`[ ]` doesn't yet.
+Everything a person could do on the pages before. `[x]` works and is tested; `[ ]` doesn't yet.
 
 ### Signing in and looking around
 
@@ -189,7 +173,6 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Download or update the detection models; use your own species model; relabel
 - [x] Follow, pause and undo the re-check after a model change
 - [x] Check a place against the server's list and sync (pick the place, see the file lists, sync after a yes)
-- [x] Make the server's address open the new pages (the switch above)
 
 ### Help and setup
 
@@ -201,33 +184,18 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] The phone's pairing code (QR code, or a message to copy) on the last setup step
 - [x] Print the access key from the last setup step
 
-## Small differences left on purpose or for later
+## Small differences from before
 
-Found side by side on demo data at 1280 and 360 px. The numbers are the same on both; these are not:
-
-- Photos: the older cards also show the camera's temperature.
-- Patterns: the older strip of hours says the visits of each hour when pointed at; the new one shows the colors only.
-- This week: the older page has a bar for today (sunrise, moon, next feeder drop); the new one shows a day's when it's
-  opened.
-- Season log calendar: days before the first photo are striped gray on the older page and plain on the new one.
-- The older pages remember the picked cameras after a reload; the new ones go back to everything.
+- Photos: the cards don't show the camera's temperature.
+- Patterns: the strip of hours shows the colors only, not the visits of each hour.
+- This week: a day's sunrise, moon and next feeder drop show when it's opened.
+- Season log calendar: days before the first photo are plain, not striped gray.
+- The picked cameras go back to everything after a reload.
 - Some words are the phone's ("tap", "pinch to zoom", "kept on your phone").
 
-## Before the older pages are retired
+## Still to do
 
-- [ ] Every box above ticked, each checked side by side with the older pages on demo data and on a copy that
-      matches a real first-time setup (no location, default time zone, nothing set).
-      Done on demo data, on an empty and a new server, and with 41 cameras: signing in, This week, Season log,
-      Patterns, Photos, Teach, share keys, upload, cameras, feeder, backup and restore, bringing in results, setup and
-      the switch. Still to do by hand with the real parts: cloud sign-in, a USB drive, the SD-card add-on, and the
-      offers that need the animal models (same-thing photos, things that aren't animals).
-- [x] The look of the new pages approved, the side menu included.
-- [x] The image builds the new pages itself: a Node build stage in the `Dockerfile`, pinned to one app commit
-      (`APP_COMMIT`), and `/api/v1/health` says which app build it serves (`ui_build`). Before a release, the pin
-      must name a commit that is in the app's public repository.
-- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they show the older ones,
-      with a line for the new pages where the steps differ; the new How to screen shows them as they are).
-- [x] The new day list (the counts, the week, By day | Best first) merged into the new pages.
-- [x] The new setup has what the older one has: the drive step, the phone's pairing code and Print. While the switch is
-      off by default, a new server is still set up in the older pages.
-- [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).
+- [ ] Try by hand with the real parts: cloud sign-in, a USB drive, the SD-card add-on, and the offers that need the
+      animal models (same-thing photos, things that aren't animals).
+- [x] Before a release, `APP_COMMIT` in the `Dockerfile` must name an app commit that is in the app's public repository
+      and builds the pages for the plain address.

@@ -1,8 +1,5 @@
 """Settings → Advanced → "Sync photos with storage": the check (photocheck.py). The sync itself:
 test_photosync.py."""
-import json
-import shutil
-import subprocess
 import threading
 from datetime import datetime, timedelta
 
@@ -198,53 +195,3 @@ def test_a_second_start_is_refused_over_http(processed):
     go.set()
     service.photo_check.join(5)
     assert client.get(URL, headers=ADMIN).json()["state"] == "cancelled"
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_card_words():
-    from chforecast.web import WEB_DIR
-    base = {"total": 18840, "checked": 18840, "found": 18840, "missing": 0, "changed": 0, "thumbs_total": 0,
-            "thumbs_done": 0, "error": None, "percent": None, "in_storage": 18840, "new": 0, "sync": None}
-    states = {"done": {**base, "state": "done"}, "pre": {**base, "state": "done", "thumbs_done": 48},
-              "some": {**base, "state": "done", "found": 18838, "missing": 1, "changed": 1},
-              "cancelled": {**base, "state": "cancelled", "checked": 500},
-              "cancelled0": {**base, "state": "cancelled", "checked": 0},
-              "failed": {**base, "state": "failed", "error": "the server didn't answer"},
-              "listing": {**base, "state": "listing"},
-              "comparing": {**base, "state": "comparing", "checked": 1000, "percent": 5},
-              "idle": {**base, "state": "idle"},
-              "syncing": {**base, "state": "syncing"},
-              "synced": {**base, "state": "synced", "sync": {"removed": 2, "queued": 5, "moved": 0,
-                                                             "cameras_added": [], "cameras_removed": ["x"]}}}
-    act = {"phase": "idle", "counts": {"done": 1, "waiting": 0, "failed": 0, "duplicates": 0}, "last_check": None,
-           "last_check_ago_s": None, "next_check_in_s": None, "checking": False, "last_pass": None, "error": None}
-    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, S = %s, act = %s;"
-          "console.log(JSON.stringify(Object.fromEntries(Object.entries(S).map(([k, c]) => [k, "
-          "{sum: A.checkSummary(c), line: A.checkLine(c), html: A.html({...act, linkcheck: c}, 'x')}]))))"
-          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(states), json.dumps(act)))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out["done"]["sum"] == ("Storage checked. 18,840 photos in storage: 18,840 already here, 0 new, 0 changed size"
-                                  " · 0 here but no longer in storage")
-    assert out["pre"]["sum"].endswith(" · 48 thumbnails made ahead")
-    assert out["some"]["sum"] == ("Storage checked. 18,840 photos in storage: 18,838 already here, 0 new, 1 changed size"
-                                  " · 1 here but no longer in storage")
-    assert out["cancelled"]["sum"] == "Canceled. 500 of 18,840 photos checked. Nothing was changed."
-    assert out["cancelled0"]["sum"] == "Canceled. No photos were checked."
-    assert out["failed"]["sum"] == "Couldn’t finish: the server didn't answer"
-    assert out["listing"]["sum"] == "" and "no photo is downloaded" in out["listing"]["line"]
-    assert out["comparing"]["line"] == "Checking storage: 1,000 of 18,840 photos"
-    assert out["idle"]["sum"] == "" and out["syncing"]["sum"] == ""
-    assert out["syncing"]["line"] == "Syncing photos with storage…"
-    assert out["synced"]["sum"] == ("Synced: 2 removed, 5 added to be checked for animals, 0 moved to another camera"
-                                    " · 1 camera with no photos left removed")
-
-
-def test_card_is_wired_into_its_advanced_card():
-    from chforecast.web import WEB_DIR
-    app = (WEB_DIR / "app.js").read_text()
-    assert "Sync photos with storage</button>" in app and "Rebuild thumbnails" not in app
-    assert 'api("web/api/admin/photos/sync"' in app and ">Sync now</button>" in app
-    assert 'api("web/api/admin/photos/check"' in app and photocheck.CANCEL.startswith("web/api/admin/photos/check")
-    assert "data-jobcancel" in app
-    assert '$("synccard").innerHTML = checkSection(' in app and "bindCheck();" in app
-    assert "<details><summary>" in app and "esc(p)" in app                # the missing paths, escaped

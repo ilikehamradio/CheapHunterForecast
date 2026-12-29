@@ -2,12 +2,10 @@
 
 # Connect your photos
 
-Setup is done. Now tell the server where the photos are. Everything is in the web app: **Settings → Photos → Photo source →
-Choose your storage**. It asks **Where are your trail-camera photos?**: **Google Drive**, **OneDrive** or **On this
-computer** (a USB drive or a folder). Everything else (a NAS, Nextcloud, SFTP, a storage bucket, a share link) is
-under **More choices for tech folks**.
+Setup is done. Now tell the server where the photos are. Everything is on your server's web page: **Settings → Photos →
+Add photo storage** lists every place it can read photos from.
 
-<img src="../../images/settings-storage-picker.webp" width="560" alt="Where are your trail-camera photos? Three big tiles: Google Drive, OneDrive and On this computer, and More choices for tech folks (NAS, Nextcloud, SFTP, S3…) folded below">
+<img src="../../images/settings-storage-picker.webp" width="420" alt="Add photo storage, Where are the photos?: A share link; on this server, a drive plugged in, the SFTP inbox and SD-card import; and your own server or NAS, with WebDAV, SFTP and SMB">
 
 ## At home
 

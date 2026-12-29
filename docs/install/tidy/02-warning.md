@@ -8,10 +8,12 @@ The server shows what it's about to do: how many photos, from where, into which 
 files in your storage**: each photo is copied, the copy is checked, and only then is the original deleted.
 
 - **The first time the server writes to this storage**, the write warning comes with it (the same one as for Upload
-  photos). Read it, check **I've read this…** and press **Move photos**.
-- **Already accepted it?** Press **Move photos** in the short box instead.
+  photos). Read it, check **I've read this…** and tap **Move photos**.
+- **Already accepted it?** Then a short reminder shows instead. Tap **Move photos**.
 
 **Cancel** moves nothing.
+
+<img src="../../images/settings-folders-tidy-warning.webp" width="420" alt="Move these photos?: how many, from where and into which folder and camera, the warning that the server will write to your storage, the box I've read this checked, Move photos and Cancel">
 
 <details>
 <summary>Before you say yes</summary>

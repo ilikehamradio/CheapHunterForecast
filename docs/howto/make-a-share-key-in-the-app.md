@@ -8,7 +8,7 @@ order: 40
 image: app-share-make.webp
 disclaimers: activity-sharing, secrets
 ---
-The app's form uses the same words as the web page's **Share with a buddy**.
+The app's form uses the same words as the web page's **Share your forecast**.
 
 1. In the app (paired as admin): **Forecast** on the map's toolbar, the menu (**☰**) at the top right, **Server**, **Share with someone**.
 2. Under **Buddy's name**, type a name. **Who are they? (optional)** is a label only you see.

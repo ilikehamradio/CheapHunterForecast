@@ -4,12 +4,12 @@
 
 Photos right at the top of a storage, in dated card dumps there (`2026-11-03/`) or in a memory card's own folders
 there (`DCIM/100MEDIA/`), aren't in a camera folder, so the server doesn't know which camera took them. They wait,
-unread, until you decide. When you add a storage (or press **Look for loose photos** in its box in **Settings →
-Photos → Folders & cameras**), the server counts them and offers to move them into a folder: a new one of their own, or a camera folder you
+unread, until you decide. When you add a storage (or tap **Look for loose photos** under it in **Settings →
+Photos → Folders and cameras**), the server counts them and offers to move them into a folder: a new one of their own, or a camera folder you
 already have.
 
-**Can the server write to this storage?** (Folders & cameras says **read-only for the server** at the bottom of its
-box when it can't)
+**Can the server write to this storage?** (The offer says so when it can't. So does **Settings → Photos** when you tap the
+storage.)
 
 - [Yes: this server's photo library, or my NAS, own server or bucket with a login that can write (SFTP, SMB, WebDAV, S3, B2) →](01-offer.md)
 - [No: Google Drive, OneDrive, a shared link, or a folder the server can only read →](read-only.md)
@@ -28,4 +28,4 @@ Nothing is ever overwritten: a name that's taken gets a new one (`IMG_0001~2.JPG
 
 ---
 
-[← Back: Folders & cameras](../../howto/pick-the-camera-for-each-folder.md)
+[← Back: Folders and cameras](../../howto/pick-the-camera-for-each-folder.md)

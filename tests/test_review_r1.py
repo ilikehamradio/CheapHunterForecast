@@ -679,12 +679,6 @@ def test_weather_turned_off_isnt_called_a_failed_fetch(demo, tmp_path):  # noqa:
     assert f["location_missing"] and not any("weather forecast" in n.lower() for n in notes), notes
 
 
-def test_the_web_app_words_weather_off_with_the_way_to_turn_it_on():
-    js = (ROOT / "src/chforecast/webapp/app.js").read_text()
-    assert 'F.weather_off ? (GUEST ? "The owner turned the weather forecast off' in js
-    assert 'href="#settings/location">Turn it on</a>' in js
-
-
 # ------------------------------------------------------------------ F16: 0, 0 is refused everywhere, like in Settings
 def test_zero_zero_is_refused_for_a_property_and_a_camera(service):
     with service.writer() as con:
@@ -842,23 +836,6 @@ def test_with_no_location_saved_the_camera_spots_middle_is_the_weather_point_rou
         assert sent == []
 
 
-def test_the_privacy_wording_says_camera_spots_can_be_the_weather_location():
-    for path, needles in {
-        "README.md": ("the server uses the middle of your camera spots instead", "GPS tag", "Use the weather forecast"),
-        "docs/data-sources.md": ("With neither saved, the middle of that property's camera spots", "GPS tag (EXIF)",
-                                 "rounded to 0.1°", "a share key\n  never sees a location"),
-        "docs/howto/see-what-the-server-contacts.md": ("the middle of your camera spots", "GPS tags"),
-        "docs/howto/set-the-location-and-time-zone.md": ("Using your cameras' location", "GPS tags", "about 10 km"),
-        "docs/setup-guide.md": ("filled in from your photos' GPS tags", "what goes to the weather service"),
-        "docs/disclaimers.md": ("middle of your camera spots",),
-        "src/chforecast/webapp/app.js": ("or their photos’ GPS tags. Rounded to about 10 km, it’s what goes to the "
-                                         "weather service", "or with none saved the middle of your camera spots"),
-    }.items():
-        text = (ROOT / path).read_text()
-        for n in needles:
-            assert n in text, (path, n)
-
-
 # ------------------------------------------------------------------ a broken stored range is no range
 def test_a_broken_stored_range_is_no_range_never_a_crash_or_a_number(demo, tmp_path):  # noqa: F811
     """Junk in the stored check's range (a hand edit, an old backup): no range, with or without a location."""
@@ -971,16 +948,6 @@ def test_gone_note_on_old_and_odd_cases(service):
 
 
 # ------------------------------------------------------------------ release gate: one change, one request
-def test_the_location_card_binds_its_handlers_once_however_often_it_is_drawn():
-    """The card keeps its form when it is drawn again (after Sharing & access or Advanced is saved): handlers that
-    were added each time sent every later change once per draw (3 identical PUTs after two such saves). They are
-    set, not added."""
-    js = (ROOT / "src/chforecast/webapp/app.js").read_text()
-    a = js.index("function bindLocForm(")
-    body = js[a:js.index("async function loadAdminSettings()", a)]
-    assert "addEventListener" not in body
-    for h in ("f.onsubmit =", "f.oninput =", "f.onchange =", "f.onfocusout ="):
-        assert body.count(h) == 1, h
 
 
 # ------------------------------------------------------------------ release gate: plain words for a number out of range
@@ -1019,10 +986,6 @@ def test_plain_errors_on_odd_error_lists():
 
 
 # ------------------------------------------------------------------ release gate: words and their button never touch
-def test_a_banner_or_note_button_keeps_a_gap_from_the_words_when_it_wraps():
-    css = (ROOT / "src/chforecast/webapp/app.css").read_text()
-    assert ".banner .bannerbtn{margin:8px 0 2px 8px;padding:3px 10px;font-size:13px" in css      # the size as before
-    assert ".note .bannerbtn{margin:8px 0 2px 8px}" in css
 
 
 # ------------------------------------------------------------------ safety: a common home network is never an example

@@ -14,12 +14,14 @@ disclaimers: privacy, weather-credit, owner-data, people
 3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range. With no
    location saved, that point is the middle of your camera spots (set on the map, or filled in from your photos'
    GPS tags), rounded the same way.
-4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
+4. **GitHub**, only when you tap **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
 6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
    version number and sends nothing about you ([how](get-told-when-a-new-version-is-out.md)).
 
-![How it works: the model, visits, light and moon, weather from Open-Meteo for a point rounded to about 10 km, no live alerts, and your responsibility](../images/web-method.webp)
+![The How it works screen: how the forecast is made from your own photos, how visits are counted, and where dawn and dusk come from](../images/web-method.webp)
+
+**Settings → How it works** says where the weather comes from, too.
 
 - The web app's pages load nothing from outside your server: no CDN, web fonts or outside scripts.
 - Passwords and sign-ins stay on the server and are never shown again or written to logs.

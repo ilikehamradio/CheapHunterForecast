@@ -2,11 +2,9 @@
 that would stop it is refused up front or merges whole; pages and the recount cope with odd times that are in a
 database already; a species label named like something every JavaScript object has, or like a built-in group,
 breaks nothing; and a real server's unchanged backup is never called damaged."""
-import json
 import re
 import shutil
 import sqlite3
-import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -370,81 +368,6 @@ def test_an_odd_time_from_before_these_checks_stops_neither_the_report_nor_a_rec
 # --------------------------------------------------------------------------- labels named like object members
 MEMBERS = ["constructor", "toString", "hasOwnProperty", "__proto__", "valueOf", "prototype", "__defineGetter__"]
 VISIT = ["2026-10-03T07:00:00", "2026-10-03T07:05:00", 2, "creek", 2, 0.9, "model", 50]
-
-
-def node(js):
-    r = subprocess.run(["node", "-e", "globalThis.window = globalThis; require(%s); const chfPlain = window.chfPlain;\n"
-                        % json.dumps(str(WEB / "plain.js")) + js], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr.strip().splitlines()[-4:]
-    return json.loads(r.stdout)
-
-
-def from_app(*names):
-    """Top-level definitions of app.js, by name, as they are in the file."""
-    lines = (WEB / "app.js").read_text().split("\n")
-    out = []
-    for n in names:
-        hit = [i for i, x in enumerate(lines) if x.startswith((f"const {n} = ", f"function {n}("))]
-        assert len(hit) == 1, n
-        j = hit[0]
-        while not lines[j].rstrip().endswith((";", "}")) or lines[j].count("{") > lines[j].count("}") and j == hit[0] \
-                and lines[j + 1].startswith("  "):
-            j += 1
-        out.append("\n".join(lines[hit[0]:j + 1]))
-    return "\n".join(out) + "\n"
-
-
-@needs_node
-@pytest.mark.parametrize("label", MEMBERS)
-def test_a_label_named_like_an_object_member_does_not_stop_the_season_log(label):
-    log = json.dumps({"doe": [VISIT], label: [VISIT]})             # as /web/api/season sends it
-    got = node("const log = JSON.parse(%s), g = %s, d = '2026-10-03';"
-               "console.log(JSON.stringify([chfPlain.onDay(log, 'doe', d).length, chfPlain.onDay(log, g, d).length,"
-               " chfPlain.onDay({doe: log.doe}, g, d).length, chfPlain.dayUnits(log, ['doe', g], ['buck', 'doe'], d).length,"
-               " chfPlain.dayUnits({[g]: log[g]}, [g], [g, 'doe'], d).length]));" % (json.dumps(log), json.dumps(label)))
-    assert got == [1, 1, 0, 2, 1]        # its visit is found; where the label isn't in the log, nothing is
-
-
-@needs_node
-@pytest.mark.parametrize("label", MEMBERS)
-def test_nothing_keyed_by_a_label_answers_with_what_every_object_has(label):
-    # the season and forecast as the page keeps them (keyed, prepForecast): a label the server didn't send gives
-    # nothing; one it did send gives the server's value, "__proto__" included; a tally starts at nothing
-    js = (from_app("esc", "keyed", "prepForecast", "nameOf")
-          + "const g = %s; let F = null;\n" % json.dumps(label)
-          + "let S = keyed(JSON.parse(%s));\n" % json.dumps(json.dumps({"names": {"any": "Any animal"}, "log": {}, "tod": {}}))
-          + "const empty = [nameOf(g), S.log[g] === undefined, S.tod[g] === undefined, chfPlain.own({}, g) === undefined];\n"
-          + "F = prepForecast(JSON.parse(%s));\n" % json.dumps(json.dumps(
-              {"animals": {"doe": {"name": "Doe"}}, "skipped": {}, "hours": [], "properties": [{"animals": {}}]}))
-          + "const fc = [F.animals[g] === undefined, F.skipped[g] === undefined, F.properties[0].animals[g] === undefined, nameOf('doe')];\n"
-          + "const sent = JSON.parse(%s);\n" % json.dumps(json.dumps({"names": {label: "Sent name"}, "log": {label: [VISIT]},
-                                                                      "tod": {label: [1]}}))
-          + "S = keyed(sent); F = prepForecast({animals: JSON.parse(%s).a, hours: []});\n" % json.dumps(json.dumps(
-              {"a": {label: {"name": "Fc"}}}))
-          + "const per = chfPlain.bare(); per[g] = (per[g] || 0) + 2;\n"
-          + "console.log(JSON.stringify({empty, fc, full: [nameOf(g), S.log[g].length, S.tod[g][0], F.animals[g].name,"
-          + " Object.keys(S.log)], per: [per[g], Object.keys(per)], clean: ({}).polluted === undefined && typeof ({}).toString === 'function'}));")
-    got = node(js)
-    assert got["empty"] == [label, True, True, True]
-    assert got["fc"] == [True, True, True, "Doe"]
-    assert got["full"] == ["Sent name", 1, 1, "Fc", [label]]
-    assert got["per"] == [2, [label]] and got["clean"]
-
-
-def test_every_page_script_keeps_label_keyed_things_off_plain_objects():
-    app = (WEB / "app.js").read_text()
-    for line in ("const galleryShown = chfPlain.bare();", "const galleryLists = chfPlain.bare();",
-                 "const units = [], per = chfPlain.bare(); let deer = 0;",
-                 'function keyed(s) { for (const k of ["names", "log", "tod"]) s[k] = chfPlain.bare(s[k]); return s; }',
-                 'for (const k of ["animals", "skipped"]) if (o[k]) o[k] = chfPlain.bare(o[k]);'):
-        assert line in app, line
-    # the season is never kept as it came: each of the three places it is stored goes through keyed()
-    assert app.count("S = keyed(s);") == 3 and "S = s;" not in app
-    assert app.count("F = prepForecast(f)") + app.count("F = f ? prepForecast(f)") == 2 and "F = f;" not in app
-    for name in ("models.js", "teach.js"):
-        assert "const NAMES = Object.assign(Object.create(null), {" in (WEB / name).read_text(), name
-    plain = (WEB / "plain.js").read_text()
-    assert "r = new Map()" in plain and "log[g]" not in plain.split("const own = ")[1].replace("own(log, g)", "")
 
 
 # --------------------------------------------------------------------------- a label named like a built-in group

@@ -21,7 +21,7 @@ photos opens with them on the list. Check the camera and tap **Upload**: nothing
 
 ![The app's Forecast menu: Season log, Gallery, I was at a camera, Upload photos and Server](../images/app-menu.webp)
 
-![The Upload photos card when it's done: photos added, and being checked for animals now](../images/settings-upload-done.webp)
+![Upload photos when it's done: 6 added, and the photos are being checked for animals now](../images/settings-upload-done.webp)
 
 - No [animal-spotting models](download-the-detection-models.md) on the server yet? The photos are saved and wait in
   line until they're downloaded.

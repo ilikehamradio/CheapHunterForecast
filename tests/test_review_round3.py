@@ -10,7 +10,7 @@ from chforecast import fcmodel as M, forecast, selfcheck
 from chforecast.api import create_app
 from tests.test_realdata_bugs import bare, make_db, random_season
 from tests.test_forecast_accuracy import demo  # noqa: F401
-from tests.test_review_r1 import ADMIN, ISO, add_photo, season, start, until
+from tests.test_review_r1 import ADMIN, add_photo, season, start, until
 
 
 def cams(service):
@@ -257,16 +257,6 @@ def test_a_card_at_a_located_property_never_says_location_needed(demo, tmp_path)
             assert (w["pct_reason"] == "no_location") == (w["property_id"] not in located), w
 
 
-def test_the_web_banner_matches_the_cards_and_the_note_is_said_once():
-    from pathlib import Path
-    js = (Path(__file__).resolve().parent.parent / "src/chforecast/webapp/app.js").read_text()
-    assert '" Until then there’s no forecast for the coming week" + (all ? "." : " there.")' in js
-    assert 'nl.slice(0, -1).join(", ") + " and " + nl[nl.length - 1]' in js           # named as the server names them
-    assert "const locBanner = () => !GUEST && !!S && !S.location_set;" in js
-    assert "noPctLabel(m, w)" in js and "w && w.pct_reason ? w.pct_reason" in js
-    assert "!GUEST && F.fit_hint" in js and 'href="#settings/cameras">Log it</a>' in js
-
-
 @pytest.mark.parametrize("ts", ["", "not a date", "2026-02-30T10:00:00", "2026-11-01T10:00:00+05:00", 7, None, "99999-01-01"])
 def test_a_junk_visit_time_doesnt_stop_the_season_view_either(service, ts):
     from chforecast import db
@@ -381,9 +371,3 @@ def test_a_weather_answer_that_is_junk_is_a_failed_fetch_not_a_crash(demo, tmp_p
     assert sum(len(a["windows"]) for a in f["animals"].values()) == 0
     assert db.get_meta(con, forecast.WEATHER_FAILED_META)
     assert [x for x in f["notes"] if "couldn’t fetch" in x]
-
-
-def test_the_log_it_button_sits_on_its_own_line_under_the_cutoff_note():
-    from pathlib import Path
-    css = (Path(__file__).resolve().parent.parent / "src/chforecast/webapp/app.css").read_text()
-    assert ".fitnote .bannerbtn{display:table;margin:8px 0 2px;padding:3px 10px;font-size:13px;text-decoration:none}" in css

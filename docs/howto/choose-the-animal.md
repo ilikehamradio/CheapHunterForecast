@@ -1,19 +1,22 @@
 ---
 title: Choose the animal the page is about
-summary: Click All deer, Buck or Doe under the tabs, or open More… for turkey, hog, coyote and the rest.
+summary: On This week, open the Animal list and pick any deer, buck, doe, turkey, coyote or another animal your cameras have seen.
 keywords: animal, species, buck, doe, turkey, hog, coyote, more, deer
 synonyms: turkey forecast, see hogs, switch to doe, other animals, only bucks, change species
 section: The forecast
 order: 20
-image: web-today.webp
+image: web-report-phone.webp
 disclaimers: forecast-limits
 ---
-1. Click **All deer**, **Buck** or **Doe** under the tabs, or
-2. open **More…** and pick another animal (whatever your cameras have seen).
+1. Open **This week**.
+2. Open the **Animal** list near the top and pick one: **Any deer**, **Buck**, **Doe**, or another animal your cameras have
+   seen enough of.
 
-![The animal buttons All deer, Buck (chosen), Doe and More, and under them today's bar](../images/web-today.webp)
+![This week on a phone: the Cameras list, the Animal list under it with Any deer picked, then When deer are moving and Deer times, last 14 days](../images/web-report-phone.webp)
 
-- The whole page follows the animal: the forecast, the season log colors, the patterns.
+- **This week** follows the animal: the morning and evening counts, the 14 days and an opened day's hours.
+- The **Season log** has its own buttons under **Animals spotted**, the **Gallery** has its own **Animals** list, and
+  **Patterns** shows every animal at once.
 - Every deer is just "deer" until you [teach it bucks and does](teach-it-bucks-and-does.md).
 
 <details>

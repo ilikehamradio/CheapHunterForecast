@@ -17,7 +17,7 @@ suggestion in brackets:
 <details>
 <summary>Photos in the cloud?</summary>
 
-Press Enter anyway: you connect cloud storage later in the web app, with no terminal.
+Press Enter anyway: you connect cloud storage later on the web page, with no terminal.
 </details>
 
 <!-- nav-bottom -->

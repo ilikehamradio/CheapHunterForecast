@@ -1,6 +1,6 @@
 ---
 title: Tell it which cameras watch the same spot
-summary: Cameras that look at the same ground count a deer once. The server works it out from each camera's location and facing; Same spot as in the Cameras card sets it by hand.
+summary: Cameras that look at the same ground count a deer once. The server works it out from where each camera is and which way it faces; Same spot as in the camera's form sets it by hand.
 keywords: same spot, same view, overlap, two cameras, double count, counted twice, view group, same land
 synonyms: two cameras same deer, cameras pointing at the same place, deer counted twice, cameras overlap, combine cameras, cameras on the same food plot
 section: Cameras and properties
@@ -14,24 +14,25 @@ one: their photos within the visit gap (10 minutes) are one visit, even when the
 properties (in a view with both), and the time they were running counts once. Each property still has its own
 forecast.
 
-**From the map (the usual way).** Give each camera its **Location** and **Facing** (and the **Field of view** and
-**Sees up to**, if they differ from the usual 50 degrees and 30 m) ([how](set-camera-facing-and-field-of-view.md)).
-The server works out which cameras' view cones overlap, and the top of the **Cameras** card lists them, for
-example "Creek crossing and Meadow (from the map)".
+**From the map (the usual way).** Give each camera its place under **Where it is** and its direction under **It faces**
+(and **How wide it sees** and **How far it sees**, if they differ from the usual 50 degrees and 30 m)
+([how](set-camera-facing-and-field-of-view.md)). The server works out which cameras' views overlap.
+**Cameras that count as one**, lower on the same page, lists them, for example "Creek crossing and Meadow watch the same
+spot".
 
-**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick under **Same spot as**, and click
+**By hand.** Tap the camera in **Settings → Cameras & properties → Cameras**, pick under **Same spot as**, and tap
 **Save**:
 
 - **Work it out from the map:** the server decides (the starting setting).
-- **No other camera:** counted on its own, whatever the map says.
+- **No other camera (count it on its own):** counted on its own, whatever the map says.
 - **These cameras:** check every camera that covers the same area, one or more. They all become one group with this
   camera, and each one's form shows the same group. Clear a check to take that camera out; the others stay together.
-  A camera that's in another group already brings that group along: a line says which cameras join too, before you
-  save. Cameras on another property can be checked as well (each property keeps its own forecast).
+  A camera that's in another group already brings that group along. Cameras on another property can be checked as well
+  (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, two of them checked](../images/settings-camera-views.webp)
+![Same spot as in a camera's form: Work it out from the map is picked, with No other camera and These cameras under it](../images/settings-camera-views.webp)
 
-- A setting by hand always wins over the map. Under the box, a line says what's set now and why.
+- A setting by hand always wins over the map.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
 - In the CheapHunter app, a linked camera spot shows **Same spot as** and **Sees up to** too, with the same choices
   ([link a map spot](link-a-map-spot-to-a-camera.md)).

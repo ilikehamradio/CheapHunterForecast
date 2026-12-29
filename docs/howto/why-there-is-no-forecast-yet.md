@@ -11,14 +11,13 @@ disclaimers: forecast-limits
 1. **"No % yet"**: a camera has to run through the morning or evening hours on at least 7 days before they're counted.
    Keep the cameras running. **"No %: the newest photo is from …"** means your photos are over 4 weeks old: pull your
    cards.
-   **"Not enough … visits"** (an older server or a new animal): that animal needs about a dozen visits first.
-   **"No forecast yet: it needs photos first"**: [add photos](upload-photos.md). **"No forecast yet: your photos
-   haven't been checked for animals yet"**: [download the models](download-the-detection-models.md), or wait while
-   they work.
-2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
-   both in **Settings → Location & time** ([how](set-the-location-and-time-zone.md)).
-3. **No Buck or Doe forecast** at all: every deer is just "deer" until you
+   **"Not enough visits on camera yet"**: an animal needs about a dozen visits first.
+2. **"The server hasn't processed any photos yet"**: [add photos](upload-photos.md), or
+   [download the models](download-the-detection-models.md) if **Settings** says so under **Needs a look**.
+3. **No weather on the days**, or **"Your cameras need a location"** at the top: the location isn't set, or the weather
+   forecast is turned off. Fix both in **Settings → Location & time** ([how](set-the-location-and-time-zone.md)).
+4. **No Buck or Doe** in the **Animal** list: every deer is just "deer" until you
    [teach it bucks and does](teach-it-bucks-and-does.md).
-4. **Photos still waiting**: the models are still working, or [aren't installed](download-the-detection-models.md).
+5. **Photos still waiting** (**Waiting to be checked** in **Settings → Status**): the models are still working, or [aren't installed](download-the-detection-models.md).
 
-![A new server's report: Getting started with photos added and a Download models button, Newest photo none yet, and the start of This week, with no forecast yet](../images/web-new-server.webp)
+![This week on a server without photos yet: the server hasn't processed any photos yet, tap the menu at the top right, then Upload photos to send some, or Server to connect the place they are in](../images/web-new-server.webp)

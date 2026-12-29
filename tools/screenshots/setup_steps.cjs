@@ -3,12 +3,13 @@
 "use strict";
 
 const DRIVE_TITLE = "Use an external drive for photos";
-const PHOTOS_WAIT = 300000;   // what the wizard's own photo check allows (setup.js: timeout: 300e3)
+const SETUP = '[data-test="setup"]';
+const PHOTOS_WAIT = 300000;   // what the wizard's own photo check allows (CheapHunter src/server/setup.ts)
 
 // The wizard asks about an external drive only on a Raspberry Pi or with a drive at /drive, and then counts one
 // more step ("Step 5 of 8"). The guides show the seven steps every server has, so the shots always take that
 // path, whatever computer the script runs on: the wizard's info answer is changed, inside the browser, to "not a
-// Raspberry Pi, no drive". (The drive step's own picture, setup-storage, comes from storage.sh.)
+// Raspberry Pi, no drive". (The drive step's own picture, setup-storage, comes from storage.cjs.)
 function withoutDriveStep(info) {
   return { ...info, hardware: { ...(info.hardware || {}), is_pi: false }, drive_present: false };
 }
@@ -18,9 +19,9 @@ function withoutDriveStep(info) {
 // says what was on screen. The drive question never belongs in these shots (withoutDriveStep): if it shows up
 // anyway, the run stops at once instead of saving pictures that count eight steps.
 async function toPhotos(page, ready, { timeout = PHOTOS_WAIT } = {}) {
-  const drive = page.locator(`#setup h2:text-is('${DRIVE_TITLE}')`);
+  const drive = page.locator(`${SETUP} h1:text-is('${DRIVE_TITLE}')`);
   const photos = page.locator(ready);
-  const onScreen = () => page.locator("#setup").innerText().catch(() => "");
+  const onScreen = () => page.locator(SETUP).innerText().catch(() => "");
   try {
     await drive.or(photos).first().waitFor({ timeout });
   } catch (e) {
@@ -38,4 +39,15 @@ function withExampleAddress(info) {
   return { ...info, home_addresses: [HOME], public_url: info.public_url || `http://${HOME}` };
 }
 
-module.exports = { DRIVE_TITLE, PHOTOS_WAIT, HOME, withoutDriveStep, withExampleAddress, toPhotos };
+// From the setup link to the external-drive question of a Raspberry Pi, for its own picture
+async function toDrive(page, T) {
+  await page.locator(T("setup-claim")).click();
+  await page.locator(T("setup-spot")).fill("33.30, -108.45");
+  await page.locator(T("setup-next")).click();
+  await page.locator(T("setup-zone")).or(page.locator(T("setup-zone-fixed"))).first().waitFor();
+  await page.locator(T("setup-next")).click();
+  await page.locator(T("setup-phone-later")).click();
+  await page.locator(T("setup-nodrive")).waitFor();
+}
+
+module.exports = { SETUP, toDrive, DRIVE_TITLE, PHOTOS_WAIT, HOME, withoutDriveStep, withExampleAddress, toPhotos };

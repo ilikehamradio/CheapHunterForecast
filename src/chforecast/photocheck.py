@@ -247,7 +247,7 @@ class Checker:
             listing, listed_at, max_id, sid = self._listing, self._listed[1], self._listed[2], self._listed[4]
             tidy = getattr(service, "tidy", None)
             if tidy is not None and tidy.touched(sid, getattr(self, "_list_mono", 0.0)):
-                raise NotReady("photos were moved inside this storage since it was checked (Folders & cameras): "
+                raise NotReady("photos were moved inside this storage since it was checked (Folders and cameras): "
                                "check the storage again first")
             self.s.update(state="syncing", error=None, sync=None)
         self._job = self.jobs.begin("sync", "Syncing photos with storage", None)

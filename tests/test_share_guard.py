@@ -3,7 +3,6 @@ fails here (deny by default). The server enforces all of it; the web app's share
 what the server would refuse anyway."""
 import io
 from datetime import datetime
-import json
 import re
 
 import pytest
@@ -311,61 +310,11 @@ def test_a_moved_away_key_gets_no_season(world):
     assert s["week"] == {} and s["feeders"] == {} and "north" not in text
 
 
-def test_the_guest_page_calls_only_share_routes():
-    # The shared view is app.js in guest mode, with guest.js's one fetch (the key in a header, never a cookie or
-    # URL). In guest mode, app.js asks only for share routes: season, forecast (with the Forecast scope), and with
-    # photos the two image routes, as blobs. guest.js asks only for whoami.
-    from chforecast.web import WEB_DIR
-    js, app = (WEB_DIR / "guest.js").read_text(), (WEB_DIR / "app.js").read_text()
-    assert js.count("fetch(") == 1 and "fetch(url" in js and 'credentials: "omit"' in js
-    assert set(re.findall(r'\bget\("([^"]+)"', js)) == {"api/v1/whoami"}
-    guest = app[app.index("async function guestReload"):app.index("async function startGuest")]
-    called = set(re.findall(r'api\("([^"?]+)', guest))
-    assert called == {"web/api/season", "api/v1/forecast"}, called
-    assert {("GET", "/" + c) for c in called} <= set(access.SHARE_ROUTES)
-    assert 'can("forecast") ? api("api/v1/forecast' in guest
-    # every other api() call in app.js is the owner's: guest mode refuses anything but a GET, and its pages that
-    # would call them (Settings, Teach, the Cameras table, status) aren't in its DOM
-    assert 'if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only")' in app
-    for gone in ('"view-settings", "view-teach"', 'cameras: "places"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"]',
-                 'if (can("gallery")) guestGallery(); else { drop($("view-gallery"));'):
-        assert gone in app
-    assert "if (GUEST) return guestReload(q);" in app and 'if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }' in app
-    # photos as blobs through guest.js (never the key in a URL), only behind the photos scope
-    assert "createObjectURL" in js and "revokeObjectURL" in js and "?key=" not in js and "?key=" not in app
-    assert "const src = im.dataset.gsrc;" in app and "GUEST.blob(src)" in app and "if (GUEST) GUEST.blob(url)" in app
-    assert 'photos: "photos"' in app and 'bucks: "activity"' not in app   # buck photos live in Photos, behind the photos scope (U3)
-    assert 'if (!$("photos")) return; // a shared view without photos' in app and 'gallery("buck", "Buck visits"' in app
-    # uploading photos is the owner's alone: no Upload button in the shared view, and no upload route for a share key
-    assert '(GUEST ? "" : \'<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos' in app
-    assert not any("upload" in path for _, path in access.SHARE_ROUTES)
-    for bad in ("/info", "share-keys", "api/v1/status", "admin/", "chf_token", "web/api/config"):
-        assert bad not in js and bad not in guest, bad
     # the state-law notices, word for word; the regulations note is on the page itself
-    assert access.ACTIVITY_NOTICE in js and access.PHOTOS_NOTICE in js and access.SAVE_NOTICE in js and "not legal advice" in js
-    page = (WEB_DIR / "index.html").read_text()
-    assert "check your state’s regulations" in page.replace("\n  ", " ")
 
 
-def test_the_guest_page_never_polls():
-    # like the app's activity screen: fetched when opened or reloaded, never in the background (no live sightings).
-    # The owner's 60 s status timer is never started in guest mode, and stopped if it was.
-    from chforecast.web import WEB_DIR
-    js, app = (WEB_DIR / "guest.js").read_text(), (WEB_DIR / "app.js").read_text()
-    assert "setInterval" not in js and "setTimeout" not in js and "EventSource" not in js
-    guest = app[app.index("async function guestReload"):app.index("// a new server shows the setup wizard")]
-    assert "setInterval" not in guest and "setTimeout" not in guest and "clearInterval(timer)" in guest
-    # the owner's Add another device code (Settings, admin only): a countdown and a check that the code was used, only
-    # while a code shows, stopped when the card goes away
-    dev = app[app.index("// Add another device (devices.py)"):app.index("// share keys: read-only keys")]
-    assert dev.count("setInterval(") == 2 and dev.count("return stopDevCode()") == 2
-    rest = app.replace(dev, "")
-    assert rest.count("setInterval(") == 1 and "EventSource" not in app and "WebSocket" not in app
-    # the can't-reach-the-server retries (every 30 s while it's down) are the owner's only
-    net = app[app.index("function netChange(up) {"):]
-    assert net.index('if (GUEST || $("app").hidden) return;') < net.index("setTimeout(")
-    # the owner's start() (with the timer) runs only when no share key is remembered
-    assert "if (window.chfGuest && window.chfGuest.resume(startGuest" in app
+def test_uploading_photos_is_the_owners_alone():
+    assert not any("upload" in path for _, path in access.SHARE_ROUTES)
 
 
 # ---------------------------------------------------------------------------------------------- photos, opt-in
@@ -721,12 +670,6 @@ def test_no_share_key_can_upload(world, service, who):
     assert r.json()["result"] == "added"
 
 
-def test_the_guest_page_has_no_upload():
-    from chforecast.web import WEB_DIR
-    js = (WEB_DIR / "guest.js").read_text()
-    assert "upload" not in js.lower()
-
-
 def jpeg_bytes():
     buf, ex = io.BytesIO(), Image.Exif()
     ex[306] = "2026:10:03 06:41:12"                      # (a photo without a date isn't saved)
@@ -806,10 +749,10 @@ def test_no_page_loads_anything_from_outside(world):
     for f in sorted(web.WEB_DIR.iterdir()):
         if f.is_file():
             pages["/static/" + f.name] = client.get("/static/" + f.name)
-    assert "/static/app.js" in pages and "/static/app.css" in pages and "/static/index.html" in pages
+    assert "/static/howto.json" in pages and "/static/howto-search.js" in pages
     for path, r in pages.items():
         assert r.status_code < 500, path
-        if path.endswith((".ico",)):
+        if path.endswith((".ico", "howto.json")):
             continue
         assert _outside(r.text) == [], (path, _outside(r.text))
     assert _outside(appsignin.EXPIRED_HTML) == []

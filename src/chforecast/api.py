@@ -31,7 +31,7 @@ from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, gallery_web, hashfill, nextui, odds, pairing, pipeline, rut,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, gallery_web, hashfill, odds, pages, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -298,8 +298,8 @@ class Compress:
     def wanted(self, scope) -> bool:
         path = scope.get("path", "")
         return (scope["type"] == "http" and scope.get("method") in ("GET", "HEAD")
-                and (path in self.PATHS or path in ("/", "/old", "/howto", "/next/")
-                     or ((path.startswith("/static/") or path.startswith("/next/")) and path.endswith(self.FILES))))
+                and (path in self.PATHS or (pages.is_page(path) and not path.startswith("/assets/"))
+                     or (path.startswith(("/static/", "/assets/")) and path.endswith(self.FILES))))
 
     async def __call__(self, scope, receive, send):
         if self.wanted(scope):
@@ -565,8 +565,7 @@ class PeerRecorder:
         return await self.app(scope, receive, send)
 
 
-SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim", "/favicon.ico",
-              "/howto")
+SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim", "/favicon.ico")
 SETUP_REQUIRED = ("This server isn't set up yet. Open the setup link from the server's log or installer "
                   "(it looks like https://your-server/setup?code=XXX-XXX-XXX), or open /setup from your home network.")
 
@@ -581,8 +580,8 @@ class SetupGate:
         if scope["type"] != "http" or self.fr.claimed():
             return await self.app(scope, receive, send)
         path = scope["path"]
-        # the new pages (nextui.py) are static files too: they read /web/api/setup/status and open /setup themselves
-        if path in SETUP_OPEN or path.startswith("/static/") or path == nextui.PREFIX or path.startswith(nextui.PREFIX + "/"):
+        # the pages (pages.py) are static files too: they read /web/api/setup/status and open /setup themselves
+        if path in SETUP_OPEN or path.startswith("/static/") or (path != "/" and pages.is_page(path)):
             return await self.app(scope, receive, send)
         if path == "/" and scope["method"] in ("GET", "HEAD"):
             q = scope.get("query_string", b"").decode("latin1")
@@ -733,7 +732,7 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/health")
     def health():
-        return {"ok": True, "version": __version__, "api_version": API_VERSION, "ui_build": nextui.build(), "run": admin_web.RUN}
+        return {"ok": True, "version": __version__, "api_version": API_VERSION, "ui_build": pages.build(), "run": admin_web.RUN}
 
     @app.get(v1 + "/whoami")
     def whoami(p: access.Principal = Depends(principal)):
@@ -1381,7 +1380,7 @@ def create_app(service) -> FastAPI:
     # Add another device (devices.py): the new device swaps the owner's one-time pairing code for its own device key
     @app.post(v1 + "/pair/redeem")
     def pair_redeem(body: Redeem, request: Request):
-        """Swap a pairing code (Settings → Connect your phone → Add another device; once, within 10 minutes) for this
+        """Swap a pairing code (Settings → Connect your phone → Connect a phone or tablet; once, within 10 minutes) for this
         device's own admin key. No token needed. Wrong codes are limited for the whole server (429 past that)."""
         no_store = {"Cache-Control": "no-store"}
         try:
@@ -1446,45 +1445,9 @@ def create_app(service) -> FastAPI:
     app.include_router(upload_web.router(service, admin))
     app.include_router(setup_web.router(service, admin, fr))
 
-    def to_next(request: Request, path: str) -> Response:
-        """On to the same place in the new pages, keeping what the address asked for (a setup code, a view)."""
-        q = request.url.query
-        return Response(status_code=307, headers={"Location": nextui.PREFIX + path + ("?" + q if q else ""),
-                                                  "Cache-Control": "no-store"})
-
-    @app.get(firstrun.SETUP_PATH, include_in_schema=False)
-    def setup_page(request: Request):
-        # the setup link from the installer or the log follows the same switch as / (below): the older setup page
-        # unless NEW_PAGES is on and this build has the new pages. /setup?old=1 is always the older one, and
-        # /next/setup always the new one
-        if service.settings.new_pages and nextui.installed() and "old" not in request.query_params:
-            return to_next(request, firstrun.SETUP_PATH)
-        return web.index_html()
-
-    @app.get("/", include_in_schema=False)
-    def index(request: Request):
-        # the owner's switch (Settings → Advanced → "Open the new pages first", NEW_PAGES): the server's address
-        # opens the new pages; the older ones stay at /old. Off by default; never on a build without the new pages
-        if service.settings.new_pages and nextui.installed():
-            return to_next(request, "/")
-        return web.index_html()
-
-    @app.get("/old", include_in_schema=False)
-    def old_index():
-        """The older pages, whatever the switch says (the one link back from the new pages' Settings)."""
-        return web.index_html()
-
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon(request: Request):
         return web_file(request, web.WEB_DIR / "favicon.ico", "public, max-age=86400", "image/x-icon")
-
-    @app.get("/howto", include_in_schema=False)
-    def howto(request: Request):
-        # the How-to page: the user guide's how-tos, searchable, from this server (static/howto.json). While
-        # the server's address opens the new pages, so does this one ("howto#slug" keeps its place there)
-        if service.settings.new_pages and nextui.installed():
-            return to_next(request, "/howto")
-        return web_file(request, web.WEB_DIR / "howto.html", "no-cache", "text/html")
 
     @app.get("/static/howto/{name}", include_in_schema=False)
     def howto_picture(name: str, request: Request):
@@ -1500,5 +1463,5 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404)
         return web_file(request, f, "no-cache")
 
-    nextui.register(app, web_file)     # the new pages under /next/ (the CheapHunter app, served from here)
+    pages.register(app, web_file)      # the web pages, at / (the CheapHunter app, served from here)
     return app

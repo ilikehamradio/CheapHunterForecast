@@ -11,7 +11,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import cli, db, firstrun, pairing
+from chforecast import cli, db, firstrun, pages, pairing
 from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.service import Service
@@ -20,12 +20,9 @@ from tests.conftest import FakeClassifier, FakeDetector, api_routes
 # what a container on a Docker bridge network sees: its own network, and the host as gateway
 DOCKER = firstrun.NetInfo(hops=[ipaddress.ip_network("172.18.0.0/16")], gateways={ipaddress.ip_address("172.18.0.1")})
 LAN = ("192.168.50.20", 50000)
-OPEN = {("GET", "/api/v1/health"), ("GET", "/setup"), ("GET", "/web/api/setup/status"),
-        ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}"),
-        ("GET", "/favicon.ico"),          # a plain icon, no data
-        ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages: no data
-        # the new pages (nextui.py): static files that open /setup themselves
-        ("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}")}
+OPEN = {("GET", "/api/v1/health"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim"),
+        ("GET", "/static/{name}"), ("GET", "/favicon.ico"), ("GET", "/static/howto/{name}"),   # an icon, the how-tos: no data
+        *(pages.ROUTES - {("GET", "/")})}      # the web pages: static files that open /setup themselves
 
 
 @pytest.fixture
@@ -70,8 +67,6 @@ def test_unclaimed_server_answers_only_setup(svc):
     assert c.get("/api/v1/status", headers={"X-API-Token": "anything"}).status_code == 503
     assert c.get("/api/openapi.json").status_code == 503
     assert c.get("/api/v1/health").status_code == 200
-    assert c.get("/setup").status_code == 200 and "static/setup.js" in c.get("/setup").text
-    assert c.get("/static/setup.js").status_code == 200
     assert c.get("/?code=ABC-DEF-GHJ", follow_redirects=False).headers["location"] == "/setup?code=ABC-DEF-GHJ"
     assert not pairing.token_path(svc.settings.data_dir).exists()
 
@@ -313,7 +308,7 @@ def test_existing_install_behaves_as_before(tmp_path, source):
     sv = Service(s, detector=FakeDetector(), classifier=FakeClassifier(), source=source)
     c = TestClient(create_app(sv))
     assert c.get("/api/v1/status").status_code == 401                         # normal auth, no setup gate
-    assert c.get("/", follow_redirects=False).status_code == 200
+    assert c.get("/", follow_redirects=False).status_code != 307              # no setup: the pages (or that they're missing)
     tok = pairing.get_token(s)                                                # made on first use, as before
     assert c.get("/api/v1/status", headers={"X-API-Token": tok}).status_code == 200
     assert c.post("/web/api/setup/claim", json={}).status_code == 409
@@ -438,8 +433,6 @@ def test_setup_info_lists_this_computers_home_addresses(svc, monkeypatch):
 
 def test_setup_wizard_points_cloud_users_to_the_guide():
     from pathlib import Path
-    js = (Path(__file__).resolve().parents[1] / "src/chforecast/webapp/setup.js").read_text()
-    assert "Photos from cloud storage" in js and "docs/setup-guide.md" in js and "Settings → Photos → Photo source" in js
     guide = (Path(__file__).resolve().parents[1] / "docs/setup-guide.md").read_text()
     assert "### Photos from cloud storage" in guide        # the heading the wizard names
 

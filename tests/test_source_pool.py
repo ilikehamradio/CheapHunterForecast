@@ -383,8 +383,6 @@ def test_favicon(tmp_path):
     r = c.get("/favicon.ico")
     assert r.status_code == 200 and r.headers["content-type"] == "image/x-icon" and r.content[:4] == b"\0\0\1\0"
     assert c.get("/static/favicon.svg").status_code == 200
-    html = c.get("/").text
-    assert 'rel="icon" href="static/favicon.svg"' in html and 'href="static/favicon.ico"' in html
 
 
 # --------------------------------------------------------------------------- live: rclone serve over SFTP

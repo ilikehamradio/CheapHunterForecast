@@ -16,5 +16,5 @@ DeerCam.db
 bucks.json
 .coverage
 
-# the new pages, built from the CheapHunter app (scripts/build-next-ui.sh)
+# the web pages, built from the CheapHunter app (tools/build_pages.sh)
 src/chforecast/webui/

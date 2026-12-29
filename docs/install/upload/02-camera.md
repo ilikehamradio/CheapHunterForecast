@@ -8,7 +8,8 @@ Under **Which camera are they from?** pick the camera, or **New camera…** and 
 `North feeder`). One upload is one camera: do each camera's photos on their own.
 
 **What you'll see:** **Pick a camera…**, or your default camera if you
-[set one](../../howto/rename-a-camera.md). With one camera, it's picked for you.
+[set one](../../howto/rename-a-camera.md). With one camera, it's picked for you. **Make this the default** picks the same
+camera next time too.
 
 <details>
 <summary>Names</summary>

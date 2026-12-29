@@ -18,11 +18,11 @@ new version. Your `.env`, settings, photos and results are kept.
    sudo docker compose up -d
    ```
 
-3. Reload the web app. **Settings → Status** shows the new version.
+3. Reload the web page. **Settings → Status → This server** shows the new version.
 
 **What you'll see:** the download, then the containers **Started** (or **Running**), as in [step 5](05-start.md).
 
-![The Updates card in Settings → Status: Check for new versions, and Version 0.1.30 is out (you have 0.1.29) with How to update and Release notes](../../images/settings-updates.webp)
+<img src="../../images/settings-updates.webp" width="420" alt="Settings → Status: the server's version, and under Updates, Check for new versions turned on, a line saying a newer version is out, How to update and Release notes">
 
 <details>
 <summary>If it doesn't work</summary>

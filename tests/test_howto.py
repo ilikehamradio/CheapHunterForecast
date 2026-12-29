@@ -26,32 +26,14 @@ def client(service):
 
 
 def test_howto_page_and_pictures_need_no_token(client):
-    r = client.get("/howto")
-    assert r.status_code == 200 and "static/howto-page.js" in r.text and 'aria-label="Search the how-tos"' in r.text
     data = client.get("/static/howto.json").json()
     assert len(data["howtos"]) > 50
     name = next(iter(data["images"])).rsplit(".", 1)[0] + ".webp"
     r = client.get("/static/howto/" + name)
     assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
-    for bad in ("/static/howto/..%2Fapp.js", "/static/howto/nope.webp", "/static/howto/.hidden.webp", "/static/howto/x.js"):
+    for bad in ("/static/howto/..%2Fhowto-search.js", "/static/howto/nope.webp", "/static/howto/.hidden.webp", "/static/howto/x.js"):
         assert client.get(bad).status_code == 404
     assert client.get("/static/howto-search.js").status_code == 200
-
-
-def test_banner_and_sign_in_link_to_howto_and_the_guide(client):
-    page = client.get("/").text
-    assert re.search(r'<a href="howto" data-test="howto-link">How to</a>', page)
-    # the sign-in (F19): Lost your key? and Help, both How-to pages on this server (they work without internet)
-    assert re.search(r'<a href="howto" data-test="login-howto-link">Help</a>', page)
-    assert re.search(r'<a href="howto#find-a-lost-admin-token" data-test="login-lost-key">Lost your key\?</a>', page)
-    for where in ("guide-link",):
-        a = re.search(r'<a href="([^"]+)"([^>]*) data-test="' + where + '">User guide</a>', page)
-        assert a and a.group(1) == SITE_GUIDE
-        assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)
-    howto = client.get("/howto").text
-    a = re.search(r'<a href="([^"]+)"([^>]*) id="guide">User guide</a>', howto)
-    assert a and a.group(1) == SITE_GUIDE and 'rel="noopener noreferrer"' in a.group(2)
-    assert GUIDE not in page and GUIDE not in howto      # GitHub's copy only as the fallback in Settings → Help
 
 
 def test_bundle_matches_the_pictures_it_names():
@@ -70,10 +52,6 @@ def test_bundle_matches_the_pictures_it_names():
     for h in data["howtos"]:
         for a in re.findall(r'<a href="https?://[^"]+"([^>]*)>', h["html"]):
             assert 'rel="noopener noreferrer"' in a, h["slug"]
-
-
-def test_page_style_is_the_docs_site_style():
-    assert (WEB / "howto-page.css").read_text() == (ROOT / "tools/docs/site.css").read_text()
 
 
 @pytest.mark.skipif(not NODE, reason="needs Node.js")
@@ -116,7 +94,6 @@ def test_search_finds_what_a_hunter_types(tmp_path):
     assert json.loads(r.stdout) == {"zzqx wwvy": []}
 
 
-
 @pytest.mark.skipif(not NODE, reason="needs Node.js")
 def test_search_puts_a_title_with_every_query_word_first(tmp_path):
     # the same rule as the CheapHunter app's copy (src/lib/howtoSearch.js): every query word in the title is +20, so
@@ -138,48 +115,14 @@ def test_search_puts_a_title_with_every_query_word_first(tmp_path):
     assert "if (qs.every((q) => doc.fields.title.includes(q))) score += 20;" in src
 
 
-APP = (WEB / "app.js").read_text()
 CONFIG = (ROOT / "tools/docs/config.mjs").read_text()
-
-
-def test_settings_has_a_help_section_with_the_how_tos_and_the_guide():
-    # Settings → Help: the How to page on this server, and the user guide on the help website with GitHub as the fallback
-    assert '["help", "Help"]' in APP and 'setSection("help"' in APP
-    site = re.search(r"siteUrl: '([^']+)'", CONFIG).group(1)
-    github = re.search(r"guideUrl: '([^']+)'", CONFIG).group(1)
-    assert f'const GUIDE_SITE = "{site}user-guide.html";' in APP
-    assert f'const GUIDE_GITHUB = "{github}";' in APP and github == GUIDE
-    card = re.search(r"const HELP_CARD = (.*?);\n", APP, re.S).group(1)
-    assert '<a href="howto" data-test="settings-howto-link">' in card
-    for where, url in (("settings-guide-link", "GUIDE_SITE"), ("settings-guide-github-link", "GUIDE_GITHUB")):
-        a = re.search(r"""<a href="' \+ (\w+) \+ '"([^>]*) data-test="%s">""" % where, card)
-        assert a and a.group(1) == url, where
-        assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)
-    assert 'CFG.new_pages ? ' in card and 'href="next/"' in card          # only when this build has the new pages
-    assert "help-website" not in card and "http://" not in card
-
-
-def test_help_section_is_never_shown_to_a_share_key():
-    # the shared view takes Settings (and so its Help section) out of the page altogether
-    guest = re.search(r"async function startGuest\(g\) \{(.*?)\n\}", APP, re.S).group(1)
-    assert '["view-settings", "view-teach"].forEach(id => drop($(id)))' in guest
-    assert 'nav.tabs a[data-view="settings"]' in guest
-    assert APP.index("const HELP_CARD") < APP.index("function renderSettings()")
-    assert APP.count("HELP_CARD") == 2          # defined, and used only in renderSettings
-    render = re.search(r"function renderSettings\(\) \{(.*?)\n\}", APP, re.S).group(1)
-    assert "HELP_CARD" in render
 
 
 TOOLS = Path.home() / ".cache" / "chforecast-screenshots"     # Playwright from tools/screenshots (shoot.sh)
 
 
-def test_pictures_open_full_screen_to_zoom(client):
-    # the How-to page and the help website share one picture zoom (tools/docs/zoom.js) and its style (site.css)
-    assert (WEB / "howto-zoom.js").read_text() == (ROOT / "tools/docs/zoom.js").read_text()
-    page = client.get("/howto").text
-    assert '<script src="static/howto-zoom.js" defer></script>' in page
-    r = client.get("/static/howto-zoom.js")
-    assert r.status_code == 200 and "chfZoom" in r.text
+def test_pictures_open_full_screen_to_zoom():
+    # the help website's picture zoom (tools/docs/zoom.js) and its style (site.css)
     css = (ROOT / "tools/docs/site.css").read_text()
     assert ".zoombox {" in css and "touch-action: none" in css and ".zoomx" in css
     js = (ROOT / "tools/docs/zoom.js").read_text()

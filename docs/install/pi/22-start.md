@@ -16,7 +16,7 @@ docker compose --profile sdcard up -d
 <summary>What is <code>--profile sdcard</code>?</summary>
 
 It also starts the small helper that copies trail-camera SD cards by itself when you plug them in (you turn that
-on later in Settings). Leave `--profile sdcard` out if you never want it. What the helper may and may not do:
+on later in **Settings → Photos**). Leave `--profile sdcard` out if you never want it. What the helper may and may not do:
 [SD-card import](../../setup-guide.md#sd-card-import).
 </details>
 

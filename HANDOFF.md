@@ -227,7 +227,7 @@ Random deer-only labels (3 seeds) for comparison, pairwise buck vs doe: 50: 0.69
 800: 0.85 (C=16 adds 1-2 points; kept at 4 to mirror the export recipe). The private classifier (about 3,000 deer
 labels) gets 0.89 pairwise. The UI says "train when you have at least 30 bucks and 30 does" (`RECOMMEND_PER_CLASS`).
 
-Screenshots `docs/images/web-teach-*.webp` come from `tools/screenshots/teach.sh` (made-up cartoon crops and
+Screenshots `docs/images/web-teach-*.webp` come from `tools/screenshots/shoot.sh` (made-up
 embeddings, `teach_demo.py`).
 
 ## BioCLIP 2 (2026-12-24, branch `feat/bioclip2`)

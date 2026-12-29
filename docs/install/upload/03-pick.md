@@ -4,11 +4,11 @@
 
 # Pick the photos
 
-- **Computer:** **Choose photos** (select several), **Choose a folder** (a whole SD card's folder), or drag photos
-  or a folder onto the box.
-- **Phone:** **Choose photos** opens your phone's file picker: select as many as you like.
+1. Tap **Choose photos (one or many)** and select as many as you like. A whole SD card? Open the folder with its
+   photos (often in `DCIM`) and select them all.
+2. Tap **Upload … photos**.
 
-Then press **Upload N photos**.
+<img src="../../images/settings-upload-picked.webp" width="320" alt="Upload photos with the camera Creek crossing picked, Make this the default, 6 photos picked, and the button Upload 6 photos">
 
 **What you'll see:** how many photos you picked, and how many files were left out because they aren't photos
 (videos, text files) or are too big.

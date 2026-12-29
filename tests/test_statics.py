@@ -2,12 +2,9 @@
 camera and left out of new photos, older photos are only cleared after the owner looked, and an animal at that very
 spot always counts."""
 import json
-import shutil
-import subprocess
 import threading
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -666,85 +663,6 @@ def test_deer_that_feed_in_one_spot_are_no_repeat(svc, shots):
 
 
 # ------------------------------------------------------------------------------------ the web page (same.js)
-def test_only_photos_on_the_screen_are_picked_and_nothing_is_cleared_unseen():
-    if not shutil.which("node"):
-        pytest.skip("no node")
-    web = Path(statics.__file__).parent / "webapp"
-    js = ("global.window = {}; global.document = {}; require(" + json.dumps(str(web / "same.js")) + ");"
-          "const s = window.chfSame, l = [...Array(9)].map((_, i) => ({det_id: i, photo_id: i, ts: '2026-11-01T06:0' + i + ':00', sure: i < 8}));"
-          "const few = s.html({list: l, total: 9, all: false, picked: new Set([0, 1])}, true), all = s.html({list: l, total: 9, all: true, picked: new Set()}, false);"
-          "const bad = s.listHtml([{camera: 'a', name: '<b>x</b>', objects: [{object_id: 1, det_id: null, since: null, last: null, marked: 1, left_out: 0, more: 1, night: true, ended_at: null}]}]);"
-          "console.log(JSON.stringify([few, all, bad, s.listHtml([])]))")
-    few, every, bad, empty = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert few.count("samepick") == 6 and few.count(chr(34) + "btn sameopen") == 6 and "linkbtn" not in few and "Show all 9" in few and "Clear 2 photos" in few and "Not sure" not in few
-    assert every.count("samepick") == 9 and "Not sure about these" in every and "Pick photos to clear" in every
-    assert "disabled" in every and "sameopen" not in every
-    assert "<b>x</b>" not in bad and "1 photo may show it too. See it" in bad and "<img" not in bad and "null" not in bad
-    assert "Nothing yet" in empty
-    # its small picture opens the whole photo; a thing without one has nothing to open
-    assert "samepic" in bad and '<button type="button" class="samepic"' not in bad
-
-
-def test_a_things_small_picture_opens_the_whole_photo():
-    """same.js and teach.js large(): opens on the small picture, the whole one takes its place, a photo that can't be
-    opened is said there; closed by its button or by Back, the focus goes back, and the page's own Back isn't touched."""
-    if not shutil.which("node"):
-        pytest.skip("no node")
-    web = Path(statics.__file__).parent / "webapp"
-    js = r"""
-const vm = require("vm"), fs = require("fs"), log = [], pops = []; let made = [], box = null, steps = 0;
-const tip = {textContent: "how", setAttribute() {}}, pic = {src: ""};
-const w = {addEventListener: (k, f) => k === "popstate" && pops.push(f), chfToast: {}, chfZoom: {
-  open(from) { box = from; pic.src = from.src; }, close() { const b = box; box = null; if (b && b.isConnected) b.focus(); }}};
-const pop = () => { let stopped = false; pops.forEach(f => f({stopImmediatePropagation() { stopped = true; }})); return stopped; };
-const env = {window: w, document: {getElementById: () => null, querySelector: q => q.includes("zoomtip") ? tip : pic}, setTimeout: f => f(), Image: class { constructor() { made.push(this); } },
-  history: {pushState() { steps++; }, back() { steps--; log.push("pop stopped " + pop()); }}};
-const c = vm.createContext(env); vm.runInContext(fs.readFileSync(TEACH, "utf8"), c); vm.runInContext(fs.readFileSync(SAME, "utf8"), c);
-const back = {isConnected: true, focus() { log.push("focus"); }}, open = () => w.chfTeach.large("small", "whole", "The whole photo", back, "bad");
-open(); log.push([pic.src, tip.textContent, steps]); made[0].onload(); log.push([pic.src, tip.textContent]); w.chfZoom.close(); log.push(steps);
-open(); made[1].onerror(); log.push([pic.src, tip.textContent]); steps--; log.push("back stopped " + pop(), !!box, tip.textContent);
-made[1].onload(); log.push(pic.src, "page back stopped " + pop());
-log.push(w.chfSame.listHtml([{camera: "a", name: "x", objects: [{object_id: 1, det_id: 7, marked: 1, left_out: 0, more: 0}]}]).match(/<button[^>]*samepic[^>]*><img[^>]*>/)[0]);
-console.log(JSON.stringify(log));
-""".replace("TEACH", json.dumps(str(web / "teach.js"))).replace("SAME", json.dumps(str(web / "same.js")))
-    log = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert log[:5] == [["small", "Loading…", 1], ["whole", "how"], "focus", "pop stopped true", 0]
-    assert log[5:10] == [["small", "bad"], "focus", "back stopped true", False, "how"]
-    assert log[10:12] == ["small", "page back stopped false"]                 # a late answer changes nothing
-    assert 'aria-label="See the whole photo of thing 1"' in log[12] and "crop/7?view=small" in log[12]
-
-
-def test_the_page_asks_for_the_offer_behind_the_save():
-    """Ready after a while: shown. Another fix, the owner gone, a server that can't say, or never ready: nothing."""
-    if not shutil.which("node"):
-        pytest.skip("no node")
-    web = Path(statics.__file__).parent / "webapp"
-    js = """
-const vm = require("vm"), src = require("fs").readFileSync(FILE, "utf8");
-async function run(answers, saved, opts = {}) {
-  let now = 0, asks = 0, shown = 0;
-  const host = {isConnected: true, getClientRects: () => opts.hidden ? [] : [1], after() { shown++; }};
-  const el = {setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => []};
-  const w = {chfFix: {isOpen: () => false}, chfToast: {send: async () => { asks++; if (opts.on) opts.on(asks, w, host);
-    const a = answers[Math.min(asks, answers.length) - 1]; if (a === "fail") throw new Error("x"); return a; }}};
-  vm.runInNewContext(src, {window: w, document: {createElement: () => el}, Date: class extends Date { static now() { return now; } }, Set, Object, Promise,
-    setTimeout: (f, ms) => { now += ms; setImmediate(f); }});
-  await w.chfSame.offer(saved, host, {});
-  return [asks, shown];
-}
-const same = {total: 1, photos: [{det_id: 1, photo_id: 1, object_id: 1, ts: "2026-11-01T06:00:00", sure: true}]};
-const W = {state: "working"}, R = {state: "ready", same};
-(async () => console.log(JSON.stringify([
-  await run([W, W, R], {same_id: 5}), await run([W], {same_id: 5}), await run([{state: "none"}], {same_id: 5}),
-  await run(["fail"], {same_id: 5}), await run([], {same_id: null}), await run([], {}), await run([], {same}),
-  await run([W, R], {same_id: 5}, {on: (n, w) => n === 2 && w.chfSame.cancel()}),
-  await run([W, R], {same_id: 5}, {on: (n, w, h) => { if (n === 2) h.isConnected = false; }}),
-  await run([R], {same_id: 5}, {hidden: true})])))();
-""".replace("FILE", json.dumps(str(web / "same.js")))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out == [[3, 1], [20, 0], [1, 0], [1, 0], [0, 0], [0, 0], [0, 1], [2, 0], [2, 0], [0, 0]]
-    fix = (web / "fixanimal.js").read_text()
-    assert fix.index("window.chfSame.cancel()") < fix.index('send("api/v1/corrections"')
 
 
 # --------------------------------------------------------------------------- many things at once

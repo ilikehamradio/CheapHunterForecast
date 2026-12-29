@@ -27,7 +27,7 @@ WARNING = ("Home network only. Don't forward this port on your router or expose 
 # Keep photos (and uploads) on this server failed: what went wrong, that nothing changed, and what to do next
 LIBRARY_PROBLEM = ("The server couldn't make its own photo folder ({why}), so nothing was changed. Check that the "
                    "server's storage (its USB drive, or its own disk) has free space and can be written, then try "
-                   "again. Settings → Photos → Keep photos on this server shows the drive.")
+                   "again. Settings → Photos shows the drive.")
 
 
 class CameraPick(Body):

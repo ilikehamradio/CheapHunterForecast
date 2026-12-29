@@ -1,7 +1,7 @@
 # Demo photos
 
 Real trail-camera photos for the demo data (`tools/demo_db.py --fake --photos tools/screenshots/demo-photos`, which
-`shoot.sh` and `teach.sh` use): **trail-cam photos by the project author**, under
+`shoot.sh` uses): **trail-cam photos by the project author**, under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). How they were prepared (people-free, info bar cropped
 off, no metadata) is in [docs/media.md](../../../docs/media.md#demo-trail-camera-photos).
 

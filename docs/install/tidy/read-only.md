@@ -5,10 +5,11 @@
 Google Drive and OneDrive are connected **read-only**, a shared link is read-only, and a folder mounted into the
 server is only read. The offer says so and doesn't move anything.
 
+<img src="../../images/settings-folders-tidy-read-only.webp" width="420" alt="Loose photos found on Google Drive: the storage is connected read-only, so the server can't move these photos; pick the camera they're from instead, and Leave them where they are">
+
 Pick one:
 
-- **Pick their camera:** press **Pick their camera**, choose the camera in the **top folder** row and press **Save
-  changes**. They're read where they are.
+- **Pick their camera:** choose the camera in the row **Loose photos at the top** and tap **Save** at the bottom. They're read where they are.
 - **Move them yourself** into a camera folder (the Google Drive or OneDrive app, or your file manager). Photos the
   server had read keep their results.
 

@@ -1,17 +1,17 @@
 ---
 title: Share the forecast with a hunting buddy (share key)
-summary: Settings → Sharing & access → + Share with a buddy: type their name, check what they can see, pick the places, Make a key to send.
+summary: Settings → Share your forecast: type their name, check what they can see, pick the places, Make a key to send.
 keywords: share key, share, read-only, hunting buddy, partner, guest, forecast scope, new key, share with a buddy, which places
 synonyms: share with my buddy, let my friend see the forecast, give someone access, share with family, guest access, invite someone
 section: Sharing
 order: 10
-image: settings-share-keys.webp
+image: settings-new-share-form.webp
 disclaimers: secrets, activity-sharing, regs
 ---
 Your buddy gets a key that can only **look** at what you check. It can never reach settings, pairing or the admin
 pages, and it can't change anything.
 
-1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
+1. Open **Settings → Share your forecast**. The form is under **Share with a buddy**.
 2. Under **Buddy's name**, type a name, e.g. *Neighbor*. **Who are they? (optional)** is a short label only you see,
    e.g. *Hunting buddy*: tap one or type your own. It doesn't change what they can see.
 3. Leave **What kind of key?** on **Standard**. (**Privileged** is for [the property's
@@ -25,8 +25,11 @@ pages, and it can't change anything.
    properties or single cameras. A whole property covers every camera there, including ones you add later.
 5. Click **Make a key to send**, then [send it](send-a-share-key.md).
 
-![The share card: + Share with a buddy, the form open with Buddy's name, What can they see? with Best times to hunt and Which days animals came checked and the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send, and the keys below](../images/settings-share-keys.webp)
+![The Share with a buddy form: Buddy's name filled in, Who are they? (optional), What kind of key? on Standard, What can they see? with Best times to hunt and Which days animals came checked and Trail-camera photos off, the state-law note, Which places? All my places and Make a key to send](../images/settings-new-share-form.webp)
 
+![Your share keys: a row for each key with its name, its kind, what it can see and where, and when it was made and last used](../images/settings-share-keys.webp)
+
+- Every key you made is listed under **Your share keys**, on the same page.
 - A new key gets **Best times to hunt** only. Photos are never on until you check them (the first time on your server, after a short note).
 - The key is shown **once**: the server keeps only a scrambled copy (a hash). Lost it? [Make a new
   one](change-revoke-or-remake-a-share-key.md).

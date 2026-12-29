@@ -53,7 +53,7 @@ PLAIN_ERRORS = {"int_parsing": "should be a whole number", "int_from_float": "sh
 # the settings by the names their boxes have on the page, not the server's own ("Visit gap (min) should be 180 or less")
 FIELD_NAMES = {"poll_minutes": "Check for new photos every (min)", "visit_gap_minutes": "Visit gap (min)",
                "min_animal_conf": "Minimum animal confidence", "repeat_filter": "Ignore repeat detections",
-               "new_pages": "Open the new pages first", "photo_reads": "Photos read at once",
+               "photo_reads": "Photos read at once",
                "thumb_warmup": "Background thumbnails", "thumb_warmup_mb_s": "Background thumbnails speed (MB/s)",
                "recheck_below": "Which photos are checked again", "public_url": "Public address", "tz": "Time zone",
                "camera_clock": "Clock for new cameras", "weather_enabled": "Use the weather forecast",
@@ -131,7 +131,6 @@ class SettingsPatch(Body):
     min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
     recheck_below: float | None = Field(None, ge=0.3, le=1.0)
     repeat_filter: bool | None = None
-    new_pages: bool | None = None                              # / opens the new pages; the older ones stay at /old
     species_off: list[str] | None = Field(None, max_length=64)
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     weather_enabled: bool | None = None
@@ -360,7 +359,7 @@ def router(service, admin) -> APIRouter:
         name = link_name(spec)
         if name and not sharelink.ack_ok(service.link_ack(name)):
             raise HTTPException(400, "this photo source is a public share link: read and accept its warning in "
-                                     "Settings → Photos → Photo source first")
+                                     "Settings → Photos first")
 
     @r.put("/settings")
     def put_settings(body: SettingsPatch):
@@ -866,7 +865,7 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(409, "this remote is the current photo source: switch source first")
         used = [sid for sid, spec in service.storages.specs.items() if spec.startswith(f"rclone:{name}:")]
         if used and not current:
-            raise HTTPException(409, "a storage reads from this connection: remove it in Folders & cameras first")
+            raise HTTPException(409, "a storage reads from this connection: remove it in Folders and cameras first")
         try:
             rc.delete(name)
         except ConnectError as e:

@@ -1,6 +1,6 @@
 ---
 title: Fix a wrong animal
-summary: Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.
+summary: Tap Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.
 keywords: wrong animal, gallery, fix, correct, relabel, mislabeled, raccoon, doe, buck, no animal, not an animal, stump, tree stump, salt block, branch, squirrel, rabbit, person, undo, learn
 synonyms: it says raccoon but it's a deer, wrong label, fix the label, change the animal, that's not a raccoon, correct the ai, teach from a photo, nothing in the photo
 section: Season log and photos
@@ -8,12 +8,12 @@ order: 25
 image: web-fix-animal.webp
 disclaimers: privacy, forecast-limits
 ---
-1. Find the photo: in a **Season log** day, in **Photos**, opened [full size](look-at-a-photo-full-size.md), or open in the
+1. Find the photo: in the **Season log**, in **Settings → Photos** (under **Photos and help**), opened [full size](look-at-a-photo-full-size.md), or open in the
    [Gallery](look-through-all-your-photos.md).
-2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
+2. Tap **Wrong animal?** under it. A picker, **What is it really?**, opens in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is. A stump, a salt block, a branch or a shadow? **Not an animal**, the wide button at the top.
-   Else **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Turkey**, **Raccoon**, **Coyote**,
+   Else **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn (spotted)**, **Turkey**, **Raccoon**, **Coyote**,
    **Squirrel** or **Rabbit**. **More animals** opens the rest right there: every other animal, **Something else**,
    **Person** and **Vehicle**. The line above the buttons says exactly what changes: the animal in **this photo only**, or in
    **the whole visit**, with how many photos that is. A button is grayed out (**now**) only when all of that is that
@@ -22,43 +22,42 @@ disclaimers: privacy, forecast-limits
    then tap the same animal again.
 5. That's it: the picker closes by itself and the card shows the new animal at once, with **Checked by you** (a small
    spinner on the card until the server has saved it). It counts as that in the season log, the visits and the
-   forecast. Picked the wrong one? Click **Wrong animal?** again and tap the right one, as often as you like.
-   If the server is busy with a long job, the page keeps trying for a bit. If the save still fails, the card goes back
-   to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
+   forecast. Picked the wrong one? Tap **Wrong animal?** again and tap the right one, as often as you like.
+   If the save fails, the card goes back to what it showed and says **Not saved** and why. **Try again** sends the same
+   choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably buck, What to change with The whole visit picked and Only this photo beside it, a line saying what this changes, a wide Not an animal button, big buttons for Buck (now), Doe, Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](../images/web-fix-animal.webp)
+![The Season log on a phone with the Wrong animal? picker open under a deer's photo: What is it really?, It says: Probably deer, What to change with The whole visit picked and Only this photo beside it, a line saying it changes 3 photos, a wide Not an animal button, the first animal buttons, Buck and Doe, and Close](../images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Buck, with a green Checked by you badge and the Wrong animal? button](../images/web-fix-animal-saved.webp)
 
-- On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
+- On a visit's card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo. In the
   **Gallery** it's that photo too, unless you pick **The whole visit**.
-- **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Click the card,
-  go to the buck's photo ([look at a photo full size](look-at-a-photo-full-size.md)), click **Wrong animal?** and tap
+- **One buck among the does?** A visit of does can hold a photo of a buck the server took for a doe. Tap the card's photo,
+  go to the buck's photo ([look at a photo full size](look-at-a-photo-full-size.md)), tap **Wrong animal?** and then
   **Buck**. The card becomes **Buck + Doe**: the fix changes only that photo.
 - **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
   for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
   **Turkey**, and that bird counts with the others.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
   or **All of them**. Picking Buck changes only the buck in that visit.
-- **Every animal is there**, also one you unchecked in [Animals in your
+- **Every animal is there**, also one you turned off in [Animals in your
   area](choose-the-animals-in-your-area.md) or one the server can't tell apart yet (a dog, a cat). It counts under its
-  own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
+  own name, and nothing changes it back. The server still never picks an animal you turned off by itself.
 - **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The fix
   itself changes only what you fixed, not the photo right beside it. After every few fixes the server
   [trains itself](train-it-or-go-back-to-the-starter.md) again, keeps the new training unless it does worse on photos it
-  didn't train on, and checks your other photos with it in the background (a line at the top of the page, **Checking
-  your photos again with what you taught it**, shows how far it got).
+  didn't train on, and checks your other photos with it in the background. **Teach** says **Labeling your photos again…** meanwhile.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
   a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
-  answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
+  answer was about the old photo and isn't put on the new one. **Settings** then says so at the top, with **Look at them**.
 - **Person** and **Vehicle** photos are kept from share keys (a [Privileged key](share-with-a-property-owner.md) gets them
   only if you turned them on for it), and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
   refuses it.
-- The CheapHunter app has the same button under the photos in its Season log (a day, or Last 14 days), on a
+- The CheapHunter app has the same button under the photos in its Season log, on a
   photo opened full size and in its Gallery, with the same rule: no photo, no button.
 
 <details>

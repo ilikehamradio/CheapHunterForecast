@@ -2,9 +2,7 @@
 seasons stay in the season log and the calendar. One season's photos count as they always did. All made up."""
 import json
 import shutil
-import subprocess
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 import pytest
 
@@ -110,18 +108,6 @@ def test_a_sit_s_season_record_starts_with_the_season():
     every = forecast.past_record(p, seen, sit)
     assert every["season_sits"] == 500 and {k: v for k, v in every.items() if "season" not in k} == \
         {k: v for k, v in r.items() if "season" not in k}
-
-
-@pytest.mark.skipif(NODE is None, reason="needs node")
-def test_whole_season_in_the_log_starts_with_it_and_custom_goes_back_further():
-    js = Path(web.__file__).parent / "webapp" / "plain.js"
-    code = ("globalThis.window = globalThis; require(" + json.dumps(str(js)) + "); const R = window.chfPlain.RANGE, "
-            "a = ['2026-11-16', '2025-09-01', '2026-11-16'];"
-            "console.log(JSON.stringify([R.rangeSpan('season', ...a, null, '2026-07-01'), R.rangeSpan('season', ...a),"
-            " R.rangeSpan('season', a[0], '2026-09-01', a[2], null, '2026-07-01'),"
-            " R.rangeSpan('custom', ...a, {from: '2025-10-01', to: '2025-10-05'}, '2026-07-01')]))")
-    out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, check=True).stdout
-    assert [x["from"] for x in json.loads(out)] == ["2026-07-01", "2025-09-01", "2026-09-01", "2025-10-01"]
 
 
 def test_a_photo_dated_2099_doesn_t_make_the_hours_a_camera_ran_slow():

@@ -31,7 +31,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chforecast"]
-# the new pages (tools/build_next_ui.sh): built files, not in git, packaged when present
+# the web pages (tools/build_pages.sh): built files, not in git, packaged when present
 artifacts = ["src/chforecast/webui/**"]
 
 [tool.pytest.ini_options]

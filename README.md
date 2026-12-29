@@ -14,12 +14,12 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 > **How do I…?** The **[user guide](docs/user-guide.md)** has a short, step-by-step How-to with a screenshot for
 > every feature, and the **[searchable How-to site](https://ilikehamradio.github.io/CheapHunterForecast/)** takes
-> you straight to the one you need: type what you're trying to do. Your server has the same search built in: tap
-> **How to** under the title of its web page (it works without internet). Setting up? [Start here](docs/install/start.md).
+> you straight to the one you need: type what you're trying to do. Your server has the same search built in: open
+> **Settings → How to** (it works without internet). Setting up? [Start here](docs/install/start.md).
 > Forecasts are a guide, not a promise, and not legal advice: check your state's regulations
 > ([disclaimers and safety notes](docs/disclaimers.md)).
 
-![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, and When deer are moving, with how often deer came in the morning and the evening lately](docs/images/web-report-hero.webp)
+![This week on a computer: the menu down the left (This week, Season log, Gallery, Patterns, Settings), the Cameras and Animal lists, When deer are moving with how often deer came in the morning and the evening lately, and Deer times, last 14 days, a chart of every visit](docs/images/web-report-hero.webp)
 
 > **Status: early development.** Expect breaking changes. Releases are published on the
 > [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, with the server image on GitHub's
@@ -32,24 +32,20 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, the animals spotted that month with All picked, a month calendar with each day colored by its visits and a small "people" tag on days someone was at the camera, and beside it the photos from one busy day: the hours, weather and moon, the visits hour by hour, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
-<td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the Cameras list, the ranges with Calendar picked, the month and year, the animals spotted that month with All picked, and a month calendar with each day colored by its number of visits"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos screen: a grid of turkey photos, each cropped to the animal, with the server's guess, how many at once, the time, date and camera, and Wrong animal? under it"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
-<td><img src="docs/images/web-bucks.webp" alt="The top of Photos: a line saying when bucks show up, with a link to compare with does in Patterns, and a row of buck photos with racks, by day and at night"><br><b>Photos.</b> Every buck visit first, with when bucks show up, then the less common visitors.</td>
-<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and camera, the small pictures of its visit, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through all of a visit's photos.</td>
+<td><img src="docs/images/web-bucks.webp" alt="The top of the Photos screen: Buck visits, a grid of buck photos by day and at night, with an Upload button above"><br><b>Photos.</b> Every buck visit first, then the less common visitors.</td>
+<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer: a big photo of a doe, its time and camera, the small pictures of its visit, Wrong animal? and Download, and an arrow to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through all of a visit's photos.</td>
 </tr>
 <tr>
-<td><img src="docs/images/web-gallery.webp" alt="The Gallery on a computer: small whole photos in rows under each day's heading, newest first, with Animals and Cameras at the top right, and Newest, Go to date and Select above the photos"><br><b>Gallery.</b> Every photo by date, or one animal's. Open one, or pick up to 50 to save or share.</td>
-<td><img src="docs/images/web-gallery-photo.webp" alt="One photo open in the Gallery: its camera, date and time at the top, the arrows to the photos beside it, and under it what the server takes it for with Wrong animal?, then the zoom, Save and Share buttons"><br><b>One photo open.</b> Fix a wrong animal, zoom in, save the original, or share a copy without hidden details.</td>
+<td><img src="docs/images/web-gallery.webp" alt="The Gallery on a computer: small whole photos in rows under each day's heading, newest first, with the cameras, the animals, Go to date and Select at the top right"><br><b>Gallery.</b> Every photo by date, or one animal's. Open one, or pick up to 50 to save or share.</td>
+<td><img src="docs/images/web-gallery-photo.webp" alt="One photo open in the Gallery: its camera, date and time at the top, the arrows to the photos beside it, and under it what the server takes it for with Wrong animal?, then the Save, Share and Zoom buttons"><br><b>One photo open.</b> Fix a wrong animal, zoom in, save the original, or share a copy without hidden details.</td>
 </tr>
 <tr>
-<td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
-<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="The report on a phone: the sunrise banner, the section tabs with the property picker in their last row, the animal buttons and today's sunrise, shooting light and moon"><br><b>On a phone.</b> The same page, sized for it.</td>
-</tr>
-<tr>
-<td><img src="docs/images/new-pages.webp" alt="This week in the new pages on a computer: a menu on the left, the camera and animal lists, When deer are moving, and Deer times, last 14 days"><br><b>The new pages (optional).</b> The same server in the look of the CheapHunter app: <a href="docs/howto/open-the-new-pages.md">try them, and get back</a>.</td>
-<td align="center"><img src="docs/images/new-pages-phone.webp" width="240" alt="The new pages on a phone: the Forecast screen with This week, Season log, Gallery, Patterns and Settings along the bottom"><br><b>The new pages on a phone.</b></td>
+<td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, on its month calendar"><br><b>Dark theme,</b> or follow the device.</td>
+<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="This week on a phone: the menu button at the top right, the Cameras and Animal lists, When deer are moving, the chart of the last 14 days, and the five tabs along the bottom"><br><b>On a phone.</b> The same screens, sized for it.</td>
 </tr>
 </table>
 
@@ -60,13 +56,13 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 ![Patterns: totals for the season, when to expect each animal (best two hours, light, temperature and moon), the time-of-day chart of each animal's visits, and what moves the odds](docs/images/web-patterns.webp)
 
-![The shared view: what a hunting partner's read-only share key opens on the web page: the same banner and pages as the owner's, without Settings or Teach](docs/images/web-guest-view.webp)
+![The shared view: what a hunting partner's read-only share key opens on the web page: the same screens as the owner's, without Settings](docs/images/web-guest-view.webp)
 
-![The shared view's season log with the opt-in Trail-camera photos: the day's photos, as on the owner's page](docs/images/web-guest-photos.webp)
+![The shared view's season log with the opt-in Trail-camera photos: each day's photos, with the notices about state laws](docs/images/web-guest-photos.webp)
 
 ![The Gallery opened with a property owner's Privileged key: read-only, with the notice about personal use and state laws, and the photos by date](docs/images/web-owner-gallery.webp)
 
-![The report in the dark theme](docs/images/web-report-dark.webp)
+![This week in the dark theme](docs/images/web-report-dark.webp)
 
 <img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: a photo with an outline around one animal, the model's guess, and big Buck, Doe, Fawn and other buttons">
 
@@ -132,9 +128,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   by file). The web app and the CheapHunter app show each copy live. See
   [Raspberry Pi](docs/setup-guide.md#recommended-a-raspberry-pi-at-home) and
   [Storage on the server](docs/setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards).
-- **Two sets of web pages, your choice:** the usual report opens first. The new pages, with the same screens as the
-  CheapHunter app, are one click away, and a switch in Settings makes them open first
-  ([how](docs/howto/open-the-new-pages.md)).
+- **The same screens as the CheapHunter app:** the server's web pages are the app itself, at the server's plain address.
 - **Simple to run:** one container, one data volume, automatic HTTPS on a fresh VM.
 
 ## Quick start
@@ -179,7 +173,7 @@ would be read as cameras before you use it. More in the
   Raspberry Pi at home, or as a [Portainer stack](docs/setup-guide.md#portainer-stacks); connecting photos (a folder,
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
   troubleshooting.
-- **[User guide](docs/user-guide.md):** a short How-to for every feature, with screenshots: the report, the
+- **[User guide](docs/user-guide.md):** a short How-to for every feature, with screenshots: the
   forecast and what it means, photos, settings, share keys and the CheapHunter app. Search them all on the
   [searchable How-to site](https://ilikehamradio.github.io/CheapHunterForecast/).
 - [Disclaimers and safety notes](docs/disclaimers.md): state regulations, sharing, privacy, write access and the
@@ -200,7 +194,7 @@ would be read as cameras before you use it. More in the
 
 <p>
 <img src="docs/images/app-forecast.webp" width="260" alt="The app's Forecast screen: the menu button at the top right, the Cameras: and animal choices, When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit">
-<img src="docs/images/settings-pairing.webp" width="420" alt="The web app's Connect your phone card: a big QR code for the CheapHunter app with one line of steps, and the other ways folded under it">
+<img src="docs/images/settings-pairing.webp" width="420" alt="The Connect your phone screen: the Connect a phone or tablet button that shows the code to scan, the devices added so far, and Share with a hunting buddy">
 </p>
 
 ## How it works
@@ -219,7 +213,7 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 ```
 
 - **One folder per camera.** The top folder name is the camera id (`water/`, `creek/`). Card dumps named by date
-  (`10-03-2026/`) or files at the top level wait for the owner to pick their camera (Folders & cameras).
+  (`10-03-2026/`) or files at the top level wait for the owner to pick their camera (Folders and cameras).
 - **Properties** group cameras by where they are. Each has its own location (for weather and sun times; without
   one it uses the default `LAT`/`LON`, and with neither the middle of its cameras' spots on the map), its own automatic feeder and its own log of visits to the spot. With a single
   property you can ignore them.
@@ -333,7 +327,7 @@ change or reprocessing never overwrite it. A card stands for a visit, and says h
 more than one; opening it goes through all of them, and a fix there changes only the photo on screen (one buck in a
 visit of does makes the card Buck + Doe). Fixes are also examples: in photos that come in later, boxes that look nearly the same (embedding
 similarity) lean toward your answer (a fix changes no stored photo but its own), every 5 fixes it retrains (kept only if it doesn't do worse on held-out
-labels), and a low-priority job checks stored photos again in batches, with progress in the page's banner. A
+labels), and a low-priority job checks stored photos again in batches, with progress in Settings → Status. A
 photo fixed to Person or Vehicle is never shown to a share key ([user guide](docs/howto/fix-a-wrong-animal.md),
 [API](docs/api.md)).
 
@@ -404,7 +398,6 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
-| `NEW_PAGES` | `false` | The server's address opens the new pages (the same screens as the CheapHunter app, otherwise at `/next/`). The older pages stay at `/old`. Also a switch in Settings → Advanced |
 | `SEASON_OPENER` | none | Optional: the month and day your deer season opens (`11-15`). The forecast uses it only if its daily self-check finds it helps. Also in Settings → Location & time. Check your state's regulations |
 | `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Only a fallback: every property gets its own rut date from its location (Settings → Cameras & properties), and this one is used for a property with none |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
@@ -420,10 +413,10 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 | `DRIVE` | none | `photo-drive`: use the USB drive named `DRIVE_LABEL` (default `CHFPHOTOS`) for the photo library (Docker Compose). `DRIVE_FS`: `exfat` (default), `vfat`, `ntfs3` or `ext4`; `DRIVE_OPTIONS`: its mount options |
-| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → Keep photos on this server → SFTP inbox |
+| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → SFTP inbox |
 | `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
 | `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
-| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → Keep photos on this server → SD-card import |
+| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → SD card import |
 
 ## Development / running the tests
 
@@ -435,9 +428,9 @@ tools/check_version.sh                                        # the version agre
 docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the image from this checkout
 ```
 
-**The new pages (preview).** The server can also serve the CheapHunter app itself as its web UI, at `/next/`, next
-to the usual pages: `tools/build_next_ui.sh /path/to/CheapHunter` builds the app's server shell and puts it in the
-package (it isn't in git). Without it, `/next/` says the new pages aren't installed. The image builds them itself, in a
+**The web pages.** The server serves the CheapHunter app itself as its web UI, at its plain address:
+`tools/build_pages.sh /path/to/CheapHunter` builds the app's server shell and puts it in the package (it isn't in
+git). Without it, the address says the pages are missing. The image builds them itself, in a
 Node stage of the `Dockerfile`, from one exact app commit (`APP_COMMIT`, fetched from the app's public repository; this
 needs BuildKit, `docker buildx`). To build the image from an app checkout on your machine instead:
 `docker buildx build --build-context appsrc=../CheapHunter --build-arg APP_COMMIT=$(git -C ../CheapHunter rev-parse HEAD) .`
@@ -543,7 +536,7 @@ chforecast recount [--no-requeue]
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
   or a log), not with the admin access key, and the key is never shown there. The session ends when the app leaves
   that screen, disconnects or connects with another key, and after an hour at most. Share keys can't get a code.
-- **Add another device** (Settings → Connect your phone) signs in your own tablet or second phone with a one-time
+- **Connect a phone or tablet** (Settings → Connect your phone) signs in your own tablet or second phone with a one-time
   pairing code (10 minutes, single use, stored only as a hash, in memory, never logged; wrong tries are limited).
   That device gets its own key, stored only as a hash, never the admin key; remove it there at any time. Only the
   admin can make codes. Nothing new is contacted: the device talks only to your server.
@@ -552,7 +545,7 @@ chforecast recount [--no-requeue]
   your own server. In the CheapHunter app's Server settings the app asks first ("Use this phone's location?"), and
   only your server's own page can ask; the answer isn't kept after the screen closes.
 - **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
-  no sunrise, sunset, weather or week forecast, and says so in a banner with a button to fix it.
+  no sunrise, sunset, weather or week forecast, and says so at the top, with one tap to fix it.
 - The Gallery (`/api/v1/gallery`) is for the admin, and for a **Privileged** share key you checked it on, after you
   accepted a short note once. That key gets only its own cameras' photos, without the ones with a person or vehicle
   (unless you turn those on for that key), and only copies written again from the picture alone, without EXIF, GPS,
@@ -592,9 +585,8 @@ chforecast recount [--no-requeue]
 - **Plain `http://` isn't encrypted.** Fine on your home network; away from home, anyone along the way could read
   your admin token. The web app, the setup wizard and the CheapHunter app warn about it; use `https://` over the
   internet ([reverse proxies](docs/reverse-proxy.md)).
-- The optional tip link in the web app's footer is a plain link: the page loads nothing from Ko-fi (no widget,
-  script, iframe or tracking parameters) and the server never contacts it. Only if you click it does your browser
-  open ko-fi.com in a new tab, under Ko-fi's own privacy policy.
+- The optional tip link is only in this README, as a plain link. The server's pages load nothing from Ko-fi, and the
+  server never contacts it.
 - During setup, the installer contacts only: **GitHub** (github.com and its release download host, for the
   installer itself and its release's `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
   repository, only if Docker isn't installed and you agree to install it (or your system's package repository, if
@@ -716,10 +708,9 @@ Apache-2.0, pulled in by FastAPI, which sends nothing; AsyncSSH, for the built-i
 GPL-2.0-or-later, used here under GPL-2.0-or-later, which is compatible with GPL-3.0-or-later, with
 typing_extensions: PSF-2.0: without an OpenTelemetry SDK and exporter, which this image
 doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier heads (90 KB and 140 KB
-JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. When an image includes the new pages (`/next/`,
-built from the CheapHunter app, GPL-3.0-or-later), their JavaScript libraries (Vue, Ionic, Capacitor: MIT; Material
+JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. When an image includes the web pages (built from the CheapHunter app, GPL-3.0-or-later), their JavaScript libraries (Vue, Ionic, Capacitor: MIT; Material
 Design Icons: Apache-2.0; fflate: MIT; and the others the build lists) are named with their license texts in
-`/next/third-party-licenses.txt`, made by the app's build. They are built in a separate stage on the official
+`/third-party-licenses.txt`, made by the app's build. They are built in a separate stage on the official
 `node:24-bookworm-slim` image (Node.js: MIT; npm: Artistic-2.0), with the versions in the app's `package-lock.json`;
 that stage, Node and `node_modules` are not in the image, only the built pages. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
@@ -729,8 +720,7 @@ Like CheapHunter? It's free and always will be. If it helped you,
 [tip whatever it was worth to you](https://ko-fi.com/cheaphunter). It keeps the updates coming. ☕
 
 Tips are optional, aren't tax-deductible, and don't buy support or features. The software stays as is under the
-GPL. There are no ads, no paid tiers and no tracking: the web app shows only a plain link in its footer and loads
-nothing from Ko-fi.
+GPL. There are no ads, no paid tiers and no tracking: the server's pages load nothing from Ko-fi.
 
 ## License
 

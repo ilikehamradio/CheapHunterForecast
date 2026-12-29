@@ -1,6 +1,6 @@
 ---
 title: Give a property's owner a Privileged key
-summary: + Share with a buddy, pick Privileged, pick their property, check what they may see, accept the note once, Make a key to send.
+summary: Settings → Share your forecast, pick Privileged, pick their property, check what they may see, accept the note once, Make a key to send.
 keywords: privileged, privileged key, property owner, landowner, tier, checklist, access, gallery, save photos, camera places, people or vehicles
 synonyms: share with the landowner, let the owner of the land see everything, give full read access, one step below admin, choose what they can access
 section: Sharing
@@ -12,12 +12,13 @@ A **Privileged** key is one step below you. It's meant for the owner of the prop
 everything you check, and it can never change anything or open Settings. Every other key is **Standard** and works as
 it always has.
 
-1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
+1. Open **Settings → Share your forecast**.
 2. Type a name. **Who are they? (optional)** is a short label only you see, e.g. *Property owner*. It changes nothing
    about the key.
 3. Under **What kind of key?**, pick **Privileged**.
-4. With more than one property, pick theirs first. **All my places** works too, but you have to choose it.
-5. Uncheck anything they shouldn't see:
+4. With more than one property, pick theirs under **Which property is theirs?** **All my places** works too, but you
+   have to choose it.
+5. Under **What can they look at?**, uncheck anything they shouldn't see:
    - **Forecast**, **Season log and activity**, **Photos in the season log** and **Patterns**.
    - **Gallery**: every photo by date, with or without animals.
    - **Save and share photos**: full-size copies from the Gallery, without the hidden details. A copy they saved
@@ -29,15 +30,15 @@ it always has.
    *I understand: sharing is my choice and my responsibility.* Nothing is saved until you do.
 7. Click **Make a key to send**, then [send it](send-a-share-key.md).
 
-![The form with Privileged picked: the property, the checklist with everything checked but Photos with people or vehicles, and the short state-law note with its box](../images/settings-share-privileged.webp)
+![The form with Privileged picked: Which property is theirs? and What can they look at? with everything checked but Photos with people or vehicles](../images/settings-share-privileged.webp)
 
 - Only the property or cameras you pick show, everywhere: photos, days and counts too.
 - They never see Settings, Teach, your notes, your trips to the cameras, when people were at a camera, or your other
   keys.
 - Photos never carry the GPS position, the camera's serial number or the file's name. What's printed on the picture
   itself stays.
-- **Change your mind?** Open the key's row, pick the other kind or check different things, and click **Save**. It
-  works at once, with the same key. [Revoking](change-revoke-or-remake-a-share-key.md) cuts it off.
+- **Change your mind?** Tap the key under **Your share keys**, pick the other kind or check different things, and click
+  **Save changes**. It works at once, with the same key. [Revoking](change-revoke-or-remake-a-share-key.md) cuts it off.
 - They're told the photos are for personal use, and that their state's laws apply to them too.
 - **Send them this too:** [the property owner's own guide](look-at-your-property-with-a-key.md) shows how to open the key,
   see the photos and save them.

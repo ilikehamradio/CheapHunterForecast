@@ -40,7 +40,7 @@ Docker Compose (both ways of updating work there). If you open Portainer to see 
 <summary>Want to be told when a new version is out?</summary>
 
 Turn on **Check for new versions** in Settings → Status → Updates. Once a day the server asks GitHub for the
-newest version number (nothing about you is sent) and shows a notice when there's a newer one:
+newest version number (nothing about you is sent) and **This week** shows **Update your server** at the top when there's a newer one:
 [Get told when a new version is out](../howto/get-told-when-a-new-version-is-out.md). It's off by default.
 </details>
 

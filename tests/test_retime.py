@@ -1,16 +1,13 @@
 """A time zone or camera clock change works the photo times out again from the stored camera times (photos.cam_time)
 and rebuilds sightings and visits from the stored detections: no photo is read or processed again, and the result
 is the same as processing every photo again with the new setting."""
-import json
 import logging
-import shutil
-import subprocess
 from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import forecast, progress
+from chforecast import forecast
 from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.models import Det
@@ -255,14 +252,3 @@ def test_status_shows_the_job_while_it_runs(service, source, monkeypatch):
     assert (job["label"], job["done"], job["total"], job["percent"]) == ("Updating photo times", 2, 2, 100)
     assert not [j for j in service.activity_status(pipeline.queue_counts(service.reader()))["jobs"]
                 if j["kind"] == "retime"]                       # gone when done
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_the_card_words_for_the_job():
-    from chforecast.web import WEB_DIR
-    j = progress.Jobs(clock=lambda: 0.0).begin("retime", "Updating photo times", 18430)
-    j.update(1200)
-    js = ("globalThis.window = globalThis; require(%s); console.log(JSON.stringify(window.chfActivity.jobLines("
-          "{jobs: [%s]})))" % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(j.to_api(0.0))))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out[0]["text"].startswith("Updating photo times: 1,200 of 18,430") and out[0]["pct"] == 6

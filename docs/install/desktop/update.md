@@ -18,7 +18,7 @@ results, are kept.
    docker compose up -d
    ```
 
-6. Reload the web app. **Settings → Status** shows the new version.
+6. Reload the web page. **Settings → Status → This server** shows the new version.
 
 **What you'll see:** the new version downloading, then the container started. In Docker Desktop, **Containers**
 shows it running.

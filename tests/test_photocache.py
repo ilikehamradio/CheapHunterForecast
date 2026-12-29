@@ -249,13 +249,6 @@ def test_a_successful_poll_clears_a_source_error(setup):
     service.poll_once()
     assert not service.photo_trouble.source_down()
 
-def test_the_web_app_shows_one_banner_from_the_status():
-    from pathlib import Path
-    js = (Path(photocache.__file__).parent / "webapp" / "app.js").read_text()
-    banners = js[js.index("function renderBanners"):js.index("function renderReport")]
-    assert "ST.photos_unavailable" in banners and "if (pu)" in banners
-    assert "else if (ST && ST.source_problem)" in banners          # never two source banners at once
-    assert "onerror" not in js                                     # no per-image error handling
 
 def test_placeholder_is_a_jpeg():
     for px in (360, 800):

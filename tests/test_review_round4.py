@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import clock, db, fcmodel as M, forecast, selfcheck, weather
+from chforecast import clock, db, forecast, selfcheck, weather
 from chforecast.api import create_app
 from chforecast.config import Settings
 from tests.test_forecast_accuracy import demo  # noqa: F401
@@ -185,10 +185,6 @@ def test_a_part_gets_its_own_reason_only_when_the_whole_passed(demo, tmp_path): 
                 assert a["show_pct"] is False and (a["pct_reason"] == "part") == passed, (g, a["pct_reason"])
                 assert all(w["pct_reason"] == a["pct_reason"] and w["pct"] is None for w in a["windows"])
     assert (True, "part") in seen
-    js = (ROOT / "src/chforecast/webapp/app.js").read_text()
-    assert 'r === "part" ? "All cameras only"' in js
-    lay = (ROOT / "tools/screenshots/layout.cjs").read_text()
-    assert "|All cameras only|" in lay
 
 
 def test_a_guest_reads_the_owners_photos_not_your_and_the_owner_payload_has_no_guest_block(demo, tmp_path):  # noqa: F811
@@ -232,12 +228,6 @@ def test_no_visit_of_any_kind_is_taken_for_a_day_that_hasnt_come(service, kind):
             assert "in the future" in r.json()["detail"] and "Input should" not in r.text
     r = client.post("/api/v1/refills", headers=ADMIN, json={"ts": "2099-01-01", "kind": kind, "property_id": 1})
     assert r.status_code == 422                                   # a date with no time, a whole property: the same
-
-
-def test_the_banner_button_is_on_its_own_line_on_a_phone():
-    """R4-8."""
-    css = (ROOT / "src/chforecast/webapp/app.css").read_text()
-    assert "@media (max-width:520px){.banner .bannerbtn{display:table;margin:8px 0 2px}}" in css
 
 
 def test_every_camera_with_one_property_unlocated_never_says_all_cameras_only(demo, tmp_path):  # noqa: F811

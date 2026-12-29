@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import db, photosync, pipeline, storage, tidy, uploads
+from chforecast import db, pipeline, storage, tidy, uploads
 from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.service import Service
@@ -597,58 +597,3 @@ def test_the_move_tables_are_made(tmp_path):
 
 
 # --------------------------------------------------------------------------- the offer's words (folders.js)
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_offer_words_for_each_state():
-    import json
-    import subprocess
-    from chforecast.web import WEB_DIR
-    sc = {"photos": 214, "loose": 12, "dated": ["2026-11-03"], "card": ["DCIM"], "first": "2026-11-03",
-          "last": "2026-11-12", "cut": False}
-    job = {"id": 1, "folder": "Unsorted 2026-12-22", "camera": "u", "total": 214, "done": 87, "skipped": 0,
-           "failed": 0, "left": 127, "failures": [], "error": None}
-    cases = {
-        "offer": {"scan": sc, "writable": True, "default_folder": "Unsorted 2026-12-22"},
-        "readonly": {"scan": sc, "writable": False, "problem": "Read-only, so the server can't move these photos."},
-        "running": {"scan": sc, "writable": True, "job": {**job, "state": "running"}},
-        "stopped": {"scan": sc, "writable": True, "job": {**job, "state": "stopped"}},
-        "done": {"scan": sc, "writable": True, "job": {**job, "state": "done", "done": 214, "left": 0}},
-        "dismissed": {"scan": sc, "writable": True, "dismissed": True},
-    }
-    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = {cameras: []}, c = %s;"
-          "const out = {}; for (const k in c) out[k] = F.tidyHtml(ov, {id: 2, enabled: true, tidy: c[k]}, {});"
-          "console.log(JSON.stringify(out))") % (json.dumps(str(WEB_DIR / "folders.js")), json.dumps(cases))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "We found 214 photos" in out["offer"] and "data-tidygo" in out["offer"] and "Leave them" in out["offer"]
-    assert "DCIM" in out["offer"] and "Unsorted 2026-12-22" in out["offer"]
-    assert "data-tidygo" not in out["readonly"] and "Pick their camera" in out["readonly"]
-    assert "87 of 214 photos" in out["running"] and "data-tidystop" in out["running"]
-    assert "data-tidyresume" in out["stopped"] and "Nothing was lost" in out["stopped"]
-    assert "Done: 214 photos moved" in out["done"]
-    assert out["dismissed"] == ""
-    assert "A new folder" in out["offer"] and "data-tidydest" in out["offer"]
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_offer_counts_videos_and_lists_folders_to_join():
-    import json
-    import subprocess
-    from chforecast.web import WEB_DIR
-    sc = {"photos": 214, "videos": 12, "loose": 12, "dated": [], "card": ["DCIM"], "first": "2026-11-03",
-          "last": "2026-11-12", "cut": False}
-    folders = [{"folder": "/", "top": True, "read": False, "waiting": True, "camera": None},
-               {"folder": "creek", "read": True, "camera": "c1"},
-               {"folder": "old", "read": False, "camera": "c2"},
-               {"folder": "gone", "read": True, "camera": "c3", "in_storage": False}]
-    tidy_ = {"scan": sc, "writable": True, "default_folder": "Unsorted 2026-12-22"}
-    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = {cameras: [{camera: 'c1', "
-          "name: 'Creek bottom'}]}, s = {id: 2, enabled: true, tidy: %s, folders: %s};"
-          "console.log(JSON.stringify({a: F.tidyHtml(ov, s, {}), b: F.tidyHtml(ov, s, {2: {dest: 'creek'}}),"
-          "w: [F.itemsWords(3, 0), F.itemsWords(0, 2), F.itemsWords(1, 1)]}))") % (
-        json.dumps(str(WEB_DIR / "folders.js")), json.dumps(tidy_), json.dumps(folders))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "We found 214 photos and 12 videos" in out["a"] and "Move 214 photos and 12 videos" in out["a"]
-    assert 'value="creek"' in out["a"] and 'value="old"' not in out["a"] and 'value="gone"' not in out["a"]
-    assert 'value="/"' not in out["a"] and "data-tidyfolder" in out["a"]
-    assert "data-tidyfolder" not in out["b"] and "They join the folder <b>creek</b>" in out["b"]
-    assert "Creek bottom" in out["b"]
-    assert out["w"] == ["3 photos", "2 videos", "1 photo and 1 video"]

@@ -4,7 +4,7 @@ silent wrong date. The coordinates are round numbers inside a state or province,
 import gzip
 import json
 import math
-from datetime import date, datetime
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -583,101 +583,6 @@ import subprocess         # noqa: E402
 from pathlib import Path  # noqa: E402
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
-APP = (WEB / "app.js").read_text()
-SETUP = (WEB / "setup.js").read_text()
-CSS = (WEB / "app.css").read_text()
-
-
-def _js(*names):
-    """The named top-level pieces of app.js: a const is its one line, a function runs to its closing brace."""
-    out = []
-    for n in names:
-        m = re.search(r"^" + re.escape(n) + (r"\b.*?\n}\n" if n.startswith("function") else r"\b.*$"), APP, re.S * n.startswith("function") | re.M)
-        assert m, n
-        out.append(m.group(0))
-    return "\n".join(out)
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_the_property_card_shows_the_date_on_the_right_with_month_and_day_pickers():
-    js = "const esc = s => String(s == null ? '' : s);\n" + _js(
-        "const MONTHS", "const monthDays", "function mdDays", "const RUT_MON", "const rutText", "const rutLabel",
-        "const rutCap", "const NO_RUT", "const propRut", "const rutSum", "function rutRow") + """
-const tn = {rut: {peak: "11-24", peak_text: "Nov 24", preset: "11-24", preset_text: "Nov 24", source: "preset", label: "typical for Tennessee, rough estimate", confidence: "rough", region_name: "Tennessee", from: "University of Tennessee study", from_url: "https://example.org/s", advice: null, fallback: ""}};
-const own = {rut: {...tn.rut, peak: "02-29", peak_text: "Feb 29", source: "manual", label: "your own date"}};
-const la = {rut: {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "enter yours", region_name: "Louisiana", from: "Louisiana Wildlife and Fisheries", from_url: "https://example.org/l", advice: "No typical date for Louisiana. Look it up.", fallback: "11-10"}};
-const opts = (h, n) => (h.split('name="' + n + '"')[1].split("</select>")[0].match(/<option value="\\d+"/g) || []).length;
-const sel = (h, n) => ((h.split('name="' + n + '"')[1].split("</select>")[0].match(/value="(\\d*)" selected/) || [])[1]) || "";
-const a = rutRow(tn), b = rutRow(own), c = rutRow(la), d = rutRow({});
-console.log(JSON.stringify({
-  line: a.includes('<div class="rutline"><span class="rutwhat">Typical for Tennessee, rough estimate</span><b class="rutdate">Nov 24</b></div>'),
-  sel: [sel(a, "rut_m"), sel(a, "rut_d")], months: opts(a, "rut_m"), days: opts(a, "rut_d"), febDays: opts(b, "rut_d"),
-  resetHidden: /data-rutreset hidden>Reset to typical \\(Nov 24\\)/.test(a), resetShown: /data-rutreset>Reset to typical \\(Nov 24\\)/.test(b),
-  ownLabel: b.includes(">Your own date<"), noTyped: !/type="text"|placeholder="MM|pattern=/.test(a + b + c),
-  laNone: c.includes('<b class="rutdate">None yet</b>') && c.includes(">Enter yours<") && c.includes("No typical date for Louisiana"),
-  laDayOff: /name="rut_d"[^>]* disabled/.test(c), laClear: /data-rutreset hidden>Clear the date/.test(c),
-  laFallback: c.includes("server-wide Peak of the rut (Nov 10"), regs: [a, b, c, d].every(x => x.includes("Check your state’s regulations.")), short: !/Peak breeding here|not a rule/.test(a + b + c + d),
-  links: [a.includes('Source: <a href="https://example.org/s"'), b.includes("Source:"), /Where to look: <a href="https:\/\/example.org\/l"/.test(c)],
-  old: d.includes(">No date yet<"), sum: [rutSum(tn.rut), rutSum(la.rut)], text: [rutText("01-07"), rutText("junk"), rutText("")],
-  label: [rutLabel(tn.rut, "11-24"), rutLabel(tn.rut, "11-16"), rutLabel(la.rut, "")]}));"""
-    got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert got == {"line": True, "sel": ["11", "24"], "months": 12, "days": 30, "febDays": 29, "resetHidden": True,
-                   "resetShown": True, "ownLabel": True, "noTyped": True, "laNone": True, "laDayOff": True,
-                   "laClear": True, "laFallback": True, "regs": True, "short": True, "links": [True, False, True], "old": True,
-                   "sum": ["Rut peak: typical for Tennessee, rough estimate", "Rut peak: none, enter yours"],
-                   "text": ["Jan 7", "", ""],
-                   "label": ["typical for Tennessee, rough estimate", "your own date", "enter yours"]}
-
-
-def test_the_property_form_has_one_save_and_a_required_location():
-    # the rut pickers and Reset live in the property's own form, saved by its one Save button (no auto-save here)
-    assert 'window.chfLatLon.hint() + "</td></tr>" + rutRow(p)' in APP and "bindRut(f, P)" in APP
-    assert 'const rut = f.dataset.rutreset ? {rut_reset: true} : md && md !== r0.peak ? {rut_peak: md} : {};' in APP
-    assert '"Pick the day of the rut peak too."' in APP
-    k = APP.index("function bindRut")
-    assert "api(" not in APP[k:APP.index("// 📍 Use my location in a property's form")]
-    # the list: the date in its own right-hand column, never a line of its own; a property without a location says so
-    assert '\'<b class="proprut">\' + esc(propRut(p).peak_text) + "</b>"' in APP
-    assert ".prophead{display:flex;align-items:center" in CSS and ".proprut{" in CSS
-    assert ".rutline{display:flex;align-items:baseline;justify-content:space-between;gap:12px" in CSS
-    assert '<span class="err">location needed</span>' in APP
-    # Add a property: the location is asked for with the reason, and an empty one is refused in plain words
-    assert 'const LOC_WHY = "Needed for sunrise, sunset, weather and the rut date. A rough spot is fine.";' in APP
-    assert "<b>Its location</b> <span class=\"note\">' + LOC_WHY" in APP
-    assert '"Add the location: sunrise, sunset, the weather and the rut date come from it.' in APP
-    assert '"0, 0 is in the ocean, not a hunting spot. Type your spot’s numbers."' in APP
-    assert "Leave the location empty to use the default location" not in APP and "or neither" not in APP[APP.index("const latlon = (f, msg, optional)"):][:1400]
-    # an older property with no location still saves its other fields (the red line stays); a new one needs one
-    assert "if (optional && lat === null && lon === null) return {};" in APP
-    assert "ll = latlon(f, msg, P.lat == null); if (!ll) return;" in APP
-    k = APP.index('$("newprop").onsubmit')
-    assert "ll = latlon(f, msg); if (!ll) return;" in APP[k:k + 300]
-    assert "Location needed: add where this property is. You can save other changes without it." in APP
-    # both numbers in one box are split on Save, here and in setup (no "Use my location" on a plain http address)
-    assert "window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim())" in APP
-    assert 'window.chfLatLon.parse($("slat").value.trim() || $("slon").value.trim())' in SETUP
-    assert '(geo ? "Not at the cameras?" : "How to find the two numbers:")' in SETUP
-    assert "press and hold your hunting spot, and copy the two numbers it shows (like 33.30, -108.45)" in SETUP
-    # no button is padded to a size by this card's styles
-    rules = "".join(ln for ln in CSS.splitlines() if "rut" in ln or "llrow2" in ln or "newloc" in ln)
-    assert "min-height" not in rules and "min-width:4" not in rules
-
-
-def test_the_server_wide_rut_setting_says_it_is_only_a_fallback():
-    assert '["rut_peak", "Peak of the rut (optional)", "md", "Only a fallback: each property has its own rut date' in APP
-    assert "sources and how to fine-tune it" in APP and "check your state’s regulations" in APP
-
-
-def test_setup_cant_skip_the_location_and_saves_it_to_the_first_property():
-    k = SETUP.index("function stepLocation()")
-    step = SETUP[k:SETUP.index("// ------------------------------------------------------------------ instead of the steps")]
-    assert "sskip" not in step and "Skip" not in step and "skipLocation" not in SETUP
-    assert "the weather and the typical rut date for your area all come from it" in step
-    assert '"Add your location to go on: sunrise, sunset, the weather and the rut date come from it.' in step
-    assert 'api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}' in step
-    assert 'api("api/v1/properties/1", {method: "PATCH", body: {lat: round2(lat), lon: round2(lon)}' in step
-    assert "0, 0 is in the ocean" in step
-    assert '" + rutLine()' in SETUP and "Check your state’s regulations." in step
 
 
 def test_setup_saves_the_location_to_the_first_property_through_the_api(client):
@@ -781,59 +686,3 @@ def test_the_demos_camera_spots_and_rut_dates_follow_the_demo_location(tmp_path)
 def test_both_sides_of_the_border_towns(name, lat, lon, want):
     """Public town centers on each side of a border river or line: the hand-drawn line decides next to it."""
     assert rut.region_at(lat, lon) == want, name
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_swapped_numbers_or_a_lost_minus_sign_are_asked_about_not_saved():
-    """Outside the US and Canada, and inside when swapped or given its minus sign back: "Did you mean ...?". A real
-    spot elsewhere, and any spot inside, goes as typed. Made-up public points."""
-    from chforecast.web import WEB_DIR
-    cases = [[-84.87, 36.07], [36.07, 84.87], [84.87, 36.07], [36.07, -84.87], [51.5, -0.12], [-33.87, 151.21],
-             [48.85, 2.35], [19.5, -155.5], [64.8, -147.7], [0, 0], [-75.5, 40.1], [33.3, 108.45]]
-    texts = ["-84.87, 36.07", "36.07, 84.87", "36,07, -84,87", "36.07, -84.87", "51.5, -0.12"]
-    js = ("globalThis.window = globalThis; require(%s); const L = window.chfLatLon;"
-          "console.log(JSON.stringify([%s.map(c => L.suggest(c[0], c[1])), %s.map(t => L.parse(t))]));"
-          % (json.dumps(str(WEB_DIR / "latlon.js")), json.dumps(cases), json.dumps(texts)))
-    sug, par = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    tn, no = {"lat": 36.07, "lon": -84.87}, None
-    assert sug == [tn, tn, tn, no, no, no, no, no, no, no, {"lat": 40.1, "lon": -75.5}, {"lat": 33.3, "lon": -108.45}]
-    assert par[0] == {"error": "That spot is outside the United States and Canada. Did you mean 36.07, -84.87?",
-                      "suggest": tn, "typed": {"lat": -84.87, "lon": 36.07}}
-    assert par[1]["suggest"] == tn and par[1]["typed"] == {"lat": 36.07, "lon": 84.87}
-    assert par[2] == tn and par[3] == tn                    # decimal commas are read; a good pair goes as it is
-    assert par[4] == {"lat": 51.5, "lon": -0.12}            # a real spot elsewhere is nobody's mistake
-    ll = (WEB_DIR / "latlon.js").read_text()
-    # the question has one tap to take the fix and one to keep the spot on purpose; both forms ask before saving
-    assert 'btn("Use " + g.lat + ", " + g.lon' in ll and 'btn("Keep " + typed.lat + ", " + typed.lon' in ll
-    assert "if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon))" in APP
-    assert 'if (!window.chfLatLon.confirmSpot($("slat"), $("slon")))' in SETUP
-    # a paste that can't be read says so and changes nothing; the tip line is found above the boxes' own row
-    assert "That isn’t a location we can read, so nothing was changed. Paste two numbers like 33.30, -108.45." in ll
-    assert 'say(pr.box, r.error + " Nothing was changed.", true)' in ll and "function hintOf(box)" in ll
-
-
-def test_the_did_you_mean_answers_sit_on_their_own_line_with_a_gap():
-    from chforecast.web import WEB_DIR
-    assert ".llask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}" in CSS
-    assert 'row.className = "llask"' in (WEB_DIR / "latlon.js").read_text()
-
-
-def test_setups_last_step_says_the_rut_date_once():
-    """Without a typical date it read "Enter yours. Enter it in Settings"."""
-    import shutil
-    import subprocess
-    from pathlib import Path
-    import pytest
-    if not shutil.which("node"):
-        pytest.skip("node isn't installed")
-    js = (Path(__file__).parents[1] / "src/chforecast/webapp/setup.js").read_text()
-    fn = js[js.index("function rutLine()"):]
-    fn = fn[:fn.index("\n}\n") + 3]
-    run = ("const esc = String; let INFO = {rut: null};" + fn + "const a = rutLine();"
-           "INFO.rut = {label: 'enter yours', peak: null}; const b = rutLine();"
-           "INFO.rut = {label: 'typical for Tennessee', peak: '11-24', peak_text: 'Nov 24'}; const c = rutLine();"
-           "console.log([a, b, c].join('\\n'));")
-    none, enter, typical = subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout.rstrip("\n").split("\n")
-    assert none == ""
-    assert "No typical date for this area. Enter yours in Settings" in enter and enter.lower().count("enter") == 1
-    assert "Typical for Tennessee. Change it in Settings" in typical and ">Nov 24<" in typical

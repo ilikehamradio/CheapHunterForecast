@@ -16,7 +16,7 @@ check your state's regulations (shooting light is an estimate).
 <details>
 <summary>Empty for a long time?</summary>
 
-Check **Settings → Status** in the web app: the photo source, and whether the models are installed. More in the
+Check **Settings → Status** on the web page: **Photos come from** should say **OK**, and **Animal detector** should say **Ready**. More in the
 [user guide](../../howto/first-look-at-a-new-server.md).
 </details>
 

@@ -15,9 +15,9 @@ Admin access key only.
    Updates** in the web app. Off by default.
 3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of
    **Status**, just below. Tap it for the steps: the server's own [Update the server](update-the-server.md) page opens in
-   your browser. Tap its **✕** to hide it until the next version is out (the web banner's ✕ is separate).
+   your browser. Tap its **✕** to hide it until the next version is out (the web page's ✕ is separate).
 
-![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.30 is out (you have 0.1.29), tap for the steps, with its X to hide it](../images/app-update-check.webp)
+![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, the notice that a newer version is out, tap for the steps, with its X to hide it](../images/app-update-check.webp)
 
 - The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
   ([more](get-told-when-a-new-version-is-out.md)).

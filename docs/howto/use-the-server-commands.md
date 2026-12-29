@@ -18,7 +18,7 @@ Everything is in the web app; these are for people who like a terminal. Run them
 6. `chforecast models status`, `models download`, `models check`: the detection models.
 7. `chforecast retry`: try failed photos again. `chforecast recount`: count visits again.
 
-![The Server card in Settings, Status](../images/settings-server-status.webp)
+![The Status screen in Settings: what the server is doing right now, photo counts, the version and updates](../images/settings-server-status.webp)
 
 - `chforecast pair` prints your admin access key: run it where nobody can see your screen.
 - Portainer: the container's **Console**, then the command without `docker compose exec forecast`.

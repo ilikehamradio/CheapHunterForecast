@@ -539,15 +539,3 @@ def test_without_the_models_the_page_says_new_photos_wait(lib):
     assert client.get("/api/v1/admin/uploads", headers=ADMIN).json()["detector_installed"] is True
     svc.detector = None
     assert client.get("/api/v1/admin/uploads", headers=ADMIN).json()["detector_installed"] is False
-    js = (Path(uploads.__file__).parent / "webapp" / "upload.js").read_text()
-    i = js.index("const nextWords")
-    code = js[i:js.index("\n\n", i)]
-    if shutil.which("node"):
-        import json
-        import subprocess
-        out = json.loads(subprocess.run(
-            ["node", "-e", code + "\nconsole.log(JSON.stringify([{detector_installed: false}, {detector_installed: true}, {}].map(nextWords)))"],
-            capture_output=True, text=True, check=True).stdout)
-        assert "wait in line" in out[0] and "being checked" not in out[0]
-        assert "being checked" in out[1] and out[2] == out[1]
-    assert "nextWords(INFO)" in js

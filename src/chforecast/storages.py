@@ -250,7 +250,7 @@ class Missing:
 
     def __init__(self, sid):
         self.sid = sid
-        self.MESSAGE = "Paused: this storage isn't read now (Settings → Photos → Folders & cameras)."
+        self.MESSAGE = "Paused: this storage isn't read now (Settings → Photos → Folders and cameras)."
 
     def describe(self) -> str:
         return "a storage that isn't read now"

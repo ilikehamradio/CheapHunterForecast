@@ -89,7 +89,7 @@ def test_camera_counts_use_the_camera_index(tmp_path):
     assert "photos_camera" in plan
 
 
-@pytest.mark.parametrize("url", ["/static/app.js", "/static/app.css", "/howto", "/favicon.ico",
+@pytest.mark.parametrize("url", ["/static/howto-search.js", "/static/howto.json", "/favicon.ico",
                                  "/static/howto/app-activity.webp"])
 def test_web_files_answer_if_none_match_with_304(service, url):
     # every page load asks again (no-cache): a browser with the file gets 304, not 560 KB of scripts again
@@ -116,7 +116,7 @@ def test_large_answers_without_secrets_are_gzipped_and_nothing_else(service, sou
         source.add(f"feeder/{d:02d}.jpg", start.replace(day=1 + d, hour=6))
     service.poll_once()
     service.work_once()
-    for url in ("/static/app.js", "/static/app.css", "/", "/howto", "/api/v1/visits?from=2026-11-01&to=2026-11-30",
+    for url in ("/static/howto-search.js", "/static/howto.json", "/api/v1/visits?from=2026-11-01&to=2026-11-30",
                 "/api/v1/sightings?limit=100", "/web/api/season", "/api/v1/forecast"):
         r = c.get(url, headers=H)
         assert r.status_code == 200, url
@@ -129,7 +129,7 @@ def test_large_answers_without_secrets_are_gzipped_and_nothing_else(service, sou
         r = c.request(method, url, headers=H, json={"label": "Friend " * 300, "scopes": ["forecast"]}
                       if method == "POST" else None)
         assert "content-encoding" not in r.headers, url
-    r = c.get("/static/app.js", headers={"Accept-Encoding": "identity"})
+    r = c.get("/static/howto.json", headers={"Accept-Encoding": "identity"})
     assert "content-encoding" not in r.headers and len(r.content) > 100_000
 
 

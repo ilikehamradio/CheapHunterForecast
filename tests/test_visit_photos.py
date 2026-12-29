@@ -2,7 +2,6 @@
 one of them. The case behind it: a buck at 12:24 AM that the model took for a doe, inside a visit of does. Its card
 opened only its best photo (a doe), so the buck couldn't be found or fixed, and a fix of the visit made every doe one."""
 import json
-import re
 import shutil
 import subprocess
 import time
@@ -275,61 +274,9 @@ def test_a_visit_of_1200_photos_is_fast(client, sv):
 
 
 # --------------------------------------------------------------------------- the page's own part (plain.js)
-def plain(js: str):
-    if not shutil.which("node"):
-        pytest.skip("needs node")
-    r = subprocess.run(["node", "-e", "globalThis.window = globalThis; globalThis.document = {addEventListener() {}};"
-                        f"require({json.dumps(str(WEB / 'plain.js'))}); const P = window.chfPlain;"
-                        f"console.log(JSON.stringify({js}))"], capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout)
-
-
-def test_the_page_lists_what_the_server_counted(client, sv):
-    v, = log(client)["doe"]
-    q = plain(f"P.visitQuery({json.dumps(v)})")
-    rows = client.get("/api/v1/sightings?" + q, headers=A).json()
-    got = plain(f"P.visitPhotos({json.dumps(rows)}, P.groupLabels('doe', []))")
-    assert [p["id"] for p in got] == [sv.ids[k] for k in ("d1", "d2", "d3", "d4", "buck")]     # by time
-    assert len(got) == v[8] and got[0]["labels"][0]["count"] == 4 and not got[0]["labels"][0]["checked"]
-
-
-def test_the_page_with_junk_and_missing_data():
-    ok = {"photo_id": 7, "ts": "2026-11-14T00:20:00", "camera": "creek", "label": "doe", "count": 2, "confidence": .9,
-          "id_source": "model"}
-    junk = [None, 5, "x", [], {}, {**ok, "photo_id": None}, {**ok, "photo_id": -1}, {**ok, "photo_id": "7"},
-            {**ok, "ts": None}, {**ok, "ts": "soon"}, {**ok, "label": None}, {**ok, "label": ""}, ok, dict(ok),
-            {**ok, "photo_id": 6, "ts": "2026-11-14T00:16:00", "count": -3, "confidence": None, "id_source": None, "camera": None}]
-    got = plain(f"P.visitPhotos({json.dumps(junk)}, null)")
-    assert [(p["id"], [x["count"] for x in p["labels"]]) for p in got] == [(6, [1]), (7, [2])] and got[0]["cam"] == ""
-    for bad in ("null", "undefined", "{}", "'x'", "3"):
-        assert plain(f"P.visitPhotos({bad}, ['doe'])") == []
-    assert plain("P.visitQuery(['2026-12-31T23:59:59', '2026-12-31T23:59:59', 1, 'a b,c'])").startswith(
-        "from=2026-12-31T23%3A59%3A59&to=2027-01-01T00%3A00%3A00&cameras=a%20b%2Cc&")
-
-
-def test_the_page_after_a_fix_of_one_photo():
-    had = '[{label: "doe", count: 2, conf: .9, checked: false}, {label: "buck", count: 1, conf: .8, checked: false}]'
-    brief = lambda js: {x["label"]: x["count"] for x in plain(js)}  # noqa: E731
-    assert brief(f"P.fixedLabels({had}, 'doe', 'turkey', null)") == {"buck": 1, "turkey": 2}
-    assert brief(f"P.fixedLabels({had}, 'doe', 'buck', 1)") == {"buck": 2}
-    assert brief(f"P.fixedLabels({had}, null, 'doe', 3)") == {"doe": 3}
-    assert brief(f"P.fixedLabels({had}, 'doe', 'none', null)") == {"buck": 1}
-    assert plain(f"P.fixedLabels({had}, null, 'person', null)") == []
-    assert plain("[P.inView(0, 300, 60, 5, 2), P.inView(36000, 300, 60, 1200, 2)]") == [[0, 5], [598, 607]]
-
-
-def test_the_viewer_says_it_is_one_photo():
-    html, app = (WEB / "index.html").read_text(), (WEB / "app.js").read_text()
-    assert "changes only this photo" in html and 'id="lbvisit"' in html and 'id="lbstrip"' in html
-    assert re.search(r"photos</em>", app)
 
 
 # --------------------------------------------------------------------------- the viewer and the cards behind it (app.js)
-def app_js(first: str, last: str) -> str:
-    src = (WEB / "app.js").read_text()
-    a = src.index(first)
-    return src[a:src.index(last, a)]
 
 
 def run_js(js: str):
@@ -338,112 +285,3 @@ def run_js(js: str):
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
-
-
-def test_a_visit_gone_back_to_is_as_it_was_left():
-    """The best photo of a doe visit fixed to Buck, then the next visit and back: the buck isn't in the list of does any
-    more, so asking for it again said "The visit's other photos couldn't be loaded" for good, and that it's a doe."""
-    part = app_js("const visitN = ", "// what the server took a photo for")
-    got = run_js("""
-      let BOX = null, calls = 0, list = () => [{id: 1}, {id: 2}, {id: 3}], hold = null;
-      const DEER_KINDS = ["buck", "doe"], checked = () => false, boxCap = () => {}, boxNav = () => {}, drawStrip = () => {};
-      const row = (g, n) => ({v: ["s", "e", 1, "creek", 1, .9, "model", null, n], g, ks: null});
-      const FIXV = {a: row("doe", 3), b: row("turkey", 1), gone: row("none", 3)};
-      const chfPlain = {visitQuery: () => "", groupLabels: () => [], visitPhotos: x => x};
-      const api = async () => { calls++; if (hold) await hold; return list(); };
-      """ + part + """
-      const wait = () => new Promise(r => setTimeout(r, 5)), out = {};
-      (async () => {
-        BOX = {list: [{k: "a", pid: 1}, {k: "b", pid: 9}, {k: "gone", pid: 1}], i: 0, vis: null, seen: new Map()};
-        enterVisit(); await wait();
-        BOX.vis.photos[0].labels = ["buck"]; BOX.vis.j = 2; list = () => [{id: 2}, {id: 3}];
-        BOX.i = 1; enterVisit(); out.single = BOX.vis;
-        BOX.i = 0; enterVisit(); await wait();
-        out.back = [BOX.vis.partial, BOX.vis.j, BOX.vis.photos.length, BOX.vis.photos[0].labels, calls];
-        BOX.i = 2; enterVisit(); out.none = [BOX.vis, visitN(BOX.list[2])];       // a visit marked Not an animal
-        // left while its list is on its way: it's there when it's gone back to, asked for once
-        let go; hold = new Promise(r => { go = r; }); calls = 0; list = () => [{id: 1}, {id: 2}];
-        BOX = {list: BOX.list, i: 0, vis: null, seen: new Map()};
-        enterVisit(); BOX.i = 1; enterVisit(); go(); await wait(); BOX.i = 0; enterVisit(); await wait();
-        out.late = [BOX.vis.partial, BOX.vis.photos.length, calls];
-        console.log(JSON.stringify(out));
-      })();""")
-    assert got == {"single": None, "back": [False, 0, 3, ["buck"], 1], "none": [None, 1], "late": [False, 2, 1]}
-
-
-def test_try_again_after_the_photo_was_fixed():
-    """The visit's list can't be had, the owner fixes the photo on screen, then Try again: the server lists it as another
-    animal now (or, Not an animal, not at all), and the page said the list couldn't be loaded for good."""
-    part = app_js("const visitN = ", "// what the server took a photo for")
-    got = run_js(f"globalThis.window = globalThis; globalThis.document = {{addEventListener() {{}}}}; require({json.dumps(str(WEB / 'plain.js'))});" + """
-      let BOX = null, rows = null, asked = [], info = null; const chfPlain = window.chfPlain;
-      const DEER_KINDS = ["buck", "doe"], checked = () => false, boxCap = () => {}, boxNav = () => {}, drawStrip = () => {};
-      const FIXV = {a: {v: ["2026-11-14T00:15:00", "2026-11-14T00:24:00", 1, "creek", 2, .9, "model", null, 3], g: "doe", ks: null}};
-      const row = (id, m, label) => ({photo_id: id, ts: "2026-11-14T00:" + m + ":00", camera: "creek", label, count: 1, confidence: .9, id_source: "model"});
-      const api = async p => { asked.push(p); if (p.includes("/info")) { if (info) return info; throw new Error("gone"); } if (rows) return rows; throw new Error("down"); };
-      """ + part + """
-      const wait = () => new Promise(r => setTimeout(r, 5)), out = [];
-      (async () => {
-        for (const [label, list, i] of [["turkey", [row(3, 24, "doe"), row(2, 19, "turkey"), row(1, 15, "doe")], null],
-                                        ["buck", [row(3, 24, "doe"), row(2, 19, "buck"), row(1, 15, "doe")], null],
-                                        ["none", [row(3, 24, "doe"), row(1, 15, "doe")], {ts: "2026-11-14T00:19:00", camera: "creek"}],
-                                        ["none", [], {ts: "2026-11-14T00:19:00", camera: "creek"}],
-                                        ["none", [row(1, 15, "doe")], null], ["doe", "junk", null], ["", [row(1, 15, "doe")], null]]) {
-          rows = null; info = i; BOX = {list: [{k: "a", pid: 2}], i: 0, vis: null, seen: new Map()};
-          enterVisit(); await wait();
-          const V = BOX.vis, P = V.photos[0], failed = V.partial;
-          if (label) Object.assign(P, {labels: label === "none" ? [] : [{label, count: 1, conf: 1, checked: true}], now: label, fixed: true});
-          V.loading = true; loadVisit(V); await wait();                       // still down: as it was
-          const down = V.partial && V.photos.length === 1 && V.photos[0] === P && !V.loading;
-          rows = list; loadVisit(V); await wait();
-          out.push([failed && down, V.partial, V.photos.map(p => p.id), V.j, V.photos[V.j] === P, P.t.slice(11, 16), P.labels.map(l => l.label)]);
-        }
-        console.log(JSON.stringify(out));
-      })();""")
-    assert got == [
-        [True, False, [1, 2, 3], 1, True, "00:19", ["turkey"]], [True, False, [1, 2, 3], 1, True, "00:19", ["buck"]],
-        [True, False, [1, 2, 3], 1, True, "00:19", []], [True, False, [2], 0, True, "00:19", []],
-        [True, False, [2, 1], 0, True, "", []],                    # its time can't be had either: first, without one
-        [True, True, [2], 0, True, "", ["doe"]], [True, True, [2], 0, True, "", ["doe"]]]     # junk; not fixed and not listed
-
-
-def test_the_cards_follow_a_fix_however_the_others_end():
-    """The cards are drawn from a log at least as new as the last fix, once nothing is open or on its way: also when the
-    fix it waited for wasn't saved, or a newer refresh overtook this one. A card's "Not saved" and the keyboard stay."""
-    part = app_js("let drawDue = false", "// A redraw of a gallery keeps the cards")
-    got = run_js("""
-      let S = {n: 0}, ST, GUEST = null, busy = true, drawn = [], n = 0, gates = [];
-      const FIXV = {k: {}}, selQuery = () => "", keyed = s => s, byName = x => x;
-      const node = kind => ({kind, isConnected: true, kids: [], appendChild(x) { this.kids.push(x); }, matches: () => false, closest: () => null, focus() { document.activeElement = this; }});
-      const link = node("link"), card = node("card"), box = {dataset: {fixkey: "k"}, parentElement: {closest: () => ({contains: () => true})}};
-      card.querySelector = () => link;
-      const said = node("fixfail"), old = node("oldlink"); said.closest = old.closest = () => box;
-      const visitCards = () => [card];
-      globalThis.document = {activeElement: old, querySelector: s => busy && s.includes("saving") ? {} : null, querySelectorAll: () => [said]};
-      const renderLog = () => { drawn.push(S.n); said.isConnected = old.isConnected = false; document.activeElement = null; }, renderGalleries = () => {};
-      const api = p => p.includes("status") ? Promise.resolve({}) : new Promise((ok, no) => gates.push({ok: () => ok({n: ++n}), no}));
-      """ + part + """
-      const wait = ms => new Promise(r => setTimeout(r, ms || 5)), out = {};
-      (async () => {
-        afterPhotoFix(); gates[0].ok(); await wait(); out.waits = drawn.length;
-        busy = false; await wait(600); out.then = drawn.slice();                   // the other fix failed: nothing else asks
-        out.kept = [card.kids.map(x => x.kind), document.activeElement.kind];
-        drawn = []; afterPhotoFix(); refreshQuiet(); gates[1].ok(); await wait(); out.overtaken = drawn.length;
-        gates[2].ok(); await wait(); out.newest = drawn.slice();
-        drawn = []; afterPhotoFix(); gates[3].no(new Error("down")); await wait(600); out.down = drawn.length;
-        refreshQuiet(); gates[4].ok(); await wait(); out.up = drawn.length;
-        console.log(JSON.stringify(out));
-      })();""")
-    assert got == {"waits": 0, "then": [1], "kept": [["fixfail"], "link"], "overtaken": 0, "newest": [3], "down": 0, "up": 1}
-
-
-def test_the_first_buck_of_the_season_has_its_name_on_the_card():
-    part = app_js("const deerNames = ", "// after a fix of one photo in a visit")
-    got = run_js("""const DEER_KINDS = ["buck", "doe"], S = {names: {doe: "Doe"}}, nameOf = g => S.names[g] || g;""" + part
-                 + """console.log(JSON.stringify([deerNames(["doe"], "doe", "buck", "Buck"), deerNames(["doe"], "doe", "none", "Not an animal"), deerNames(["turkey"], "turkey", "buck", "Buck")]))""")
-    assert got == ["Buck + Doe", "Doe", None]
-
-
-def test_only_this_photo_offers_the_same_thing_under_the_card_drawn_again():
-    # the card it was picked on is replaced by the redraw: the offer (Not an animal) goes under the new one
-    assert "afterPhotoFix().then(() => sameOffer(r, visitCards(x)[0]))" in (WEB / "app.js").read_text()

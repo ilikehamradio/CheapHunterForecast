@@ -183,11 +183,6 @@ def test_startup_logs_the_warning(host, service, caplog):
 
 
 def test_the_web_app_shows_it_with_a_how_to_link_and_i_understand():
-    app = (ROOT / "src/chforecast/webapp/app.js").read_text()
-    assert "ST.photos_at_risk" in app and 'id="riskok"' in app and 'href="howto#' in app
-    assert 'store.set("photos-at-risk-ok", "1")' in app               # this browser only, no server setting
-    card = (ROOT / "src/chforecast/webapp/storage.js").read_text()
-    assert "d.keeping_text" in card and "Keep your photos when you update" in card
     assert (ROOT / "docs/howto" / (storage.HOWTO + ".md")).is_file()
 
 

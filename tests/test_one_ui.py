@@ -1,7 +1,7 @@
-"""The new pages under /next/ (nextui.py): the CheapHunter app served from this server's own origin.
+"""The web pages (pages.py): the CheapHunter app served from this server's own origin, at /.
 
 Static files only, with a strict CSP; same sign-in rules as everything else (the owner's cookie, a share key in a
-header limited by access.SHARE_ROUTES); unsafe names refused; works with the pages missing (an older build) and on a
+header limited by access.SHARE_ROUTES); unsafe names refused; works with the pages missing (a build from source without them) and on a
 server that isn't set up yet. The shared client's routes (CheapHunter src/lib/chf/client.ts CLIENT_ROUTES) are
 checked here too, so a rename on either side fails a test."""
 import re
@@ -9,12 +9,12 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import __version__, access, admin_web, nextui
+from chforecast import __version__, access, admin_web, pages
 from chforecast.api import create_app
 from tests.conftest import api_routes
 
 ADMIN = {"X-API-Token": "test-token"}
-INDEX = '<!doctype html><html><head><script type="module" src="/next/assets/index-abc123.js"></script></head><body><div id="app"></div></body></html>'
+INDEX = '<!doctype html><html><head><script type="module" src="/assets/index-abc123.js"></script></head><body><div id="app"></div></body></html>'
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def csp(r):
 
 
 def test_index_and_deep_links_serve_the_app_with_a_strict_policy(client, ui):
-    for path in ("/next/", "/next/forecast", "/next/forecast/season?view=recent", "/next/patterns", "/next/account"):
+    for path in ("/", "/forecast", "/forecast/season?view=recent", "/patterns", "/account"):
         r = client.get(path)
         assert r.status_code == 200, path
         assert r.text == INDEX
@@ -56,26 +56,21 @@ def test_index_and_deep_links_serve_the_app_with_a_strict_policy(client, ui):
         assert r.headers["x-content-type-options"] == "nosniff"
 
 
-def test_next_without_slash_goes_to_the_folder(client, ui):
-    r = client.get("/next", follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/next/"
-
-
 def test_hashed_files_are_kept_a_year_and_typed(client, ui):
-    r = client.get("/next/assets/index-abc123.js")
+    r = client.get("/assets/index-abc123.js")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert "immutable" in r.headers["cache-control"]
     assert "frame-ancestors 'none'" in csp(r)
     tag = r.headers["etag"]
-    again = client.get("/next/assets/index-abc123.js", headers={"If-None-Match": tag})
+    again = client.get("/assets/index-abc123.js", headers={"If-None-Match": tag})
     assert again.status_code == 304
-    assert client.get("/next/assets/index-abc123.css").headers["content-type"].startswith("text/css")
-    assert client.get("/next/third-party-licenses.txt").text == "MIT ..."
+    assert client.get("/assets/index-abc123.css").headers["content-type"].startswith("text/css")
+    assert client.get("/third-party-licenses.txt").text == "MIT ..."
 
 
 @pytest.mark.parametrize("path", [
-    "/next/assets/.hidden", "/next/assets/notes.exe", "/next/assets/missing-1.js", "/next/missing.js",
-    "/next/assets/a%00b.js", "/next/assets/" + "a" * 300 + ".js",
+    "/assets/.hidden", "/assets/notes.exe", "/assets/missing-1.js", "/missing.js",
+    "/assets/a%00b.js", "/assets/" + "a" * 300 + ".js",
 ])
 def test_unsafe_or_missing_files_are_refused(client, ui, path):
     r = client.get(path)
@@ -84,9 +79,9 @@ def test_unsafe_or_missing_files_are_refused(client, ui, path):
 
 
 def test_traversal_in_a_deep_link_is_only_the_app_page(client, ui):
-    # anything that isn't a plain file name under /next/ is a screen address: the app's page, never a file
-    for path in ("/next/../secret.txt", "/next/forecast/../../secret.txt", "/next/a/b/c.txt", "/next/assets/..%2Fsecret.txt",
-                 "/next/assets/%2e%2e%2fsecret.txt", "/next/..%2Fsecret.txt", "/next/%2e%2e/secret.txt"):
+    # anything that isn't a plain file name is a screen address: the app's page, never a file
+    for path in ("/settings/../secret.txt", "/forecast/../../secret.txt", "/howto/a/b/c.txt", "/assets/..%2Fsecret.txt",
+                 "/assets/%2e%2e%2fsecret.txt", "/forecast/..%2Fsecret.txt", "/settings/%2e%2e/secret.txt"):
         r = client.get(path)
         assert "not for you" not in r.text, path
         assert r.status_code in (200, 404) and (r.status_code == 404 or r.text == INDEX), path
@@ -94,20 +89,20 @@ def test_traversal_in_a_deep_link_is_only_the_app_page(client, ui):
 
 def test_missing_build_says_so_plainly(client, tmp_path, monkeypatch):
     monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
-    r = client.get("/next/")
+    r = client.get("/")
     assert r.status_code == 404
-    assert "aren't in this server version" in r.text and 'href="/"' in r.text
+    assert "built without its web pages" in r.text
     assert r.headers["cache-control"] == "no-store"
-    assert client.get("/next/forecast").status_code == 404
-    assert client.get("/next/assets/index-abc123.js").status_code == 404
-    assert not nextui.installed()
+    assert client.get("/forecast").status_code == 404
+    assert client.get("/assets/index-abc123.js").status_code == 404
+    assert not pages.installed()
 
 
 def test_pages_need_no_sign_in_but_hold_no_data(client, ui):
     # no token, a wrong token, a share key: the same static page; the data routes still say no
     share = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast"]}).json()["token"]
     for h in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": "Bearer " + share}):
-        assert client.get("/next/", headers=h).text == INDEX
+        assert client.get("/", headers=h).text == INDEX
     assert client.get("/web/api/season").status_code == 401
     assert client.get("/web/api/admin/settings", headers={"Authorization": "Bearer " + share}).status_code == 403
 
@@ -139,7 +134,7 @@ def test_a_guest_key_in_a_header_wins_over_the_owner_cookie(client, ui):
 
 def test_pages_are_compressed(client, ui, tmp_path):
     (ui / "assets" / "big-1.js").write_text("x" * 5000)
-    r = client.get("/next/assets/big-1.js", headers={"Accept-Encoding": "gzip"})
+    r = client.get("/assets/big-1.js", headers={"Accept-Encoding": "gzip"})
     assert r.headers.get("content-encoding") == "gzip"
 
 
@@ -151,17 +146,12 @@ def test_unclaimed_server_serves_the_pages_and_keeps_data_closed(settings, sourc
     c = TestClient(create_app(svc))
     if svc.firstrun.claimed():
         pytest.skip("this setup starts claimed")
-    assert c.get("/next/").text == INDEX
-    assert c.get("/next/assets/index-abc123.js").status_code == 200
+    assert c.get("/", follow_redirects=False).headers["location"] == "/setup"
+    assert c.get("/?code=ABC-DEF-GHJ").text == INDEX and c.get("/setup?code=ABC-DEF-GHJ").text == INDEX
+    assert c.get("/assets/index-abc123.js").status_code == 200
     st = c.get("/web/api/setup/status").json()
     assert st["claimed"] is False
     assert c.get("/api/v1/forecast").status_code == 503
-
-
-def test_next_routes_are_public_and_read_nothing():
-    routes = {("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}")}
-    assert routes <= access.PUBLIC_ROUTES
-    assert not routes & set(access.SHARE_ROUTES)
 
 
 # CheapHunter src/lib/chf/client.ts CLIENT_ROUTES, word for word
@@ -190,7 +180,7 @@ def test_season_answer_has_what_patterns_reads(client):
         assert k in s, k
 
 
-# CheapHunter src/server/admin.ts ADMIN_ROUTES, word for word: the owner's settings screens in the new pages
+# CheapHunter src/server/admin.ts ADMIN_ROUTES, word for word: the owner's settings screens
 ADMIN_ROUTES = [
     "GET /web/api/admin/species", "GET /web/api/admin/settings", "PUT /web/api/admin/settings",
     "POST /web/api/admin/recount", "POST /web/api/pairing/code",
@@ -212,8 +202,8 @@ def test_admin_screen_routes_exist_and_are_owner_only(client, service):
         assert client.request(m, path, json={}, headers={"Authorization": "Bearer " + share}).status_code == 403, r
 
 
-def test_animals_screen_reads_and_saves_what_the_new_pages_expect(client):
-    """Animals in the new pages: the checklist's shape, a save by the owner's cookie, junk refused in plain words."""
+def test_animals_screen_reads_and_saves_what_the_pages_expect(client):
+    """Animals: the checklist's shape, a save by the owner's cookie, junk refused in plain words."""
     assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
     d = client.get("/web/api/admin/species").json()
     for k in ("species", "always_on", "classified", "reclassify_pending", "last_reclassify"):
@@ -308,7 +298,7 @@ def test_the_access_key_is_only_for_the_owner_signed_in_with_it(client, service)
     assert r.status_code == 400 and isinstance(r.json()["detail"], str)
 
 
-def test_health_says_which_app_build_the_new_pages_are(client, ui):
+def test_health_says_which_app_build_the_pages_are(client, ui):
     assert client.get("/api/v1/health").json()["ui_build"] is None          # a build that didn't say
     for junk in ("", "not a commit", "../../etc/passwd", "zz" * 20, "abc", "a" * 41, "<script>"):
         (ui / ".app-commit").write_text(junk)
@@ -346,8 +336,8 @@ def test_more_owner_screen_routes_exist_and_are_owner_only(client, service):
         assert client.request(m, path, json={}, headers=share).status_code == 403, r
 
 
-def test_camera_facing_and_the_feeder_as_the_new_pages_send_them(client):
-    """Cameras in the new pages: facing and width from lists, a pasted location, cleared with nulls; junk refused."""
+def test_camera_facing_and_the_feeder_as_the_pages_send_them(client):
+    """Cameras: facing and width from lists, a pasted location, cleared with nulls; junk refused."""
     assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
     cams = client.get("/api/v1/cameras").json()
     if cams:
@@ -369,7 +359,7 @@ def test_camera_facing_and_the_feeder_as_the_new_pages_send_them(client):
 
 
 # CheapHunter src/server/photos.ts PHOTO_ROUTES, setup.ts SETUP_ROUTES and species.ts SPECIES_ROUTES, word for word:
-# Photos settings, first-run setup and the species model with its re-check, in the new pages
+# Photos settings, first-run setup and the species model with its re-check
 LAST_OWNER_ROUTES = [
     "DELETE /web/api/admin/sftp/password",
     "DELETE /web/api/admin/sources/remotes/{name}",
@@ -440,7 +430,7 @@ def test_last_owner_screen_routes_exist_and_are_owner_only(client, service):
 
 
 def test_setup_status_says_nothing_but_whether_there_is_an_owner(client):
-    """What the new setup screen reads before anyone is signed in: no address, key, location or photo count."""
+    """What the setup screen reads before anyone is signed in: no address, key, location or photo count."""
     st = client.get("/web/api/setup/status").json()
     assert st["claimed"] is True and set(st) <= {"claimed", "signed_in", "owner", "finished"}
     assert client.get("/web/api/setup/info").status_code == 401
@@ -506,7 +496,7 @@ def test_gap_screen_routes_exist_and_are_owner_only(client, service):
         assert (m, p) in have and (m, p) in access.PUBLIC_ROUTES, r
 
 
-def test_the_how_to_file_the_new_pages_read_is_there_with_its_pictures(client):
+def test_the_how_to_file_the_pages_read_is_there_with_its_pictures(client):
     d = client.get("/static/howto.json").json()
     assert len(d["howtos"]) > 20 and {"slug", "title", "summary", "section", "html"} <= set(d["howtos"][0])
     slugs = {h["slug"] for h in d["howtos"]}
@@ -515,135 +505,55 @@ def test_the_how_to_file_the_new_pages_read_is_there_with_its_pictures(client):
     assert client.get(f"/static/howto/{name}").status_code == 200
 
 
-OLD_PAGE = "static/app.js"       # only the older pages load it
-
-
-def test_the_address_opens_the_older_pages_until_the_owner_turns_the_new_ones_on(client, service, ui):
-    assert service.settings.new_pages is False
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code == 200 and OLD_PAGE in r.text
-    # only the owner can flip it; a guest's key and nobody can't
-    share = {"Authorization": "Bearer " + client.post(
-        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast"]}).json()["token"]}
-    assert client.put("/web/api/admin/settings", json={"new_pages": True}).status_code == 401
-    assert client.put("/web/api/admin/settings", json={"new_pages": True}, headers=share).status_code == 403
-    assert service.settings.new_pages is False
-    for junk in ("maybe", 7, [], {"on": True}):
-        assert client.put("/web/api/admin/settings", json={"new_pages": junk}, headers=ADMIN).status_code == 422, junk
-    assert client.put("/web/api/admin/settings", json={"new_pages": None}, headers=ADMIN).status_code == 422
-    assert service.settings.new_pages is False
-    r = client.put("/web/api/admin/settings", json={"new_pages": True}, headers=ADMIN)
-    assert r.status_code == 200 and r.json()["values"]["new_pages"] is True
-    for path, to in (("/", "/next/"), ("/?view=recent&x=1", "/next/?view=recent&x=1")):
-        r = client.get(path, follow_redirects=False)
-        assert r.status_code == 307 and r.headers["location"] == to and r.headers["cache-control"] == "no-store"
-    r = client.get("/howto", follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/next/howto"
-    # the one way back: the older pages at /old, whatever the switch says; their files and data routes don't move
-    r = client.get("/old", follow_redirects=False)
-    assert r.status_code == 200 and OLD_PAGE in r.text
-    assert r.headers["x-frame-options"] == "DENY" and "script-src 'self'" in csp(r)
-    assert client.get("/static/app.js").status_code == 200
-    assert client.get("/api/v1/status", headers=ADMIN).status_code == 200
-    assert client.get("/api/v1/status").status_code == 401                # the switch opens no data
-    # off again, with Reset too
-    assert client.delete("/web/api/admin/settings/new_pages", headers=ADMIN).status_code == 200
-    assert service.settings.new_pages is False
-    assert OLD_PAGE in client.get("/", follow_redirects=False).text
-
-
-def test_the_switch_never_sends_anyone_to_pages_this_build_does_not_have(client, service, tmp_path, monkeypatch):
-    monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
-    assert client.put("/web/api/admin/settings", json={"new_pages": True}, headers=ADMIN).status_code == 200
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code == 200 and OLD_PAGE in r.text
-    for link in ("/setup", "/setup?code=ABC-DEF-GHJ"):
-        r = client.get(link, follow_redirects=False)
-        assert r.status_code == 200 and "static/setup.js" in r.text
-
-
-def test_new_pages_can_start_on_from_the_environment(monkeypatch):
-    from chforecast.config import Settings
-    monkeypatch.delenv("NEW_PAGES", raising=False)
-    assert Settings.from_env().new_pages is False
-    monkeypatch.setenv("NEW_PAGES", "true")
-    assert Settings.from_env().new_pages is True
-    monkeypatch.setenv("NEW_PAGES", "banana")
-    assert Settings.from_env().new_pages is False
-
-
-SETUP_LINKS = ("/setup", "/setup?code=ABC-DEF-GHJ")          # without and with the code
-
-
-def older_setup(r) -> bool:
-    return r.status_code == 200 and "static/setup.js" in r.text and OLD_PAGE in r.text
-
-
-@pytest.mark.parametrize("link", SETUP_LINKS)
-def test_the_setup_link_follows_the_switch_and_keeps_its_code(client, service, ui, link):
-    """The older pages are the main ones until the owner says otherwise, setup included (a claimed server here)."""
-    assert older_setup(client.get(link, follow_redirects=False))
-    service.settings.new_pages = True
-    r = client.get(link, follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/next" + link
-    assert r.headers["cache-control"] == "no-store"
-    assert client.get(r.headers["location"]).text == INDEX
-    service.settings.new_pages = False
-    assert older_setup(client.get(link, follow_redirects=False))
-
-
-@pytest.mark.parametrize("on", [False, True])
-def test_both_setups_keep_their_own_address_whatever_the_switch_says(client, service, ui, on):
-    service.settings.new_pages = on
-    for q in ("", "code=ABC-DEF-GHJ"):
-        assert older_setup(client.get("/setup?old=1" + ("&" + q if q else ""), follow_redirects=False))
-        r = client.get("/next/setup" + ("?" + q if q else ""), follow_redirects=False)
-        assert r.status_code == 200 and r.text == INDEX
-
-
-@pytest.mark.parametrize("on", [False, True])
-@pytest.mark.parametrize("built", [False, True])
-@pytest.mark.parametrize("query", ["", "?code=ABC-DEF-GHJ"])
-def test_a_new_server_opens_the_setup_the_switch_picks(settings, source, ui, tmp_path, monkeypatch, on, built, query):
-    from chforecast.service import Service
-    from tests.conftest import FakeClassifier, FakeDetector
-    settings.api_token = ""
-    settings.new_pages = on
-    if not built:
-        monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
-    svc = Service(settings, detector=FakeDetector(), classifier=FakeClassifier(), source=source)
-    c = TestClient(create_app(svc))
-    assert not svc.firstrun.claimed()
-    r = c.get("/" + query, follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/setup" + query
-    r = c.get(r.headers["location"], follow_redirects=False)
-    if on and built:
-        assert r.status_code == 307 and r.headers["location"] == "/next/setup" + query
-        assert c.get(r.headers["location"]).text == INDEX
-    else:
-        assert older_setup(r)
-    if built:                                                              # the new pages open their own setup
-        assert c.get("/next/" + query, follow_redirects=False).text == INDEX
-        assert c.get("/next/setup" + query, follow_redirects=False).text == INDEX
-    assert c.get("/old", follow_redirects=False).status_code == 503        # nothing but setup until there's an owner
-    assert c.get("/api/v1/status").status_code == 503
-
-
-def test_the_job_a_running_line_offers_to_cancel_is_one_the_new_pages_know():
+def test_the_job_a_running_line_offers_to_cancel_is_one_the_pages_know():
     from chforecast import photocheck, warmup
     assert {"POST /" + photocheck.CANCEL, "POST /" + warmup.CANCEL} <= set(GAP_OWNER_ROUTES)
 
 
-def test_the_older_pages_link_to_the_new_ones_only_when_this_build_has_them(client, ui, tmp_path, monkeypatch):
-    from chforecast import web
-    assert client.get("/web/api/config", headers=ADMIN).json()["new_pages"] is True
-    monkeypatch.setenv("CHF_UI_DIR", str(tmp_path / "nothing-here"))
-    assert client.get("/web/api/config", headers=ADMIN).json()["new_pages"] is False
-    app_js = (web.WEB_DIR / "app.js").read_text()
-    assert 'CFG.new_pages && !$("newpages")' in app_js and 'f[0] !== "new_pages" || CFG && CFG.new_pages' in app_js
+SCREENS = ("/", "/signin", "/forecast", "/forecast/season", "/forecast/gallery", "/patterns", "/photos", "/account", "/settings/location",
+           "/settings/photos/add", "/setup", "/teach", "/how-it-works", "/howto", "/howto/update-the-server")
 
 
-def test_the_older_pages_list_the_switch_too():
-    from chforecast import web
-    app_js = (web.WEB_DIR / "app.js").read_text()
-    assert '["new_pages", "Open the new pages first", "bool",' in app_js and 'new_pages: "det"' in app_js
+def test_every_screen_opens_at_its_plain_address_and_nothing_else_does(client, ui):
+    for path in SCREENS:
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200 and r.text == INDEX, path
+    # anything else is a plain 404, so a mistyped API address never answers with a page
+    for path in ("/nope", "/api/v1/nope", "/web/api/nope", "/static/nope.js", "/teach/x", "/settingsx"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 404 and INDEX not in r.text, path
+    assert client.get("/app-signin").status_code == 405
+
+
+@pytest.mark.parametrize("was, now", [
+    ("/next", "/"), ("/next/", "/"), ("/old", "/"), ("/next/settings/location", "/settings/location"),
+    ("/next/forecast/season?view=recent&x=1", "/forecast/season?view=recent&x=1"), ("/next/setup?code=ABC-DEF-GHJ", "/setup?code=ABC-DEF-GHJ"),
+    # never to another site
+    ("/next//evil.example/x", "/evil.example/x"), ("/next/%2F%2Fevil.example", "/evil.example"), ("/next/%5C%5Cevil.example", "/evil.example"),
+    ("/next/https://evil.example", "/https%3A//evil.example"),
+])
+def test_a_bookmark_from_before_goes_on_to_the_plain_address(client, ui, was, now):
+    r = client.get(was, follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == now and "set-cookie" not in r.headers
+
+
+def test_a_line_break_in_an_old_address_never_reaches_a_header(client, ui):
+    r = client.get("/next/a%0d%0aSet-Cookie:x", follow_redirects=False)
+    assert r.status_code == 404 and "set-cookie" not in r.headers
+
+
+def test_page_routes_are_public_and_read_nothing(service):
+    assert pages.ROUTES <= access.PUBLIC_ROUTES and pages.ROUTES <= set(api_routes(create_app(service)))
+    assert not pages.ROUTES & set(access.SHARE_ROUTES)
+
+
+def test_there_is_no_switch_between_pages(client, service, monkeypatch):
+    """A saved or .env choice from before is ignored, never an error at start-up."""
+    from chforecast import settings_store
+    from chforecast.config import Settings
+    monkeypatch.setenv("NEW_PAGES", "false")
+    assert not hasattr(Settings.from_env(), "new_pages")
+    with service.writer() as con:
+        con.execute("INSERT INTO settings (key, value) VALUES ('new_pages', 'false')")
+        assert "new_pages" not in settings_store.load(con)
+    assert "new_pages" not in client.get("/web/api/admin/settings", headers=ADMIN).json()["values"]

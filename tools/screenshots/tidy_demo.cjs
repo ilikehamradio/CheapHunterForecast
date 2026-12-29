@@ -1,8 +1,8 @@
 // Made-up storages for the "tidy the top" offer in Settings → Photos → Folders & cameras (folders.js, tidy.py),
 // answered inside the browser: a photo library on this server, and a NAS share (or a read-only Google Drive
 // sign-in) with loose photos at its top. Generic names only (example hosts, made-up folders and counts); nothing is
-// sent to the server, and nothing it holds changes. Used by tidy.cjs. The write warning and the read-only words
-// are the server's own (tidy.sh reads them from the code: TIDY_WARNING, TIDY_READONLY).
+// sent to the server, and nothing it holds changes. Used by web.cjs. The write warning and the read-only words
+// are the server's own (shoot.sh reads them from the code: TIDY_WARNING, TIDY_READONLY).
 
 const CAMERAS = [
   { camera: "creek", name: "Creek bottom", property: "Main property", photos: 1204, sd_card: false },

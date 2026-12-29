@@ -689,16 +689,6 @@ def test_the_waiting_cutoff_is_in_the_payload(service):
     assert f["fit_note"].startswith("Checked through ") and "1 camera count after its next card pull" in f["fit_note"]
 
 
-def test_the_web_app_shows_the_cutoff_in_the_servers_words():
-    """Under the best sits and in How it works: fit_note as sent (escaped), and the hours actually used."""
-    from pathlib import Path
-    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
-    assert "const fitNoteHtml = () => F && F.fit_note ? '<p class=\"note fitnote\">' + esc(F.fit_note)" in js
-    assert '+ "</p>" + fitNoteHtml() : ""));' in js
-    assert "(F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString()" in js
-    assert '(F && F.fit_note ? esc(F.fit_note) + " " : "")' in js
-
-
 # ------------------------------------------------------------------ review round 2
 def _weather(con, s, hours, temp):
     point = M.gather(con, s, all_cams(con))[0].pl.point
@@ -724,12 +714,6 @@ def test_the_season_logs_best_temperature_uses_stored_weather_only(tmp_path):
     assert out["temp_note"] is None and {r["best_temp"] for r in out["summary"]} == {"40s"}
     empty = web.season(make_db(tmp_path / "empty.db", [], cams={"cam1"}), s)
     assert empty["summary"] == [] and empty.get("temp_note") is None  # nothing to explain with no photos
-
-
-def test_the_patterns_table_says_why_theres_no_temperature():
-    from pathlib import Path
-    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
-    assert '(S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"' in js
 
 
 def _mixed(tmp_path, third=False):
@@ -833,12 +817,6 @@ def test_a_check_stored_without_checked_props_keeps_the_old_rule(tmp_path):
     for junk in ("x", 5, {"a": 1}, None):                              # junk stored: the old rule, never a crash
         selfcheck.save(con, dict(_passed(), checked_props=junk, setup=selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con)))
         assert forecast.build(con, s)["animals"]["deer_all"]["show_pct"]
-
-
-def test_the_web_app_shows_the_naming_note_with_the_fix_button():
-    from pathlib import Path
-    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
-    assert '/^No location for /.test(m.pct_note) ? esc(m.pct_note) + \' <a class="btn bannerbtn" href="#settings/location">Set the location</a>\' : locFixHtml()' in js
 
 
 def test_a_scoped_view_gets_no_cutoff_from_cameras_outside_it(tmp_path):

@@ -2,12 +2,20 @@
 
 # Google Drive or OneDrive
 
-1. **Settings → Photos → Photo source → Choose your storage**, and pick the big **Google Drive** or **OneDrive** tile.
-2. Follow the steps on the page: you sign in on Google's or Microsoft's own page, which asks for **read-only**
-   access. Your password never reaches the server.
-3. Choose the camera folder: [next page](choose-folder.md).
+Do this on a computer: step 4 is fiddly on a phone.
 
-<img src="../../images/settings-cloud-drive-start.webp" width="420" alt="The Google Drive (read-only) form: you sign in on Google's own page, how to cancel the access later, an optional own sign-in app, and Sign in with Google Drive">
+1. **Settings → Photos → Add photo storage**. Under **Cloud sign-in, read-only** pick **Google Drive** or **OneDrive**.
+2. Tap **Get the sign-in link**. (Google Drive: first open **Advanced: use your own sign-in app** and enter
+   [your own Google OAuth client](../../sources.md#your-own-google-oauth-client). The shared one is being retired during 2026.)
+3. Tap **Open the … sign-in page** and sign in on Google's or Microsoft's own page, which asks for **read-only**
+   access. Your password never reaches the server.
+4. Your browser ends on a page that can't be opened. That's expected: copy its **whole address**, paste it in the box
+   and tap **Finish**.
+5. Choose the camera folder: [next page](choose-folder.md).
+
+<img src="../../images/settings-cloud-drive-start.webp" width="420" alt="Google Drive: you sign in on Google's own page and the server asks only to read, how to cancel the access later, Advanced: use your own sign-in app, and Get the sign-in link">
+
+<img src="../../images/settings-cloud-signin-finish.webp" width="420" alt="OneDrive, the second half: Open the OneDrive sign-in page, copy the whole address of the page that can't be opened, paste it in the box, Finish and Cancel the sign-in">
 
 **What you'll see:** before signing in, what access is asked for; after, your camera folders. You can cancel the
 access any time in your Google or Microsoft account.

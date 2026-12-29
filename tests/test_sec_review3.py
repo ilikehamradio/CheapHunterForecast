@@ -1,15 +1,10 @@
 """Security review, third round (made-up data only): bringing in results lets every other save through and is taken
 back whole after a crash; one rule for photo times in SQL and Python; photos with a date no camera has are said once;
 a label named like a built-in group keeps out of the forecast's All deer; what a killed merge left is cleaned up."""
-import json
 import os
-import re
-import shutil
 import sqlite3
-import subprocess
 import threading
 import time
-from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +14,7 @@ from chforecast.api import create_app
 from tests.conftest import FakeSource
 from tests.test_merge import A, PW, T0, bring_in, counts, photos_of, processed_backup, server, stage
 from tests.test_merge import quick_kdf  # noqa: F401  (a fixture)
-from tests.test_sec_review2 import WEB, needs_node, nth, whole
+from tests.test_sec_review2 import nth, whole
 
 
 def killed_merge(sv, staged, unseen=False, at=5, monkeypatch=None):
@@ -284,11 +279,3 @@ def test_photos_with_a_date_no_camera_has_are_said_once_with_where_to_look(tmp_p
 
 
 # --------------------------------------------------------------------------- captions
-@needs_node
-def test_a_photos_caption_is_escaped_once():
-    app = (WEB / "app.js").read_text()
-    esc, text = (re.search(rf"^const {n} = .*$", app, re.M).group(0) for n in ("esc", "textOf"))
-    names = ["North Tom & Jerry's Joe's", "a < b", "&amp;", "&#39;", '"x"', "plain"]
-    js = f"{esc}\n{text}\nconsole.log(JSON.stringify({json.dumps(names)}.map(n => textOf('<b>' + esc(n) + '</b>').trim())))"
-    out = subprocess.run([shutil.which("node"), "-e", js], capture_output=True, text=True, check=True).stdout
-    assert json.loads(out) == names

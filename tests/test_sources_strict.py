@@ -250,9 +250,3 @@ def test_an_old_pasted_section_that_runs_a_program_is_paused(client, service, fa
     service.update_settings({"source": "rclone:box1:"})
     assert service.source.paused
     assert "run a program on this server" in client.get("/api/v1/status", headers=A).json()["source_problem"]["message"]
-
-
-def test_the_web_app_shows_the_notice_and_the_buttons(client):
-    js = client.get("/static/app.js").text
-    assert "ST.source_problem" in js and "SRC.source_problem" in js and "r.problem" in js
-    assert "Remove its saved sign-in" in js and "Reconnect read-only" in js and "oarevoke" in js

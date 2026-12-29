@@ -1,8 +1,5 @@
 """The Photo source card's "is it working?" status: phase, progress, rate and time left (progress.py), the
 /api/v1/status `activity` object and who may see it, and the card's plain words (webapp/activity.js)."""
-import json
-import shutil
-import subprocess
 from datetime import datetime
 
 import pytest
@@ -186,47 +183,6 @@ STATES = {
 }
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_card_and_banner_words_for_every_state():
-    from chforecast.web import WEB_DIR
-    states = {k: {**ACT, **v} for k, v in STATES.items()}
-    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, S = %s;"
-          "console.log(JSON.stringify(Object.fromEntries(Object.entries(S).map(([k, a]) => [k, "
-          "{html: A.html(a, 'the photo drive'), banner: A.banner(a)}]))))"
-          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(states)))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    h = {k: v["html"] for k, v in out.items()}
-    assert "Up to date: checked 3 min ago, next check in 2 min." in h["idle"] and "120 done · 0 waiting · 1 failed" in h["idle"]
-    assert "<dt>Last check</dt>" not in h["idle"] and "<dt>Last check</dt>" in h["spotting"]   # said once
-    assert "Looking for new photos on the photo drive…" in h["looking"] and "checking now…" in h["looking"]
-    assert "Spotting animals: 5,600 of 18,840 (about 2 h 10 min left)" in h["spotting"]
-    assert 'role="progressbar"' in h["spotting"] and 'aria-valuenow="29"' in h["spotting"]
-    assert "102 photos a minute" in h["spotting"]
-    assert "working out time left…" in h["measuring"] and "measuring…" in h["measuring"]
-    assert "Copying photos: 1,234 of 18,840" in h["copying"] and 'aria-valuenow="6"' in h["copying"]
-    assert "Paused: the share link’s warning needs accepting again." in h["paused"] and "Next check" not in h["paused"]
-    assert "Couldn’t check the photo drive" in h["error"] and "couldn’t reach the photo storage" in h["error"]
-    assert "Details: dial tcp: connection refused" in h["error"]
-    assert "18,796 photos wait until the models are downloaded" in h["waiting_models"]
-    assert 'data-jump="mdcard">Go to Download models</button>' in h["waiting_models"]
-    assert all("<script" not in v for v in h.values())
-    b = {k: v["banner"] for k, v in out.items()}
-    assert b["idle"] is None
-    assert b["spotting"] == {"text": "13,240 photos waiting · about 2 h 10 min left (≈102/min). The page updates as they finish.",
-                             "pct": 29}
-    assert b["measuring"]["text"].startswith("48 photos waiting · working out time left…")
-
-
-def test_card_is_wired_into_the_page(client):
-    page = client.get("/").text
-    assert page.index("static/activity.js") < page.index("static/app.js")
-    app = client.get("/static/app.js").text
-    assert '<div id="srclive" class="srclive"></div><div id="srccard">' in app
-    assert '<div id="synclive" class="srclive"></div><div id="synccard">' in app
-    assert "IntersectionObserver" in app and "document.hidden" in app and "setTimeout(tickLive, 5000)" in app
-    assert "window.chfActivity.banner(ST.activity)" in app
-
-
 # ------------------------------------------------------------------ every background job, stacked
 def test_jobs_each_have_their_own_progress_and_eta():
     clk = Clock()
@@ -289,47 +245,6 @@ def test_status_shows_concurrent_jobs(client, service):
     assert client.get("/api/v1/status", headers=ADMIN).json()["activity"]["jobs"] == []
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_job_lines_words():
-    from chforecast.web import WEB_DIR
-    jobs = [{"kind": "spotting", "label": "Spotting animals", "note": "", "done": 1240, "total": 18840,
-             "percent": 6, "rate_per_min": 95, "eta_seconds": 7200, "cancel": None},
-            {"kind": "thumbnails", "label": "Rebuilding thumbnails", "note": "", "done": 312, "total": 1500,
-             "percent": 20, "rate_per_min": None, "eta_seconds": 360, "cancel": "web/api/admin/photos/check/cancel"},
-            {"kind": "linkcheck", "label": "Checking photo links", "note": "", "done": 9000, "total": 18840,
-             "percent": 47, "rate_per_min": None, "eta_seconds": 240, "cancel": "c"},
-            {"kind": "copying", "label": "Copying from SD card", "note": "", "done": 3, "total": None,
-             "percent": None, "rate_per_min": None, "eta_seconds": None, "cancel": None},
-            {"kind": "merge", "label": "Bringing in results", "note": "comparing the photos", "done": 0, "total": None,
-             "percent": None, "rate_per_min": None, "eta_seconds": None, "cancel": None},
-            {"kind": "merge", "label": "Bringing in results", "note": "", "done": 10, "total": 100,
-             "percent": 10, "rate_per_min": None, "eta_seconds": None, "cancel": None}]
-    act = {**ACT, **STATES["spotting"], "jobs": jobs}
-    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, a = %s;"
-          "console.log(JSON.stringify({lines: A.jobLines(a), html: A.html(a, 'x')}))"
-          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(act)))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert [x["text"] for x in out["lines"]] == [
-        "Spotting animals: 1,240 of 18,840 · about 2 h left (≈95/min)",
-        "Rebuilding thumbnails: 312 of 1,500 · about 6 min left",
-        "Checking photo links: 9,000 of 18,840 · about 4 min left",
-        "Copying from SD card…",
-        "Bringing in results: comparing the photos…",
-        "Bringing in results: 10 of 100 · working out time left…"]
-    assert [x["pct"] for x in out["lines"]] == [6, 20, 47, None, None, 10]
-    h = out["html"]
-    # the headline shows spotting; the other five follow, each with its own bar, Cancel where it can be canceled
-    assert h.count('class="job"') == 5 and "Spotting animals: 1,240" not in h.split('class="job"', 1)[1]
-    assert h.count('data-jobcancel="web/api/admin/photos/check/cancel"') == 1 and h.count("data-jobcancel=") == 2
-    assert h.count('role="progressbar"') == 6
-
-
-def test_banner_stacks_the_jobs(client):
-    app = client.get("/static/app.js").text
-    assert "window.chfActivity.jobLines(ST.activity)" in app and 'b.push(["jobs", null, null, jobs])' in app
-    assert 'lines.map(l => \'<div class="jobline">\'' in app
-
-
 def test_imports_copying_show_as_jobs(client, service):
     from chforecast.imports import Import
     with service.hub._lock:
@@ -341,24 +256,6 @@ def test_imports_copying_show_as_jobs(client, service):
         ("Copying from SD card", 50, 200), ("Copying from the SFTP inbox", 0, None)]
     with service.hub._lock:
         service.hub._live.clear()
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_short_time_left_never_says_about_under_a_minute():
-    """Under a minute left read "about under a minute left" in the banner and the Photo source card, and the model
-    download said "about less than a minute left"."""
-    from chforecast.web import WEB_DIR
-    job = {"kind": "spotting", "label": "Spotting animals", "note": "", "done": 100, "total": 303, "percent": 33,
-           "rate_per_min": 262, "eta_seconds": 40, "cancel": None}
-    act = {**ACT, **STATES["spotting"], "eta_seconds": 40, "rate_per_min": 262, "jobs": [job]}
-    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, a = %s;"
-          "console.log(JSON.stringify({line: A.jobLines(a)[0].text, html: A.html(a, 'x')}))"
-          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(act)))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out["line"] == "Spotting animals: 100 of 303 · under a minute left (≈262/min)"
-    assert "<dd>under a minute (rough)</dd>" in out["html"] and "about under" not in out["html"]
-    models = (WEB_DIR / "models.js").read_text()
-    assert '(s < 60 ? "" : "about ") + ago(s) + " left"' in models and '"about " + ago(' not in models
 
 
 def test_the_last_check_follows_a_changed_time_zone(service, monkeypatch):

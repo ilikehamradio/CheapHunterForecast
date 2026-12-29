@@ -28,4 +28,4 @@ disclaimers: activity-sharing, live-locations, photos-sharing
   a photo opened full size it changes only that photo.
 - In the Android app, a card that says **5 photos** opens on its best one: swipe, tap **‹** or **›**, or tap a small
   picture to see the others. **‹ Visit 3 of 24 ›** goes to the next card.
-- The app used to have a separate **Recent activity** screen; it's the Season log's **Last 14 days** now.
+- Looking for recent activity? It's the Season log's **Last 14 days**.

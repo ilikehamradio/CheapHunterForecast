@@ -2,12 +2,11 @@
 
 # Leave them where they are
 
-Press **Leave them where they are**. Nothing moves, and the offer isn't shown by itself again. The photos wait,
-unread, in the **top folder** row (**no camera yet**) until you:
+Tap **Leave them where they are**. Nothing moves, and the offer isn't shown by itself again. The photos wait,
+unread, in the row **Loose photos at the top** (**waiting for its camera**) until you:
 
-- **pick their camera** in that row and press **Save changes**, or
-- press **Move them into a folder…** in that row (or **Look for loose photos** at the bottom of the box) to see
-  the offer again.
+- **pick their camera** in that row and tap **Save**, or
+- tap **Move them into a folder…** (or **Look for loose photos**) under the storage to see the offer again.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Choose the photo folder
-summary: In the folder picker, open the folder that holds your camera folders and press Use '…' (this folder).
+summary: Open the folder that holds your camera folders and press Use this folder, then Read this folder too or Use it instead of the main one.
 keywords: folder picker, choose folder, open, use this folder, cameras found, main camera
 synonyms: pick my photo folder, select folder, which folder, cameras not found, wrong folder, set folder
 section: Photo source
@@ -8,17 +8,19 @@ order: 80
 image: settings-folder-picker.webp
 disclaimers: none
 ---
-1. Click **Choose folder** next to your connection (it opens by itself after connecting new storage).
-2. **Open ›** a folder to go into it. **‹ Up**, or a name in the "You're in" path, goes back.
-3. In the folder that holds your camera folders, press **Use '…' (this folder)**. The button names the folder
-   you're in, not one in the list.
-4. Check how it would be read: "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)".
-5. If it looks right, press **Use '…' instead of the default storage**. (**Also read '…' (add it as a storage)**
-   keeps reading your other storages too: see [use several storages](use-several-storages.md).)
+1. The folder list opens by itself after you connect a storage. For one you have, open **Settings → Photos**, tap it
+   under **Connections** and press **Choose a folder**.
+2. Tap a folder to go into it. **Up one folder** goes back up.
+3. In the folder that holds your camera folders, press **Use this folder**. It uses the folder named after **You're
+   in**, not one in the list.
+4. Check the cameras it found: "2 cameras found: Creek Stand, North Ridge."
+5. If it looks right, press **Use it instead of the main one**, or **Read this folder too** to keep reading your other
+   storage as well (see [use several storages](use-several-storages.md)).
+6. **Folders and cameras** opens: check [each folder's camera](pick-the-camera-for-each-folder.md).
 
-![The folder picker: the path you're in, how many photos and folders it holds, a folder with Open ›, and Use '/photos' (this folder) and Close](../images/settings-folder-picker.webp)
+![Choosing the folder: You're in the server's photo folder, the Trailcams folder to open, 0 photos right in this folder, and Use this folder and Back](../images/settings-folder-picker.webp)
 
-- Date folders and loose photos at the top show as **Main camera**: they wait until you
+- Date folders and loose photos at the top wait until you
   [pick their camera](pick-the-camera-for-each-folder.md).
-- Everything inside one more folder? It asks **Did you mean the '…' folder?**: press **Use '…' instead**.
-- On a big cloud folder it takes a quick look only, and the numbers end in "+".
+- **Everything here is inside one folder**? If that folder holds your camera folders, press **Back** and open it.
+- On a big cloud folder, looking at the photos can take a minute.

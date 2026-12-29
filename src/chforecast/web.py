@@ -24,12 +24,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, clock, db, devices, fcmodel, forecast, model_download, nextui, pairing,
+from . import (__version__, access, appsignin, astro, clock, db, devices, fcmodel, forecast, model_download, pairing,
                photocache, places, views, weather)
 from .models import DEER, LABELS, group_key, inside_crop
 from .sources import pool
@@ -90,7 +90,7 @@ def checked(id_source: str) -> bool:
 
 
 # the web app's galleries (Buck visits, the rarer animals' visits) show a visit only if its best photo was checked by
-# eye or the model is at least this sure of it (gallery() in webapp/app.js uses the same number)
+# eye or the model is at least this sure of it
 GALLERY_MIN_PROB = 0.75
 
 
@@ -833,8 +833,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                 "models": model_download.visible(models_dir),
                 "models_dir": str(models_dir), "version": __version__,
                 # the CheapHunter app's own Server settings (an app session): no "Connect your phone" button there
-                "in_app": bool(who.app),
-                "new_pages": nextui.installed()}         # this build has the new pages (/next/): the link to them
+                "in_app": bool(who.app)}
 
     @r.get("/pairing")
     def get_pairing(who: access.Principal = Depends(admin)):
@@ -911,7 +910,3 @@ def qr_svg(text: str) -> str:
     buf = io.BytesIO()
     img.save(buf)
     return buf.getvalue().decode()
-
-
-def index_html() -> HTMLResponse:
-    return HTMLResponse((WEB_DIR / "index.html").read_text(), headers={"Cache-Control": "no-cache"})

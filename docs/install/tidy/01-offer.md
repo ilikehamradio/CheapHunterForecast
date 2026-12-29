@@ -4,8 +4,9 @@
 
 # Pick where they go
 
-In the storage's box you'll see **We found … photos and … videos at the top of this storage that aren't in a camera
-folder**, with what they are (loose photos, dated folders, a memory card's folder) and their file dates.
+In **Settings → Photos → Folders and cameras**, under the storage, you'll see **We found … photos and … videos at the
+top of this place that aren't in a camera folder**, with what they are (loose photos, dated folders, a memory card's
+folder) and their file dates.
 
 **Move them into:**
 
@@ -16,15 +17,17 @@ folder**, with what they are (loose photos, dated folders, a memory card's folde
 - **A camera folder you already have** (for example `creek`): they join that folder and its camera. A name that's
   taken there gets `~2`: nothing is overwritten.
 
-Then press **Move … photos and … videos…**.
+Then tap **Move … photos and … videos…**.
 
-**What you'll see:** the **Move them into** picker, then the folder's name and camera picker, or a note naming the
+<img src="../../images/settings-folders-tidy-offer.webp" width="420" alt="The offer: We found 214 photos and 12 videos at the top of this place that aren't in a camera folder; Move them into a new folder, its name Unsorted and a date, the camera for these photos, and the buttons Move 214 photos and 12 videos and Leave them where they are">
+
+**What you'll see:** the **Move them into** list, then the folder's name and the camera, or a note naming the
 folder and camera they'll join. **Leave them where they are** moves nothing.
 
 <details>
 <summary>Can I sort them into cameras later?</summary>
 
-Yes. Rename the folder, or split it into camera folders in your storage whenever you like. Folders & cameras keeps
+Yes. Rename the folder, or split it into camera folders in your storage whenever you like. Folders and cameras keeps
 up, and photos already checked keep their results.
 </details>
 

@@ -1,7 +1,7 @@
 ## What the forecast means, and its limits
 
 **What it is.** **When deer are moving** is a count, not a prediction: on how many of the days a camera ran lately an
-animal came in the morning and the evening.
+animal came in the first 2 hours of shooting light and in the last 2.
 
 **Best first** puts the coming days in a rough order. For each animal with enough history, the server fits a small
 statistical model of "the chance a visit starts in this hour". It looks at the time of day, light (dawn, day, dusk,

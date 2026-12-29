@@ -1,7 +1,6 @@
 """The screenshot tools' own rules (tools/screenshots/). A throwaway browser, no server, no network."""
 import json
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -54,7 +53,7 @@ function fakePage(timeline) {
     innerText: async () => `[${at(now)}]`,
   });
   return {
-    locator: (sel) => loc(sel === "#setup" ? [] : sel.includes(steps.DRIVE_TITLE) ? ["drive"] : sel.split(",").map((s) => s.trim())),
+    locator: (sel) => loc(sel === steps.SETUP ? [] : sel.includes(steps.DRIVE_TITLE) ? ["drive"] : sel.split(",").map((s) => s.trim())),
     clock: () => now,
   };
 }
@@ -68,7 +67,7 @@ async function run(timeline, ready) {
 
 @needs_node
 def test_setup_shots_wait_for_the_photos_step_as_long_as_the_page_does():
-    """The photos step says "Looking for photos…" for up to 300 s (setup.js). The script used to give the first 60 s
+    """The photos step says "Looking for photos…" for up to 300 s (the page's own wait). The script used to give the first 60 s
     to "the drive question or the photos" and stopped there on a slow check with no drive question at all."""
     got = node(FAKE_PAGE + r"""
 (async () => console.log(JSON.stringify({
@@ -88,8 +87,6 @@ def test_setup_shots_wait_for_the_photos_step_as_long_as_the_page_does():
         assert "didn't show #setup .cams" in got[case]["error"] and "On screen:" in got[case]["error"]
     assert "[looking]" in got["never"]["error"] and "[#setup .setupways]" in got["wrong"]["error"]
     # the wait is the page's own: the same number as the wizard's photo check
-    js = (WEBAPP / "setup.js").read_text()
-    assert 'api("web/api/admin/sources/test"' in js and "timeout: 300e3" in js
     assert node('console.log(JSON.stringify({ms: require("./setup_steps.cjs").PHOTOS_WAIT}))') == {"ms": 300000}
 
 
@@ -101,41 +98,6 @@ def test_setup_shots_stop_at_the_drive_question_instead_of_counting_eight_steps(
 })))();""")
     assert got["drive"]["ok"] is False and got["drive"]["seconds"] == 1
     assert "Use an external drive for photos" in got["drive"]["error"] and "[drive]" in got["drive"]["error"]
-
-
-@needs_node
-def test_setup_shots_always_walk_seven_steps_even_on_a_raspberry_pi_or_with_a_drive():
-    """The wizard adds the drive step on a Raspberry Pi or with a drive at /drive ("Step 5 of 8"); the guides say
-    "of 7". The script changes the wizard's info answer, and the wizard's own rule (taken from setup.js) then
-    leaves the step out, whatever the computer."""
-    js = (WEBAPP / "setup.js").read_text()
-    all_steps = re.search(r"^const ALL_STEPS = \[[^\]]*\];", js, re.M).group(0)
-    rule = re.search(r"STEPS = (ALL_STEPS\.filter\(s => [^;]*INFO[^;]*\));", js).group(1)
-    assert 'const title = "Use an external drive for photos"' in js      # the title the script watches for
-    hosts = {
-        "plain": {"hardware": {"model": None, "is_pi": False}, "drive_present": False},
-        "pi": {"hardware": {"model": "Raspberry Pi 5 Model B Rev 1.0", "is_pi": True}, "drive_present": False},
-        "drive": {"hardware": {"model": None, "is_pi": False}, "drive_present": True},
-        "pi_drive": {"hardware": {"model": "Raspberry Pi 4 Model B", "is_pi": True}, "drive_present": True, "source": "local:/photos"},
-        "old": {"drive_present": True},                                   # an answer without the hardware part
-    }
-    got = node(all_steps + r"""
-const steps = require("./setup_steps.cjs");
-const count = (INFO) => %s.length - 1;                                  // "Step n of <this>" (setup.js page())
-const hosts = %s, out = {};
-for (const [k, info] of Object.entries(hosts)) {
-  const before = JSON.stringify(info), fixed = steps.withoutDriveStep(info);
-  out[k] = { asIs: count(info), shot: count(fixed), model: (fixed.hardware || {}).model ?? null, source: fixed.source ?? null,
-    untouched: JSON.stringify(info) === before };
-}
-console.log(JSON.stringify(out));""" % (rule, json.dumps(hosts)))
-    assert {k: v["asIs"] for k, v in got.items()} == {"plain": 7, "pi": 8, "drive": 8, "pi_drive": 8, "old": 8}
-    assert all(v["shot"] == 7 and v["untouched"] for v in got.values()), got
-    assert got["pi"]["model"] == "Raspberry Pi 5 Model B Rev 1.0" and got["pi_drive"]["source"] == "local:/photos"
-    # and setup.cjs does use both, for every context it opens
-    cjs = (SHOTS / "setup.cjs").read_text()
-    assert "steps.withoutDriveStep(await res.json())" in cjs and "steps.toPhotos(page, ready)" in cjs
-    assert "waitFor({ timeout: 60000 })" not in cjs
 
 
 @needs_node

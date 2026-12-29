@@ -3,9 +3,6 @@ storage count once and keep their results (photosync.settle_moves), and the top 
 own until the owner picks one (pipeline.main_waits). Made-up photos in a fake storage only."""
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 import threading
 import time
 from datetime import datetime, timedelta
@@ -313,27 +310,3 @@ def test_a_top_given_to_a_camera_stays_given(moved_top):
 
 
 # --------------------------------------------------------------------------- the card (folders.js)
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_card_words_for_the_top_and_the_save_button():
-    from chforecast.web import WEB_DIR
-    ov = {"cameras": [{"camera": "creek", "name": "Creek"}],
-          "storages": [{"id": 1, "folders": [
-              {"folder": "/", "place": "SFTP › top folder", "photos": 0, "read": False, "camera": None,
-               "camera_exists": False, "waiting": True, "new_camera_name": "Main camera"},
-              {"folder": "creek", "place": "SFTP › creek", "photos": 4, "read": True, "camera": "creek",
-               "camera_exists": True, "new_camera_name": "Creek"}]}]}
-    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = %s;"
-          "const a = F.initial(ov), b = JSON.parse(JSON.stringify(a)), c = JSON.parse(JSON.stringify(a));"
-          "b['1|/'].read = true;"                                 # checked, no camera yet
-          "c['1|/'].read = true; c['1|/'].cam = 'creek';"
-          "console.log(JSON.stringify({start: a['1|/'], tick: F.changes(ov, a, b), tickSay: F.effects(ov, a, b),"
-          " pick: F.changes(ov, a, c), pickSay: F.effects(ov, a, c), html: F.effectsHtml(F.effects(ov, a, c), 1),"
-          " none: F.effectsHtml([], 0), labels: [F.saveLabel(0), F.saveLabel(1), F.saveLabel(3)]}))") % (
-        json.dumps(str(WEB_DIR / "folders.js")), json.dumps(ov))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out["start"]["cam"] == "?" and out["start"]["read"] is False
-    assert out["tick"] == [] and "pick the camera" in " ".join(out["tickSay"])
-    assert out["pick"] == [{"storage": 1, "folder": "/", "read": True, "camera": "creek", "new_name": None}]
-    assert "SFTP › top folder → Creek" in " ".join(out["pickSay"])
-    assert "Not saved yet" in out["html"] and "Not saved yet" not in out["none"]
-    assert out["labels"] == ["Save changes", "Save 1 change", "Save 3 changes"]

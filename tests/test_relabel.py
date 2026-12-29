@@ -3,8 +3,6 @@ overwritten by this server's guess, the Detection models notice and its "Relabel
 a head change (a classifier.json dropped in, uploaded, or found at start) relabels, and the upload's checks.
 Made-up 3-value heads and color "embeddings" only (tests/test_teach.py)."""
 import json
-import shutil
-import subprocess
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -255,38 +253,6 @@ def test_a_restored_schema_6_db_is_another_models(svc, settings, source):
 
 
 # --------------------------------------------------------------------------- the web page's notice
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_notice_and_install_button_render():
-    from chforecast.web import WEB_DIR
-    js = ("globalThis.window = globalThis; globalThis.document = {}; require(%s); const M = window.chfModels;"
-          "console.log(JSON.stringify([M.speciesModel({classified: true, head: 'starter', own_model: false,"
-          " other_model: {photos: 1234, boxes: 2000}}), M.speciesModel({classified: true, head: 'custom+trained',"
-          " own_model: true, other_model: {photos: 3}, relabel_chosen: true, relabel_pending: true})]))"
-          % json.dumps(str(WEB_DIR / "models.js")))
-    a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "1,234 photos were labeled by a different species model than this server has" in a
-    assert 'data-m="relabel"' in a and "Install your own species model" in a
-    # a real button opens the file picker (hidden input), never a label or text that secretly does
-    assert '<button class="btn" type="button" data-for="headfile"' in a and ">Upload classifier.json…</button>" in a
-    assert 'id="headfile"' in a and ' hidden tabindex="-1"' in a and '<label class="btn"' not in a
-    assert "built-in species list" in a
-    assert 'data-m="relabel"' not in b and "your own (classifier.json)" in b and "Updating animal labels" in b
-
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_the_card_names_the_model_in_use_not_the_file():
-    # a classifier.json in the models folder that the server isn't using (it couldn't be loaded): the card says the
-    # built-in list labels new photos, never "your own"
-    from chforecast.web import WEB_DIR
-    js = ("globalThis.window = globalThis; globalThis.document = {}; require(%s); const M = window.chfModels;"
-          "console.log(JSON.stringify([M.speciesModel({classified: true, head: 'starter', own_model: true,"
-          " own_model_error: 'bad <json>', other_model: {}}), M.speciesModel({classified: true, head: 'custom',"
-          " own_model: true, other_model: {}})]))" % json.dumps(str(WEB_DIR / "models.js")))
-    a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "your own (classifier.json)" not in a and "built-in species list" in a
-    assert "isn’t using it" in a and "bad &lt;json&gt;" in a
-    assert "your own (classifier.json)" in b and "isn’t using it" not in b
 
 
 def test_a_classifier_json_that_cant_be_loaded_is_reported(settings, source, monkeypatch):

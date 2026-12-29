@@ -3,7 +3,7 @@
 # Pair the CheapHunter app
 
 Connect the CheapHunter app on your phone to your server. Four short steps; you need the phone and a computer (or a
-second screen) showing the web app.
+second screen) showing your server's web page.
 
 ### [Start: show the pairing code →](01-show-code.md)
 

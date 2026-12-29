@@ -3,7 +3,6 @@ import json
 import re
 import shutil
 import sqlite3
-import subprocess
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,18 +30,6 @@ def test_pages_run_only_scripts_from_this_server(client_plain):
     for d in ("object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'"):
         assert d in csp
     assert client_plain.get("/").headers["referrer-policy"] == "no-referrer"
-    # so no page may hold an inline script or an inline event handler: they would stop working
-    for page in ("index.html", "howto.html"):
-        html = (WEB / page).read_text()
-        assert all("src=" in tag for tag in re.findall(r"<script[^>]*>", html)), page
-        assert not re.search(r"<[^>]+\son[a-z]+\s*=", html), page
-    for js in WEB.glob("*.js"):
-        src = js.read_text()
-        assert not re.search(r"\bon(click|load|error|change|input|submit|mouseover)=", src), js.name
-        assert "eval(" not in src and "new Function" not in src, js.name
-    # the saved theme still loads first, from its own file
-    assert client_plain.get("/static/theme.js").status_code == 200
-    assert '<script src="static/theme.js"></script>' in (WEB / "index.html").read_text().split("</head>")[0]
 
 
 @pytest.fixture
@@ -482,62 +469,6 @@ def test_a_hostile_label_reaches_the_api_the_web_app_and_the_shared_view_only_as
     assert seen >= 3, "the label should reach the season page and the app's lists"
     season = c.get("/web/api/season", headers=A).json()
     assert label in season["names"] or label in json.dumps(season, ensure_ascii=False)
-
-
-@needs_node
-def test_the_web_app_puts_a_hostile_label_into_its_pages_only_escaped():
-    app = (WEB / "app.js").read_text()
-
-    def const(name):
-        m = re.search(r"^const " + re.escape(name) + r" = .*;(\s*//.*)?$", app, re.M)
-        assert m, name
-        return m.group(0)
-    picker = app[app.index("function picker() {"):app.index("\n}\n", app.index("function picker() {")) + 3]
-    defs = ("globalThis.window = globalThis; require(%s); const chfPlain = window.chfPlain;\n" % json.dumps(str(WEB / "plain.js"))
-            + "const HOSTILE = %s;\n" % json.dumps(HOSTILE)
-            + "let animal = HOSTILE[0]; const F = null, S = {names: {}};\n"
-            + "const groupsAll = () => ['buck', 'deer_all', ...HOSTILE];\n"
-            + "\n".join(const(n) for n in ("esc", "nameOf", "nounOf", "nouns", "atOnce", "atOnceHtml", "sureText")) + "\n" + picker)
-    out = subprocess.run(["node", "-e", defs + "\nconsole.log(JSON.stringify({picker: picker(), "
-                          "once: HOSTILE.map(g => atOnceHtml(3, g)), esc: HOSTILE.map(esc)}));"],
-                         capture_output=True, text=True, check=True).stdout
-    got = json.loads(out)
-    for html in [got["picker"], *got["once"]]:
-        # what's left once the page's own tags are taken out holds no tag, and no attribute was broken out of
-        assert not re.search(r"<(?!/?(div|button|select|option|i)\b)", html), html
-        for tag in re.findall(r"<[^>]*>", html):
-            assert re.fullmatch(r'</?[a-z]+(\s+[a-z-]+(="[^"<>]*")?)*\s*>', tag), tag
-        assert "onerror=alert(1)>" not in html and 'onfocus="alert' not in html
-    for raw, safe in zip(HOSTILE, got["esc"]):
-        assert not re.search(r"[<>\"']", safe), raw
-        assert f'data-a="{safe}"' in got["picker"] or f'value="{safe}"' in got["picker"], raw
-
-
-def test_every_page_script_escapes_labels_and_names_where_it_builds_markup():
-    # one esc() for all five characters in every script that builds markup, and no label put in unescaped
-    full = "replace(/[&<>\"']/g"
-    for name in ("app.js", "guest.js", "teach.js", "fixanimal.js", "models.js", "species.js", "plain.js",
-                 "backup.js", "folders.js", "activity.js"):
-        assert full in (WEB / name).read_text(), name
-    app = (WEB / "app.js").read_text()
-    for raw in ("' + nameOf(g) + '", '" + nameOf(g) + "', "' + g + '\"", '" + v[7] + "°F"', "+ nounOf(g) + \"<",
-                "' + c.name + '", "' + k.name + '", "' + c.note + '"):
-        assert raw not in app, raw
-    fix = (WEB / "fixanimal.js").read_text()
-    assert "data-label=\"' + esc(c.label)" in fix and "data-kind=\"' + esc(k.label)" in fix
-    assert "[data-kind=\"' + CSS.escape(o.kind || \"\")" in fix           # a label with a quote can't break the lookup
-    guest = (WEB / "guest.js").read_text()
-    assert "innerHTML" not in guest or "esc(" in guest
-
-
-def test_the_web_app_escapes_merged_values_too():
-    # a second layer: numbers and labels put into attributes go through esc() (app.js, facing.js)
-    app = (WEB / "app.js").read_text()
-    for raw in ("data-a=\"' + g + '\"", "value=\"' + g + '\"", "data-gal=\"' + g + '\"", ": c.lat) + '\"",
-                ": c.range_m) + '\"", "value=\"' + (c.offset_hours || 0)", "+ k.offset_hours + \" h\""):
-        assert raw not in app, raw
-    fac = (WEB / "facing.js").read_text()
-    assert "rotate(' + (facing == null ? 0 : esc(facing))" in fac and "value=\"' + esc(v) + '\"" in fac
 
 
 # --------------------------------------------------------------------------- share keys learn nothing about others

@@ -2,10 +2,7 @@
 the counted photo, goes. The dangerous cases: one file under two names (hard link, linked folder, letter case, a
 storage that hides it), two storages on one folder, files that change or vanish meanwhile, a crash in between.
 Made-up photos in temporary folders, and a real rclone writing into one."""
-import json
 import os
-import shutil
-import subprocess
 from datetime import timedelta
 from pathlib import Path
 
@@ -313,20 +310,3 @@ def test_on_connected_storage_with_rclone(tmp_path, monkeypatch):
     assert r["deleted"] == [pid], r
     assert not (folder / path).exists() and (folder / keep).read_bytes() == data
     assert not list(folder.rglob("*.chf-copy"))
-
-
-def test_the_page_says_what_goes_and_what_stays():
-    if not shutil.which("node"):
-        pytest.skip("no node")
-    js = Path(copies.__file__).parent / "webapp" / "copies.js"
-    o = {"total": 3, "more": 0, "warning": None, "read_only": [{"message": copies.READ_ONLY, "files": ["a/<b>.JPG"]}],
-         "stays": [{"path": "a/x.JPG", "name": "x.JPG", "reason": copies.LOOKS_ALIKE}],
-         "items": [{"id": 2, "path": "a/1 (1).JPG", "name": "1 (1).JPG", "size": 9, "ts": "2026-11-03T06:00:00",
-                    "kept": {"id": 1, "path": "a/1.JPG", "name": "1.JPG"}}]}
-    code = (f"global.window = {{}}; require({json.dumps(str(js))}); const c = window.chfCopies, o = {json.dumps(o)};"
-            "console.log(JSON.stringify([c.html(o, 'Creek'), c.html({...o, items: []}, 'Creek'), c.askHtml(5)]))")
-    full, none, ask = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
-    assert "Delete <b>1 (1).JPG</b>" in full and "Keep <b>1.JPG</b>" in full and "Delete 1 copy…" in full
-    assert "a/&lt;b&gt;.JPG" in full and copies.LOOKS_ALIKE.split(",")[0] in full and "cpgo" not in none
-    assert "Delete 5 copies from your photo storage?" in ask and "The other copy of each photo stays" in ask and "no undo" in ask
-    assert "btn danger cpgo" in full and "btn danger cpyes" in ask

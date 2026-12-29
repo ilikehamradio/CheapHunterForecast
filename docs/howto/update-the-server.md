@@ -13,9 +13,9 @@ disclaimers: as-is
    [Get told when a new version is out](get-told-when-a-new-version-is-out.md).
 2. [Download a backup](download-a-backup.md) first.
 3. **How did you install it?** Open yours below and follow its steps.
-4. Reload the web app. **Settings → Status** shows the new version, and the notice goes away.
+4. Reload the page. **Settings → Status** shows the version you have now, and the notice goes away.
 
-![The notice at the top of the web app: Version 0.1.30 is out (you have 0.1.29), with a How to update button, a Release notes link and a ✕ to hide it](../images/web-banner-update.webp)
+![This week with the notice Update your server at the top, Tap for the steps, and an ✕ to hide it](../images/web-banner-update.webp)
 
 <details>
 <summary>The one-line installer (a Linux computer or a cloud server)</summary>
@@ -86,7 +86,8 @@ Step by step: [Update on Windows or Mac](../install/desktop/update.md).
 </details>
 
 After an update that changes how photos are counted, the server recounts every photo once by itself, on its first
-start. Nothing is downloaded or checked again, and the page says when it's working. Counts can change a little.
+start. Nothing is downloaded or checked again, and **Settings → Status** says when it's working. Counts can change a
+little.
 
 Your settings, `.env` and the data volumes are kept, and database changes are applied by themselves. Not sure
 which one you used? Look at the server's folders: `~/cheaphunter` is the Raspberry Pi guide,

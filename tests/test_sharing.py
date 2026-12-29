@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import access
+from chforecast import access, pages
 from tests.conftest import api_routes
 from chforecast.api import create_app
 from tests.oldschema import drop_columns
@@ -33,14 +33,13 @@ SHARE_ROUTES = {
     ("POST", "/api/v1/gallery/zip"): "save",
 }
 OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
-               ("GET", "/"), ("GET", "/static/{name}"),
-               ("GET", "/old"),      # the older pages when / opens the new ones: the same file as /, no data
-               # first-run setup: the page, whether the server has an owner, and the claim (409 once it has one)
-               ("GET", "/setup"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim"),
+               ("GET", "/static/{name}"),
+               # first-run setup: whether the server has an owner, and the claim (409 once it has one)
+               ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim"),
                ("GET", "/favicon.ico"),             # the browser tab icon: a plain image, no data
-               ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages: no data
-               # the new pages (nextui.py): the app's static files, no data (tests/test_one_ui.py)
-               ("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}"),
+               ("GET", "/static/howto/{name}"),   # the how-tos' pictures: no data
+               # the web pages (pages.py): the app's static files, no data (tests/test_one_ui.py)
+               *pages.ROUTES,
                ("POST", "/app-signin"),             # the app's one-time code in the body: no token (test_appsignin.py)
                ("POST", "/api/v1/pair/redeem")}     # a pairing code in the body: no token (test_devices.py)
 

@@ -36,7 +36,6 @@ EDITABLE = {
     "thumb_warmup": "THUMB_WARMUP",
     "thumb_warmup_mb_s": "THUMB_WARMUP_MB_S",
     "update_check": "UPDATE_CHECK",
-    "new_pages": "NEW_PAGES",
     "season_opener": "SEASON_OPENER",
     "rut_peak": "RUT_PEAK",
 }

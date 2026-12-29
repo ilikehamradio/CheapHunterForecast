@@ -69,17 +69,17 @@ local routing table, without sending anything.
   use. **If you run this server as part of a business, or sell access to it, you need an
   [Open-Meteo API subscription](https://open-meteo.com/en/pricing).**
 - **This project and the tip jar:** CheapHunter Forecast is free, non-commercial software: no subscriptions, no
-  paid tiers, no ads. It has an optional tip jar (a plain link to <https://ko-fi.com/cheaphunter> in the README and
-  the web app's footer; nothing is loaded from Ko-fi and the server never contacts it). Open-Meteo's terms list it
+  paid tiers, no ads. It has an optional tip jar (a plain link to <https://ko-fi.com/cheaphunter> in the README;
+  nothing is loaded from Ko-fi and the server never contacts it). Open-Meteo's terms list it
   among non-commercial uses: "Voluntary donations, including contributions through a tip jar, are permitted."
   Tips are optional, aren't tax-deductible and don't buy support or features.
 - **Data license:** API data is under **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>), which
   allows copying, storing, adapting and passing on the data, also commercially, with attribution. (The
   non-commercial limit is on using the free API service, not on the data license.)
 - **Attribution:** Open-Meteo asks for "an attribution link next to any location where Open-Meteo data is
-  displayed", e.g. *Weather data by [Open-Meteo.com](https://open-meteo.com/)*. Where we show it: the footer of
-  every page of the web app ("Weather data by Open-Meteo.com", linked, with a link to CC BY 4.0), the web app's
-  "How it works" section, the README's Credits, and this page. The API passes weather on to the CheapHunter app
+  displayed", e.g. *Weather data by [Open-Meteo.com](https://open-meteo.com/)*. Where we show it: under the forecast on
+  This week and under a day's weather in the Season log ("Weather data by Open-Meteo.com", linked, with a link to CC BY 4.0),
+  on the "How it works" page, in the README's Credits, and on this page. The API passes weather on to the CheapHunter app
   and to share-key holders; [docs/api.md](api.md) notes that a client showing it must credit Open-Meteo too.
 - **Rate limits (free tier):** 600 calls a minute, 5,000 an hour, 10,000 a day, 300,000 a month, per IP address.
   The server stays far below that: one forecast call per location point at most every 3 hours, and recorded

@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Re-shoot the documentation screenshots in docs/images/ from made-up demo data. See tools/screenshots/README.md.
+# Take the documentation pictures in docs/images/ again, from made-up demo data. See tools/screenshots/README.md.
 #
 #   tools/screenshots/shoot.sh [OUT_DIR]          (default: docs/images)
+#   SHOTS_ONLY="gallery backup" tools/screenshots/shoot.sh /tmp/shots     only these jobs (the names in the .cjs files)
 #
-# SHOTS_ONLY="setup phone" runs only these parts (web, howto, guest, new, setup, phone), without the layout check.
-# The new-pages shots, and the "Open the new pages" links, need the new pages: tools/build_next_ui.sh /path/to/cheapHunter first.
+# Needs the web pages (tools/build_pages.sh /path/to/cheapHunter, or CHF_UI_DIR). Optional phone pictures:
+# CHEAPHUNTER_APP=/path/to/cheapHunter with a built dist/ (npm run build:web), served by `vite preview`.
 #
-# Optional phone shots: CHEAPHUNTER_APP=/path/to/cheapHunter (a checkout with a built web app in dist/, from
-# `npm run build:web`) also serves that build locally with `vite preview` and pairs it with the demo server.
-#
-# Builds a throwaway demo database (tools/demo_db.py --fake) in a temporary folder, starts the server on
-# 127.0.0.1 with fake settings, drives a headless Chromium with a fresh profile, converts the shots to WebP and
-# stops everything again. Never touches a real archive, a real account or your browser profile.
+# Builds throwaway demo databases, starts five servers on 127.0.0.1 with fake settings, drives headless browsers that
+# may only reach them, and stops everything again. Never touches a real archive, account, device or browser profile.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,10 +19,9 @@ PORT=${SHOTS_PORT:-8765}
 WIDTH=${SHOTS_WIDTH:-1280}
 QUALITY=${SHOTS_QUALITY:-80}
 
-ONLY=" ${SHOTS_ONLY:-} "
-want() { [[ $ONLY == "  " || $ONLY == *" $1 "* ]]; }
-[[ -n ${SHOTS_LAYOUT_ONLY:-} || -f $ROOT/src/chforecast/webui/index.html ]] || {
-    echo "the new pages aren't built: run tools/build_next_ui.sh /path/to/cheapHunter first" >&2; exit 1; }
+read -ra ONLY <<<"${SHOTS_ONLY:-}"
+[[ -f ${CHF_UI_DIR:-$ROOT/src/chforecast/webui}/index.html ]] || {
+    echo "the web pages aren't built: run tools/build_pages.sh /path/to/cheapHunter first" >&2; exit 1; }
 command -v node >/dev/null || { echo "needs node and npm" >&2; exit 1; }
 command -v magick >/dev/null || { echo "needs ImageMagick 7 (magick) for the WebP conversion" >&2; exit 1; }
 [[ -x $PY ]] || { echo "no Python venv at $PY: set PYTHON=/path/to/python (with this repo installed)" >&2; exit 1; }
@@ -52,9 +48,7 @@ trap cleanup EXIT
 
 # Refuse a port something else already answers on: the shots would come from that server instead of the demo.
 port_free() { ! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || { echo "port $1 is already in use: set $2 to a free port" >&2; exit 1; }; }
-port_free "$PORT" SHOTS_PORT
-port_free "${SHOTS_LAYOUT_PORT:-8768}" SHOTS_LAYOUT_PORT
-[[ -n ${SHOTS_LAYOUT_ONLY:-} ]] || port_free "${SHOTS_SETUP_PORT:-8766}" SHOTS_SETUP_PORT
+for p in 0 1 2 3 4 5; do port_free $((PORT + p)) SHOTS_PORT; done
 [[ -z ${CHEAPHUNTER_APP:-} ]] || port_free "$APP_PORT" SHOTS_APP_PORT
 
 echo "==> Demo data in $WORK"
@@ -99,7 +93,7 @@ export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
 export PYTHONPATH="$ROOT/src"          # this checkout's code, even with a shared venv
 CHF="$PY -m chforecast.cli"
-# the made-up share keys, for the shared-view checks and shot (layout.cjs, shoot.cjs): forecast only,
+# the made-up share keys, for the shared-view checks and shot (web.cjs): forecast only,
 # forecast plus activity on one property, and that with photos
 GUEST_KEY=$($CHF share create "Hunting buddy" | sed -n 's/^  Key: //p')
 GUEST_ACT_KEY=$($CHF share create "Neighbor" --scope forecast --scope activity --property 2 | sed -n 's/^  Key: //p')
@@ -107,103 +101,78 @@ GUEST_ACT_KEY=$($CHF share create "Neighbor" --scope forecast --scope activity -
 GUEST_PHOTO_KEY=$($CHF share create "Photo buddy" --scope forecast --scope activity --scope photos --property 2 \
     --accept-photo-warning | sed -n 's/^  Key: //p')
 [[ $GUEST_KEY == chs_* && $GUEST_ACT_KEY == chs_* && $GUEST_PHOTO_KEY == chs_* ]] || { echo "couldn't make the demo share keys" >&2; exit 1; }
-export GUEST_KEY GUEST_ACT_KEY GUEST_PHOTO_KEY
+OWNER_KEY=$($CHF share create "Clear Creek key" --tier privileged --property 2 --relation "Property owner" \
+    --accept-privileged-warning | sed -n 's/^  Key: //p')
+export GUEST_KEY GUEST_ACT_KEY GUEST_PHOTO_KEY OWNER_KEY
+TIDY_WARNING=$("$PY" -c 'import json; from chforecast import uploads; print(json.dumps(uploads.warning_for("your NAS (SMB), nas.example.lan · folder trailcam")))')
+TIDY_READONLY=$("$PY" -c 'from chforecast import tidy, uploads; print(tidy._read_only_words(uploads.Target(None, problem=uploads.READ_ONLY_SIGNIN.format(label="Google Drive"))))')
+export TIDY_WARNING TIDY_READONLY
 
-# The layout check changes the demo (it saves settings, such as the time zone, and puts them back): keep a clean
-# copy, so the shots start from the demo as built
-cp -a "$WORK/data" "$WORK/data-clean"
-start_demo() {
-    echo "==> Server on 127.0.0.1:$PORT"
-    $CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &
-    DEMO=$!
-    SERVER="$SERVER $DEMO"
-    for _ in $(seq 60); do
-        curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1 && break
-        sleep 0.5
-    done
-    curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null || { cat "$WORK/server.log" >&2; exit 1; }
+# serve NAME PORT [VAR=value ...]: one more server, with these settings changed
+serve() {
+    local name=$1 port=$2; shift 2
+    env "$@" "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$port" >"$WORK/$name.log" 2>&1 &
+    SERVER="$SERVER $!"
 }
-start_demo
+trouble() { for f in "$WORK"/*.log; do echo "== $f"; tail -n 5 "$f"; done >&2; echo "$1" >&2; exit 1; }
+up() {
+    for _ in $(seq 200); do
+        curl -fs "http://127.0.0.1:$1/api/v1/health" >/dev/null 2>&1 && return
+        for pid in $SERVER; do kill -0 "$pid" 2>/dev/null || trouble "a demo server stopped"; done
+        sleep 0.3
+    done
+    trouble "no answer on port $1"
+}
 
-if [[ $ONLY == "  " ]]; then
-# Layout check first (layout.cjs): nothing may stick out of a Settings card or the setup wizard at 360 to 1280 px.
-# It claims its own new, unclaimed server (empty data folder, like the setup server below), so the setup shots
-# still start from an unclaimed one. SHOTS_LAYOUT_ONLY=1 stops after the check.
-LAYOUT_PORT=${SHOTS_LAYOUT_PORT:-8768}
-mkdir -p "$WORK/layout-data" "$WORK/layout-models"
-echo "==> Layout check (unclaimed server on 127.0.0.1:$LAYOUT_PORT)"
-env -u API_TOKEN -u NEW_PAGES -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/layout-data" MODELS_DIR="$WORK/layout-models" \
-    "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$LAYOUT_PORT" >"$WORK/layout-server.log" 2>&1 &
+echo "==> Servers on 127.0.0.1:$PORT to $((PORT + 5))"
+# things that aren't animals: the same demo with a stump and a salt block in it
+cp -a "$WORK/data" "$WORK/data-objects"
+"$PY" "$ROOT/tools/screenshots/objects_demo.py" "$WORK/data-objects"
+# a pretend Raspberry Pi with an exFAT drive (a fake /proc tree); its "SD card" is a folder of made-up files
+mkdir -p "$WORK/host/proc/device-tree" "$WORK/host/proc/self" "$WORK/drive/CheapHunter" "$WORK/cards" "$WORK/run" "$WORK/setup-data" "$WORK/pi-setup-data"
+printf 'Raspberry Pi 5 Model B Rev 1.0\0' > "$WORK/host/proc/device-tree/model"
+printf '22 1 0:21 / / rw,relatime - overlay overlay rw\n41 22 8:1 / %s rw,noatime - exfat /dev/sda1 rw,uid=1000,gid=1000\n42 22 179:2 /var/lib/docker/volumes/cheaphunter-internal-storage/_data %s rw,relatime - ext4 /dev/mmcblk0p2 rw\n' \
+    "$WORK/drive" "$WORK/nodrive" > "$WORK/host/proc/self/mountinfo"
+cp -a "$WORK/data" "$WORK/data-pi"
+mv "$WORK/data-pi/photos" "$WORK/drive/CheapHunter/photos"
+PI=(CHF_HOST_ROOT="$WORK/host" DRIVE_LABEL=CHFPHOTOS SFTP_PORT=2222 CHF_DEMO_SLOW=1.5)
+
+serve demo "$PORT"
+serve objects $((PORT + 2)) DATA_DIR="$WORK/data-objects" PHOTO_SOURCE="local:$WORK/data-objects/photos"
+serve pi $((PORT + 3)) "${PI[@]}" DATA_DIR="$WORK/data-pi" PHOTO_SOURCE="local:$WORK/drive/CheapHunter/photos" CHF_DRIVE_DIR="$WORK/drive" \
+    CHF_SDCARD_SOCKET="$WORK/run/sd.sock" SFTP_LISTEN_PORT="${SHOTS_SFTP_PORT:-8781}"
+env CHF_SDCARD_SOCKET="$WORK/run/sd.sock" CHF_DEMO_SLOW=1.5 "$PY" -m chforecast.cli sdcard-helper --demo-cards "$WORK/cards" >"$WORK/helper.log" 2>&1 &
 SERVER="$SERVER $!"
-for _ in $(seq 60); do
-    curl -fs "http://127.0.0.1:$LAYOUT_PORT/api/v1/health" >/dev/null 2>&1 && [[ -s $WORK/layout-data/setup_code ]] && break
-    sleep 0.5
-done
-NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/layout.cjs" \
-    "http://127.0.0.1:$PORT" "$API_TOKEN" "http://127.0.0.1:$LAYOUT_PORT" "$(cat "$WORK/layout-data/setup_code")"
-[[ -n ${SHOTS_LAYOUT_ONLY:-} ]] && exit 0
-echo "==> Demo data back as built"
-kill "$DEMO" 2>/dev/null || true
-wait "$DEMO" 2>/dev/null || true
-rm -rf "$WORK/data"
-mv "$WORK/data-clean" "$WORK/data"
-start_demo
-
-fi
+# two new servers that nobody has set up: one on that Pi without a drive, and a plain one (its link's code only)
+serve pi-setup $((PORT + 4)) -u API_TOKEN "${PI[@]}" DATA_DIR="$WORK/pi-setup-data" MODELS_DIR="$WORK/setup-models" CHF_DRIVE_DIR="$WORK/nodrive" \
+    CHF_SDCARD_SOCKET="$WORK/run/none.sock" SFTP_LISTEN_PORT=0
+serve setup $((PORT + 5)) -u API_TOKEN -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/setup-data" MODELS_DIR="$WORK/setup-models"
+"$PY" "$ROOT/tools/screenshots/teach_demo.py" "$WORK/data-teach" --port $((PORT + 1)) >"$WORK/teach.log" 2>&1 &
+SERVER="$SERVER $!"
+for p in 0 1 2 3 4 5; do up $((PORT + p)); done
+for d in setup-data pi-setup-data; do for _ in $(seq 60); do [[ -s $WORK/$d/setup_code ]] && break; sleep 0.3; done; done
 
 echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"
 export NODE_PATH="$TOOLS/node_modules"
-want web && node "$ROOT/tools/screenshots/shoot.cjs" \
-    "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
-# the How to page (/howto): searched, and one how-to opened
-want howto && node "$ROOT/tools/screenshots/howto.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
-# the shared view: what a share key opens on the web page
-# (SHOTS_COMPARE=DIR also saves the owner's page next to the shared view's, full page, to look at side by side)
-[[ -z ${SHOTS_COMPARE:-} ]] || mkdir -p "$SHOTS_COMPARE"
-# (a property owner's Privileged key is made only now: the share form's picture above shows its note not accepted yet)
-want guest && { OWNER_KEY=$($CHF share create "Clear Creek key" --tier privileged --property 2 --relation "Property owner" \
-    --accept-privileged-warning | sed -n 's/^  Key: //p'); [[ $OWNER_KEY == chs_* ]] || { echo "couldn't make the demo owner's key" >&2; exit 1; }; export OWNER_KEY; }
-want guest && COMPARE_DIR=${SHOTS_COMPARE:-} ADMIN_TOKEN=$API_TOKEN \
-    node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
-# the new pages (/next/): This week on a computer and a phone, and the way back
-want new && node "$ROOT/tools/screenshots/newpages.cjs" "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK"
-if [[ -n ${SHOTS_COMPARE:-} ]]; then
-    for f in "$SHOTS_COMPARE"/*-owner.png; do
-        b=${f%-owner.png}
-        magick "$f" "$b-guest-photos.png" "$b-guest-nophotos.png" -background '#808080' -splice 12x0 +append "$b-side-by-side.png"
-    done
-fi
-
-# First-run setup wizard: a second server, new and unclaimed (no API_TOKEN, an empty data folder, no models), that
-# reads the same made-up demo photos. Only its own setup code is used; nothing else is set but the demo folders.
-SETUP_PORT=${SHOTS_SETUP_PORT:-8766}
-mkdir -p "$WORK/setup-data" "$WORK/setup-models"
-echo "==> Unclaimed server for the setup shots on 127.0.0.1:$SETUP_PORT"
-env -u API_TOKEN -u NEW_PAGES -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/setup-data" MODELS_DIR="$WORK/setup-models" \
-    "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$SETUP_PORT" >"$WORK/setup-server.log" 2>&1 &
-SERVER="$SERVER $!"
-for _ in $(seq 60); do
-    curl -fs "http://127.0.0.1:$SETUP_PORT/api/v1/health" >/dev/null 2>&1 && [[ -s $WORK/setup-data/setup_code ]] && break
-    sleep 0.5
-done
-# (the phone comes first: one of its pictures is of a server that isn't set up yet, and setup.cjs sets it up)
-if [[ -n ${CHEAPHUNTER_APP:-} ]] && want phone; then
+S="$ROOT/tools/screenshots" U="http://127.0.0.1" BAD=0 JOBS=()
+node "$S/web.cjs" "$U:$PORT" "$API_TOKEN" "$WORK/png" "$WORK" "${ONLY[@]}" & JOBS+=($!)
+node "$S/teach.cjs" "$U:$((PORT + 1))" "$U:$((PORT + 2))" demo-admin-token-not-real "$WORK/png" "$WORK" "${ONLY[@]}" & JOBS+=($!)
+node "$S/storage.cjs" "$U:$((PORT + 3))" "$API_TOKEN" "$WORK/png" "$WORK" "$U:$((PORT + 4))" "$(cat "$WORK/pi-setup-data/setup_code")" "${ONLY[@]}" & JOBS+=($!)
+if [[ -n ${CHEAPHUNTER_APP:-} ]]; then       # before the setup's: one phone picture is of a server that isn't set up yet
     [[ -f $CHEAPHUNTER_APP/dist/index.html ]] || { echo "no $CHEAPHUNTER_APP/dist: run npm run build:web there first" >&2; exit 1; }
-    echo "==> Phone app from $CHEAPHUNTER_APP/dist on 127.0.0.1:$APP_PORT"
     # vite preview only serves dist/ (with the single-page-app fallback); it writes nothing
     (cd "$CHEAPHUNTER_APP" && exec npx vite preview --host 127.0.0.1 --port "$APP_PORT" --strictPort) >"$WORK/app.log" 2>&1 &
     APP=$!
-    for _ in $(seq 60); do curl -fs "http://127.0.0.1:$APP_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
-    node "$ROOT/tools/screenshots/phone.cjs" "http://127.0.0.1:$APP_PORT" "http://127.0.0.1:$PORT" "$API_TOKEN" \
-        "$WORK/png" "$WORK/phone-profile" "http://127.0.0.1:$SETUP_PORT"
+    for _ in $(seq 60); do curl -fs "$U:$APP_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
+    node "$S/phone.cjs" "$U:$APP_PORT" "$U:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/phone-profile" "$U:$((PORT + 5))" || BAD=1
 fi
-want setup && node "$ROOT/tools/screenshots/setup.cjs" "http://127.0.0.1:$SETUP_PORT" "$(cat "$WORK/setup-data/setup_code")" "$WORK/png" "$WORK"
+node "$S/setup.cjs" "$U:$((PORT + 5))" "$(cat "$WORK/setup-data/setup_code")" "$WORK/png" "$WORK" "${ONLY[@]}" & JOBS+=($!)
+for j in "${JOBS[@]}"; do wait "$j" || BAD=1; done
 
 echo "==> Converting to WebP in $OUT"
-for f in "$WORK"/png/*.png; do
-    name=$(basename "$f" .png)
-    magick "$f" -resize "${WIDTH}x>" -strip -quality "$QUALITY" -define webp:method=6 "$OUT/$name.webp"
-    printf '  %-34s %s\n' "$name.webp" "$(du -h "$OUT/$name.webp" | cut -f1)"
-done
+# phone pictures are twice their size on screen (780 px); computer ones are 1280
+find "$WORK/png" -name '*.png' -print0 | xargs -0 -P 4 -I{} sh -c 'magick "$1" -resize "$2x>" -strip -quality "$3" -define webp:method=6 "$4/$(basename "$1" .png).webp"' _ {} "$WIDTH" "$QUALITY" "$OUT"
+[[ ! -f $OUT/browser-setup-code.webp || $OUT != "$ROOT/docs/images" ]] || mv "$OUT"/browser-*.webp "$ROOT/docs/install/images/"
 du -ch "$OUT"/*.webp | tail -1
+exit "$BAD"

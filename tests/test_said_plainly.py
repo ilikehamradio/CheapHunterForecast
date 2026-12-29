@@ -22,7 +22,6 @@ from tests.test_uploads import begin, lib, lib_settings, put  # noqa: F401
 
 A = {"X-API-Token": "test-token"}
 WEB = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
-APP, CSS = (WEB / "app.js").read_text(), (WEB / "app.css").read_text()
 NOW = datetime.now().replace(minute=0, second=0, microsecond=0)
 node = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 
@@ -71,18 +70,6 @@ def test_the_check_at_upload_agrees_with_reading_the_photo(tmp_path):
             assert extract.has_time(p, name) == found or i == 6, (i, name)       # 6: cut short, its header still reads
 
 
-@node
-def test_the_upload_page_names_the_photos_without_a_date():
-    out = run_js("""globalThis.window = globalThis; window.chfToast = {send() {}}; globalThis.document = {addEventListener() {}};
-globalThis.addEventListener = () => {}; require(%s); const U = window.chfUpload, many = n => Array.from({length: n}, (_, i) => "P" + i + ".JPG");
-console.log(JSON.stringify([U.noDate([]), U.noDate(["<b>.JPG"]), U.noDate(many(9)), U.noDate(many(900)),
-  U.summary({added: 2, already: 0, not_photo: 0, too_big: 0, no_date: 3, failed: 0})]));""" % json.dumps(str(WEB / "upload.js")))
-    assert out[0] == "" and "&lt;b&gt;.JPG" in out[1] and "This photo has no date in it, so it wasn’t saved" in out[1]
-    assert "3 more" in out[2] and all(f"P{i}.JPG" in out[2] for i in range(9))
-    assert out[3].count("<li>") == 500 and "And 400 more" in out[3]
-    assert "3 without a date" in out[4] and "failed" not in out[4]
-
-
 # ------------------------------------------------------------------ 2. photos dated in the future, and 3. a camera behind
 def fill(service, source, cams, hours=(6, 18)):
     """cams: {camera: days ago of each photo day}."""
@@ -110,16 +97,15 @@ def test_photos_dated_in_the_future_are_left_out_of_patterns(service, source):
         source.add(f"creek/{d}.jpg", datetime(2099, 1, 1, 12) + timedelta(days=d))
     after = season(fill(service, source, {}))
     assert "Creek" in after["future_note"] and "Patterns" in after["future_note"]
+    assert before["newest"] == before["last"] and after["last"].startswith("2099")
     for k in ("tiles", "summary", "tod", "newest"):        # "Newest photo … up to date" isn't one from 2099
         assert after[k] == before[k], k
-    assert before["newest"] == before["last"] and after["last"].startswith("2099") and "S.newest ?" in APP
     # a server whose only photos are from the future: no counts, still the notice, no error
     with service.writer() as con:
         con.execute("DELETE FROM sightings WHERE camera = 'ridge'")
         con.execute("UPDATE photos SET status = 'error', ts = NULL WHERE camera = 'ridge'")
     only = season(client)
     assert only["newest"] is None and only["tiles"]["photos"] == 0 and only["future_note"] and not only["summary"]
-    assert "S.future_note" in APP
 
 
 def behind(service, sel=None, now=NOW):
@@ -169,7 +155,6 @@ def test_the_words_for_cameras_behind():
 def test_a_share_key_is_not_told_which_cameras_are_behind():
     f = forecast.guest_words({"notes": [], "cameras_behind": [{"camera": "x"}], "behind_note": "x"})
     assert "cameras_behind" not in f and "behind_note" not in f
-    assert "!GUEST && F && typeof F.behind_note" in APP
 
 
 # ------------------------------------------------------------------ 5. whose location a property uses
@@ -184,41 +169,12 @@ def test_a_property_says_whose_location_it_uses(service, source, lat, lon, want)
     assert one()["location_from"] == "own"
 
 
-@node
-def test_the_property_line_says_it_in_words():
-    fn = re.search(r"^const locFrom = .*$", APP, re.M).group(0)
-    out = run_js(fn + """console.log(JSON.stringify([{lat: 1, location_from: "own"}, {lat: null, location_from: "default"},
-{lat: null, location_from: "cameras"}, {lat: null, location_from: null}, {}].map(locFrom)));""")
-    assert out == ["", "uses the server’s location", "uses its cameras’ location", None, None]
-
-
 # ------------------------------------------------------------------ 6. names, unsaved changes, the photo, long names
 def test_settings_errors_use_the_names_on_the_page(service):
     client = TestClient(create_app(service))
-    page = APP + "".join(p.read_text() for p in WEB.glob("*.js") if p.name != "app.js")
     for key, junk in (("visit_gap_minutes", 0), ("visit_gap_minutes", "soon"), ("visit_gap_minutes", 10 ** 9), ("poll_minutes", -1),
                       ("min_animal_conf", 7)):
         r = client.put("/web/api/admin/settings", headers=A, json={key: junk})
         assert r.status_code == 422, (key, junk, r.text)
         assert key not in r.json()["detail"] and FIELD_NAMES[key] in r.json()["detail"], r.text
-    assert "Visit gap (min)" in page
     assert plain_errors([{"type": "less_than_equal", "loc": ("body", "other"), "ctx": {"le": 3}}]).startswith("other: ")
-
-
-def test_the_animals_card_asks_about_changes_not_saved_and_relabeling_keeps_them():
-    assert '<form id="spform" data-unsaved>' in APP and '$("spform").onsubmit' in APP
-    k = APP.index("function speciesAgain()")
-    assert "formDirty(f)" in APP[k:k + 400]
-
-
-def test_long_names_wrap_and_the_picker_keeps_its_photo():
-    assert ".viz-root{overflow-wrap:break-word" in CSS and "-webkit-line-clamp" not in "".join(
-        ln for ln in CSS.splitlines() if ".seltree" in ln)
-    assert re.search(r"\.fixphoto\{[^}]*position:sticky", CSS)
-    assert "fixphoto" in (WEB / "fixanimal.js").read_text()
-
-
-def test_the_hours_of_a_day_card_stay_on_one_line():
-    """Long names break anywhere they must (.viz-root); the narrow hour labels ("12pm") inherit that and must not."""
-    css = (WEB / "app.css").read_text()
-    assert re.search(r"table\.hstrip tr\.hl td\{[^}]*white-space:nowrap", css)

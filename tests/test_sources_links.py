@@ -369,18 +369,6 @@ def test_share_keys_get_403(client, service):
         assert r.status_code == 403, (path, r.status_code)
 
 
-def test_web_app_has_the_service_first_screens(client):
-    js = client.get("/static/app.js").text
-    for s in ("Choose your storage", "Paste a share link", "linkreminder", "disclaimer_version",
-              "Link password (if the link has one)", "saved: leave blank to keep", "Why only these?",
-              "Remove its saved sign-in", "Reconnect read-only", "source_problem"):
-        assert s in js, s
-    for gone in ("Expert: paste", "data-svc", "remotes/raw", "config/start", "sources/form", "srcfind", "dropbox"):
-        assert gone not in js, gone
-    # the share-link reminder is part of the card and the banners, with no way to dismiss it
-    assert "ST.share_link.reminder" in js and "linkBanner(SRC.share_link)" in js
-
-
 # ---------------------------------------------------------------- plain words: limited logins
 def test_hand_made_forms_each_suggest_their_own_limited_login():
     from chforecast import providers
@@ -398,9 +386,6 @@ def test_hand_made_forms_each_suggest_their_own_limited_login():
 
 
 def test_the_how_and_why_links_point_at_real_sections():
-    js = (Path(connect.__file__).parent / "webapp" / "app.js").read_text()
-    assert "docs/sources.md#use-a-limited-login-recommended" in js and ">How?</a>" in js
-    assert "docs/sources.md#why-only-these" in js
     doc = (Path(__file__).parents[1] / "docs" / "sources.md").read_text()
     assert "\n### Use a limited login (recommended)\n" in doc and "\n## Why only these?\n" in doc
     assert "not strong encryption" in doc and "encrypted with your password by\ndefault" in doc

@@ -7,12 +7,13 @@
    folders? Give the key read, write and delete on that bucket only (S3 and Wasabi `s3:PutObject` and
    `s3:DeleteObject`, a B2 **Read and Write** key, an R2 **Object Read & Write** token), and keep your own backup
    ([how](../../sources.md#write-access-for-upload-photos)).
-2. **Settings → Photos → Photo source → Choose your storage → More choices for tech folks → Bucket storage (S3)**, pick your provider, and enter the key, its
-   secret and the bucket.
-3. Press **Test connection**, then [choose the folder](choose-folder.md) that holds your camera folders.
+2. **Settings → Photos → Add photo storage**. Under **Bucket storage (S3)** pick **S3-compatible** or **Backblaze B2**,
+   and enter the key, its secret and the bucket.
+3. Tap **Connect**, then [choose the folder](choose-folder.md) that holds your camera folders.
 
-**What you'll see:** your camera folders. (No screenshot: these forms look like the Nextcloud one, with the key's
-fields.)
+<img src="../../images/settings-storage-picker-more.webp" width="420" alt="The lower half of Add photo storage: Nextcloud or ownCloud, Bucket storage (S3) with S3-compatible and Backblaze B2, and Cloud sign-in, read-only with Google Drive and OneDrive">
+
+**What you'll see:** the form for your bucket, then your folders.
 
 <details>
 <summary>What to enter</summary>

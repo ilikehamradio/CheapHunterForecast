@@ -2,11 +2,7 @@
 an answer the page can act on (503, never kept), and a photo with several animals is asked about one animal at a time."""
 import io
 import json
-import re
-import shutil
-import subprocess
 import threading
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +12,6 @@ from chforecast import teach
 from tests.test_teach import A, client, clf, svc  # noqa: F401 (fixtures)
 
 WEB = Path(teach.__file__).parent / "webapp"
-JS, CSS = (WEB / "teach.js").read_text(), (WEB / "app.css").read_text()
 W, H = 1600, 900
 RED, LINE = (255, 0, 0), (255, 210, 74)
 
@@ -257,67 +252,3 @@ console.log(JSON.stringify({
   nearClear: Array.from({length: 80}, (_, i) => c(9, i / 100, {w: .2})).every(b => { const z = T.closeUp(b, [0, 0, 1, 1]); return z.wide >= .35 && (z.side === "left" ? z.wide + .01 < b.x : 1 - z.wide - .01 > b.x + b.w); }),
   areas: ["0.1,0.2,0.5,0.5", null, "", "a,b,c,d", "0,0,0,1", "1,2"].map(T.areaOf),
 }));"""
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_which_animal_is_asked_about_next():
-    r = subprocess.run(["node", "-e", NODE.replace("FILE", json.dumps(str(WEB / "teach.js")))], capture_output=True, text=True, check=True)
-    o = json.loads(r.stdout)
-    assert o["five"] == {"n": 5, "asked": [[4, 1], [3, 2], [5, 3], [2, 4], [1, 5]]}        # the server's pick, then left to right
-    assert o["one"] == {"n": 1, "asked": [[1, 1]]} and o["none"] == {"n": 0, "asked": []} and o["twelve"] == 12
-    assert o["twins"] == {"n": 2, "asked": [[1, 1], [3, 2]]} == o["skipped"]                # one animal, asked once
-    assert o["stray"]["asked"] == [[1, 1], [2, 1], [3, 2]]                                   # the first box was nothing
-    assert o["labeled"]["asked"] == [[2, 1]] and len(o["again"]["asked"]) == 2               # a photo picked to be fixed: all
-    assert o["junk"] == {"n": 1, "asked": [[4, 1]]} and o["notalist"]["n"] == 0
-    assert o["drawn"] == [[1, 3], [1, 3]]
-    assert o["hits"] == [2, 1, 3, None]                          # the small one inside the big one; a fingertip near a tiny one
-    assert o["tooSoon"] == [True, False, False]                  # the second tap of a double tap isn't the next animal's answer
-    assert o["touching"] == [True, False]                        # its answer would cover the animal asked about: a check mark only
-    near = [z and [z["side"], round(z["wide"], 2)] for z in o["near"]]
-    assert near == [["right", .46], ["left", .46], None, None, None]     # a small animal gets a close-up; a large one doesn't
-    assert o["nearClear"] is True                                # beside the animal asked about, never over it
-    assert o["areas"] == [[.1, .2, .5, .5]] + [[0, 0, 1, 1]] * 5
-
-
-def test_no_answer_is_blue_and_none_is_live_before_the_picture():
-    assert re.search(r"btn\(\"buck\"\) \+ btn\(\"doe\"\) \+ btn\(\"fawn\"\)", JS) and "btn(\"buck\", " not in JS
-    assert "data-label=\"' + k + '\" disabled>" in JS                    # off until draw() has a photo
-    assert "await im.decode()" in JS and "?view=all&outline=0" in JS
-    # a photo that can't be opened: no label is saved on the way past it
-    step = JS[JS.index("async function step()"):JS.index("function again()")]
-    assert "save(" not in step and "POST" not in step and "failed.add" in step
-    assert "object-fit:contain" in CSS and ".tcrop" not in CSS
-
-
-def test_a_double_tap_and_a_slow_save_cant_answer_for_another_animal():
-    assert 'root.querySelector(".tbtns").addEventListener("click", e => { if (tooSoon(e, performance.now())) e.stopPropagation(); }, true)' in JS
-    tap = JS[JS.index("async function tap("):JS.index("function nextPhoto()")]
-    assert '$("tundo").disabled = true' in tap and '$("tundo").disabled = !last.length' in tap
-    assert 'waiting ? "What is this animal?" : "Nothing to label right now"' in JS
-    assert ".task{min-height:46px" in CSS                                # a phone: "Animal 2 of 5" on its own line moves no button
-
-
-def test_the_photo_and_its_answers_come_first():
-    """The words about teaching are under the answers, the page opens at Teach's own top, and a notice that comes in
-    above it moves nothing on the screen."""
-    shell = JS[JS.index("function shell()"):JS.index("const NONE")]
-    assert shell.index('id="tq"') < shell.index('id="tpic"') < shell.index('class="tbtns"') < shell.index('id="tabout"')
-    assert "Name the animals in your own photos" in shell and "a wrong label hurts more than a missing one" in shell
-    app = (WEB / "app.js").read_text()
-    go = app[app.index("function openTeach()"):app.index("const view = ()")]
-    assert go.index("watchTabs()") < go.index("el.scrollIntoView()") and "!moved" in go
-    ban = app[app.index("function renderBanners()"):app.index("function drawBanners()")]
-    assert "scrollY > 0" in ban and "scrollBy(0, by)" in ban
-    assert "#view-teach{min-height:100vh}" in CSS
-
-
-def test_wide_screens_get_two_columns_and_narrow_ones_one():
-    app = (WEB / "app.js").read_text()
-    wide = "".join(re.findall(r"@media \(min-width:1100px\)\{(.*?)\n?\}\n", CSS, re.S))
-    assert "#week:has(>.wkcard.facts:not([hidden]))" in wide and ".tcols{grid-template-columns" in wide and ".setpart" in wide
-    outside = re.sub(r"@media \(min-width:1100px\)\{.*?\}\}?\n", "", CSS)
-    assert ".tcols{display:grid;gap:var(--s4);grid-template-columns:minmax(0,1fr)}" in outside
-    # sections of several cards come as two stacks; one card stays one column
-    for sec, two in (("status", 1), ("photos", 1), ("cameras", 1), ("advanced", 1), ("location", 0), ("sharing", 0), ("backup", 0), ("help", 0)):
-        body = app[app.index(f'setSection("{sec}"'):]
-        assert bool(re.match(r'setSection\("\w+", "[^"]*",\s*\[card\(', body)) == bool(two), sec

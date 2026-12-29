@@ -1,9 +1,8 @@
-"""A big upload through the real web page: 300 made-up photos in Settings → Photos → Upload photos, in headless
-Chromium (tools/screenshots/upload_big.cjs). The page must answer at once when they're picked, show bytes, speed and
-time left, keep its memory small and never stall, end with a summary and a toast, send only the new ones when the
-same photos are picked again, wait out a dropped connection, and say what got through after a reload mid-upload.
+"""A big upload through the real web page: 325 made-up photos on the Upload photos screen, in headless Chromium
+(tools/screenshots/upload_big.cjs). The page must say at once how many were picked, wait out a dropped connection,
+never freeze, end with a summary of every photo, and send none twice when the same photos are picked again.
 
-Runs with the browser layout check (CHF_LAYOUT=1, Playwright from tools/screenshots). Made-up photos (noise, a few
+Runs with CHF_LAYOUT=1 (Playwright from tools/screenshots, and the built pages). Made-up photos (noise, a few
 hundred KB to a few MB each: CHF_UPLOAD_MB) and a throwaway server on 127.0.0.1 only."""
 import os
 import shutil

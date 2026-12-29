@@ -33,10 +33,10 @@ from .sources import Entry, wanted
 log = logging.getLogger(__name__)
 
 NOT_WRITABLE = ("{n} imported photos wait on this server: the default storage ({where}) can't take writes. "
-                "Pick a default storage that can (Settings → Photos → Folders & cameras), or give its login write "
+                "Pick a default storage that can (Settings → Photos → Folders and cameras), or give its login write "
                 "access. Nothing is lost.")
 NEEDS_ACK = ("{n} imported photos wait on this server: accept the warning about the server writing to {where} "
-             "first (Settings → Photos → Upload photos). Nothing is lost.")
+             "first (Settings → Upload photos). Nothing is lost.")
 DOWN = ("{n} imported photos wait on this server: the default storage ({where}) isn't answering. They're sent as "
         "soon as it answers again. Nothing is lost.")
 FAILED = ("{n} imported photos wait on this server: sending them to {where} failed ({why}). Tried again at the next "

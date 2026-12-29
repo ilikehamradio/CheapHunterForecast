@@ -1,6 +1,6 @@
 ---
 title: Read how the numbers are made
-summary: How it works, at the bottom of the report, explains, in a few lines, how the model, its daily check against your photos, visits, light and weather are worked out.
+summary: Settings → How it works explains, in a few lines, how the forecast, your photos, visits, light, weather and the rut date are worked out.
 keywords: how it works, method, model, visits, weather source, explanation
 synonyms: how does this work, where does the forecast come from, is it accurate, how are visits counted, where is the weather from
 section: The forecast
@@ -8,12 +8,11 @@ order: 80
 image: web-method.webp
 disclaimers: forecast-limits, weather-credit, live-locations
 ---
-1. Click **How it works** in the footer, or in **Settings → Help**. It's at the bottom of the report.
-2. Read how many camera hours the model was fitted on, what it weighs, how it's checked against your own photos,
-   how visits are counted, where photo times come from, how light and moon are worked out, and where the weather
-   comes from.
+1. Open **Settings**, then **How it works** (under **Photos and help**).
+2. Read how the forecast model is made and checked against your own photos, where photo times come from, how animals are
+   found, what counts as a visit, how light and moon are worked out, and where the weather and the rut date come from.
 
-![How it works: the model, the season log, photo times and camera clocks, how animals are found, what a visit is, light and moon, weather from Open-Meteo, rates, no live alerts, and your responsibility](../images/web-method.webp)
+![How it works on a phone: This week, about the forecast model and its daily check, Your photos, about photo times, how animals are found and what a visit is, and the start of Light, weather and the rut](../images/web-method.webp)
 
 - A **visit** is a run of photos of the same animal no more than 10 minutes apart (you can
   [change the gap](change-how-photos-are-counted.md)).

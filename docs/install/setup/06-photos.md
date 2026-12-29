@@ -4,27 +4,27 @@
 
 # Your photos
 
-It lists the camera folders it found, one folder per camera, and how many photos each has. If they look right,
-tap **Looks right**.
+**Are these your cameras?** It lists the camera folders it found, one folder per camera, and how many photos each has.
+If they look right, tap **Looks right**.
 
-<img src="../../images/setup-photos.webp" width="320" alt="Step 4 of 7, Your photos: the photos found in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
+<img src="../../images/setup-photos.webp" width="320" alt="Step 4 of 7, Are these your cameras?: 1,694 photos found in 5 camera folders, water, meadow, creek, trail and ridge, with a Looks right button">
 
 **What you'll see:** your camera folders.
 
-**No photos yet** (a new drive, or photos in the cloud)? That's expected. The step asks how you'll add them; tap
-one and finish setup, and **Open my forecast** opens that place:
+**No photos yet** (an empty drive, or photos in the cloud)? That's expected. It asks **How will you add your
+photos?** Tap one and finish setup, and **Open my forecast** opens the screen for it:
 
-- **Upload them from this computer or phone:** pick photos or a whole SD card's folder. They're kept on the server.
-- **Put the cameras' SD cards into the server:** it copies new photos by itself.
-- **Copy them over your home network:** the SFTP inbox, with any file-copy app.
-- **They're on a NAS or in the cloud:** connect it read-only in Settings → Photos → Photo source.
+- **Upload them from this phone or computer:** pick photos, or all the photos in an SD card's folder. They're kept on the server.
+- **Put the cameras' SD cards into the server:** it copies the photos by itself.
+- **Copy them over my home network:** the SFTP inbox, with any file-copy app.
+- **They're on a NAS or in the cloud:** your own NAS, Nextcloud, cloud storage or a share link.
 
-A photo folder added to Docker is the last, folded choice (**Advanced**).
+Not sure? Tap **Decide later**.
 
 <details>
 <summary>What it looks like with no photos</summary>
 
-<img src="../../images/setup-photos-empty.webp" width="320" alt="Step 4 of 7, Your photos, on a new server: No photos here yet, and four ways to add them: upload, SD cards, copy over the home network, a NAS or the cloud">
+<img src="../../images/setup-photos-empty.webp" width="320" alt="Step 4 of 7, How will you add your photos?: four choices, upload, SD cards, copy over the home network, a NAS or the cloud, and Decide later">
 </details>
 
 <!-- nav-bottom -->

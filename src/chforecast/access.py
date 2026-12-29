@@ -26,6 +26,8 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from . import pages
+
 PREFIX = "chs_"
 
 # What a share key can be given. Admin-only things (settings, pairing, key management, any write) are not here
@@ -165,16 +167,15 @@ SHARE_ROUTES = {
 }
 PHOTO_ROUTES = {k for k in SHARE_ROUTES if "{pid}" in k[1]}
 # Routes that read no data and need no token: a share key passes through them like an anonymous request.
-PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name}"), ("GET", "/favicon.ico"),
-                 ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages (no data)
-                 ("GET", "/old"),                   # the older pages when / opens the new ones (same file as /)
-                 ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
+PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/static/{name}"), ("GET", "/favicon.ico"),
+                 ("GET", "/static/howto/{name}"),   # the how-tos and their pictures (no data)
+                 ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                  ("GET", "/web/api/setup/status"),
                  ("POST", "/app-signin"),           # the app's one-time code in the body (appsignin.py); no token
                  ("POST", "/api/v1/pair/redeem"),   # a one-time pairing code in the body (devices.py); no token
-                 # the new pages (nextui.py): the CheapHunter app's static files, no data; what they show comes from
+                 # the web pages (pages.py): the CheapHunter app's static files, no data; what they show comes from
                  # the routes above and SHARE_ROUTES, under the same rules
-                 ("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}")}
+                 *pages.ROUTES}
 
 
 @dataclass(frozen=True)

@@ -16,7 +16,8 @@ phone at the code. (Connected to another server already? Tap the menu (**☰**) 
 <summary>If it doesn't work</summary>
 
 - **No camera, or it won't scan:** tap **Use a photo of the code**, or go back with **Other ways to connect** and
-  tap **Type the address** (the address and the admin access key).
+  tap **Type the address**: enter the address and the code shown on the web page.
+- **"That code ran out" on the web page:** tap **Connect a phone or tablet** again and scan the one it shows.
 - **"This server isn't set up yet":** finish [setting it up in the browser](../setup/README.md) first.
 </details>
 

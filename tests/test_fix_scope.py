@@ -241,104 +241,13 @@ def node(js: str, *files):
     return json.loads(r.stdout)
 
 
-def test_a_cards_key_has_its_animal(sv):
-    """The cause: cards were kept by start and camera alone, so of two animals in one photo the later card's data was
-    used for both."""
-    app = (WEB / "app.js").read_text()
-    m = re.search(r"fixKey = (.*?);\n", app)
-    log = web.season(sv.reader(), sv.settings)["log"]
-    keys = node(f"const fixKey = {m.group(1)}, log = {json.dumps(log)}; const out = [];"
-                "for (const g in log) for (const v of log[g]) out.push(fixKey(v, g, null));"
-                "out.push(fixKey(log.deer_all.find(v => v[3] === 'ridge'), 'deer_all', ['buck', 'doe'])); console.log(JSON.stringify(out))")
-    assert len(keys) == len(set(keys)) > 5
-    assert "const key = fixKey(v, g, ks); FIXV[key] = {v, g, ks};" in app
-
-
 PICKS = [{"label": x, "name": n, "group": g} for x, n, g in (("buck", "Buck", "deer"), ("doe", "Doe", "deer"),
                                                             ("turkey", "Turkey", "animal"), ("none", "Not an animal", "none"))]
 PICKS[-1]["hint"] = "stump, salt block, branch"
 
 
-def picker(o):
-    return node("globalThis.window = globalThis; globalThis.document = {addEventListener() {}};"
-                "require(process.argv[1]); require(process.argv[2]);"
-                f"console.log(JSON.stringify(window.chfFix.html({json.dumps(PICKS)}, {json.dumps(o)})))",
-                WEB / "plain.js", WEB / "fixanimal.js")
-
-
 def off(h):
     return re.findall(r'data-label="(\w+)" disabled', h)
-
-
-def test_the_picker_says_what_it_changes(client, sv):
-    doe = look(client, card=card("doe"))
-    h = picker({"look": doe, "was": "Probably doe · 8:00 AM", "most": 7, "from": "turkey"})     # the server's word wins
-    assert off(h) == ["doe"] and "at once?" in h and "It counted" not in h
-    assert "This changes the doe in this photo only." in h
-    assert "Also in this photo, not changed: 7 turkeys." in h
-    assert "data-only" not in h                                   # one photo: nothing to choose
-    visit = look(client, card=card("deer_all", 6, "ridge", T1))
-    h = picker({"look": visit, "photo": {"photo_id": 1}, "kinds": [{"label": "buck", "name": "Buck"},
-                                                                  {"label": "doe", "name": "Doe"}]})
-    assert off(h) == [] and "It counted 2." in h
-    assert "This changes the buck and doe in the whole visit: 3 photos, 8:00 AM to 8:06 AM." in h
-    assert ">Only this photo</button>" in h and ">The whole visit</button>" in h
-
-
-def test_the_picker_without_the_servers_word_turns_nothing_off():
-    for o in ({"from": "doe", "what": "This visit", "most": 2}, {}, {"look": None, "most": None, "was": None}):
-        h = picker(o)
-        assert off(h) == [] and "This changes this " in h
-
-
-def test_the_picker_with_junk():
-    empty = {"photos": 1, "start": None, "end": None, "boxes": 1, "most": 1, "now": None, "others": [],
-             "labels": [{"label": None, "name": "Not sure", "boxes": 1}]}
-    h = picker({"look": empty, "was": "<b>x</b>"})
-    # Not an animal: a wide button of its own above the animals, with what it's for
-    assert h.index("Not an animal") < h.index("stump, salt block, branch") < h.index('class="fixgrid"') < h.index(">Buck")
-    assert "This changes this photo only." in h and "<b>x</b>" not in h and "null" not in h and "undefined" not in h
-
-
-def test_the_usual_animals_first_and_the_rest_behind_more():
-    more = [{"label": x, "name": x.title(), "group": "animal", "more": True} for x in ("bear", "elk", "other")]
-    draw = lambda **o: node("globalThis.window = globalThis; globalThis.document = {addEventListener() {}};"  # noqa: E731
-                            "require(process.argv[1]); require(process.argv[2]);"
-                            f"console.log(JSON.stringify(window.chfFix.html({json.dumps(PICKS + more)}, {json.dumps(o)})))",
-                            WEB / "plain.js", WEB / "fixanimal.js")
-    away = lambda h: re.findall(r'data-label="(\w+)" data-away hidden', h)  # noqa: E731
-    h = draw()
-    assert away(h) == ["bear", "elk", "other"] and 'aria-expanded="false">More animals<' in h
-    assert h.index(">Turkey") < h.index("fixmore") < h.index(">Bear")
-    h = draw(more=True)                                            # open: nothing taken away, and it can close again
-    assert away(h) == [] and 'aria-expanded="true">Show fewer<' in h and h.count("fixpick") == 7
-    # what it shows now is never behind the button
-    look = {"photos": 1, "most": 1, "now": "elk", "labels": [{"label": "elk", "name": "Elk", "boxes": 1}], "others": []}
-    h = draw(look=look)
-    assert away(h) == ["bear", "other"] and off(h) == ["elk"] and h.index(">Elk") < h.index("fixmore")
-    assert "fixmore" not in picker({})                             # nothing to hide: no button
-
-
-def test_a_busy_server_is_asked_again_and_the_choice_is_kept():
-    out = node(r"""
-globalThis.window = globalThis; globalThis.document = {body: null, addEventListener() {}};
-const realSet = setTimeout; globalThis.setTimeout = (f, ms) => realSet(f, ms >= 60000 ? ms : 0);
-let busy = 2, asked = 0;
-globalThis.fetch = async () => { asked++; const b = busy-- > 0;
-  return {status: b ? 503 : 201, ok: !b, statusText: "", headers: {get: k => b && k === "X-Busy" ? "1" : null}, json: async () => ({detail: "busy now"})}; };
-require(process.argv[1]);
-(async () => {
-  const T = window.chfToast, out = {};
-  await T.send("x", {method: "POST", body: {}, ok: null, toast: false}); out.first = asked;
-  busy = 99; asked = 0;
-  try { await T.send("x", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { out.err = [e.status, e.message, asked]; }
-  asked = 0; try { await T.send("x"); } catch (e) { out.get = asked; }
-  console.log(JSON.stringify(out)); process.exit(0);
-})();""", WEB / "toast.js")
-    assert out == {"first": 3, "err": [503, "busy now", 4], "get": 1}
-    fix_js, app = (WEB / "fixanimal.js").read_text(), (WEB / "app.js").read_text()
-    assert 'b.textContent = "Try again"' in fix_js and "put(o, card, p)" in fix_js
-    assert "!TOAST.isBusy(r)" in app                             # "busy" isn't "not set up yet": stays on the page
 
 
 def test_database_times_dont_depend_on_the_picker(sv):

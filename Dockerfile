@@ -3,7 +3,7 @@
 #   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/ilikehamradio/cheaphunter-forecast:dev .
 # Releases are built and pushed by .github/workflows/image.yml. For a local build: compose.dev.yml.
 
-# The new pages (/next/, src/chforecast/nextui.py) are the CheapHunter app's server-shell build, made here from one
+# The web pages (src/chforecast/pages.py) are the CheapHunter app's server-shell build, made here from one
 # exact app commit: APP_COMMIT is the pin, changed only on purpose. BuildKit fetches that commit from the app's
 # public repository (GPL-3.0-or-later). To build from an app checkout on this machine instead (a commit that isn't
 # published yet):
@@ -11,7 +11,7 @@
 #     --build-arg APP_COMMIT=$(git -C ../CheapHunter rev-parse HEAD) .
 # Node is used in this stage only; nothing of it, and no node_modules, is in the final image.
 ARG APP_REPO=https://github.com/ilikehamradio/CheapHunter.git
-ARG APP_COMMIT=add0b1aa51c1a1033142f15362d2631718a1e19b
+ARG APP_COMMIT=01272c32401d099809b3ec2086b1aa56995cf552
 
 FROM scratch AS appsrc
 ARG APP_REPO
@@ -59,7 +59,7 @@ COPY pyproject.toml README.md LICENSE ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/deps.txt \
  && pip install --no-cache-dir -r /tmp/deps.txt && rm -rf /root/.cache /tmp/deps.txt
 COPY src ./src
-# the new pages, packaged with the server (pyproject's artifacts); /api/v1/health names their app commit (ui_build)
+# the web pages, packaged with the server (pyproject's artifacts); /api/v1/health names their app commit (ui_build)
 COPY --from=pages /app/dist-server ./src/chforecast/webui
 RUN pip install --no-cache-dir --no-deps . && rm -rf /root/.cache /app/src
 

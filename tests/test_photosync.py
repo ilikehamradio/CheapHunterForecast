@@ -1,8 +1,6 @@
 """Settings → Advanced → "Sync photos with storage": the check's preview, then the sync
 (photocheck.Checker.sync, photosync.apply)."""
 import json
-import shutil
-import subprocess
 from datetime import datetime, timedelta
 
 import pytest
@@ -233,36 +231,3 @@ def test_routes(processed, source):
     service.photo_check.join(5)
     d = client.get(URL + "/check", headers=ADMIN).json()
     assert d["state"] == "synced" and d["sync"]["removed"] == 1 and d["sync"]["moved"] == 3
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_preview_words_follow_the_picks():
-    from chforecast.web import WEB_DIR
-    c = {"missing": 3, "new": 4, "changed": 1, "folders_more": 0,
-         "folders": [{"folder": "RidgeCam", "camera": "RidgeCam", "cameras": {}},
-                     {"folder": "creek", "camera": "creek", "cameras": {"creek": 5}}],
-         "cameras": [{"camera": "ridge", "name": "Ridge <stand>", "sd_card": False},
-                     {"camera": "creek", "name": "Creek", "sd_card": False},
-                     {"camera": "old", "name": "Old", "sd_card": True}]}
-    picks = {"default": {}, "ridge": {"RidgeCam": "ridge"}, "move": {"RidgeCam": "ridge", "creek": "ridge"}}
-    js = ("globalThis.window = globalThis; require(%s); const S = window.chfSync, c = %s, P = %s;"
-          "console.log(JSON.stringify(Object.fromEntries(Object.entries(P).map(([k, p]) => {"
-          "const e = S.syncEffects(c, p); return [k, {...e, html: S.effectsHtml(e)}]; }))))"
-          % (json.dumps(str(WEB_DIR / "sync.js")), json.dumps(c), json.dumps(picks)))
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    d, r, m = out["default"], out["ridge"], out["move"]
-    assert (d["removed"], d["queued"], d["moved"], d["added"], d["gone"]) == (3, 5, 0, ["RidgeCam"], ["Ridge <stand>"])
-    assert "Ridge &lt;stand&gt;" in d["html"] and "<stand>" not in d["html"]       # names are escaped
-    assert (r["added"], r["gone"]) == ([], [])                                     # the SD card's camera stays
-    assert (m["moved"], m["gone"]) == (5, ["Creek"])
-    nothing = {"removed": 0, "queued": 0, "moved": 0, "added": [], "gone": []}
-    js = "globalThis.window = globalThis; require(%s); console.log(window.chfSync.effectsHtml(%s))" % (
-        json.dumps(str(WEB_DIR / "sync.js")), json.dumps(nothing))
-    assert "changes nothing" in subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
-
-
-def test_sync_js_loads_before_app_js():
-    from chforecast.web import WEB_DIR
-    page = (WEB_DIR / "index.html").read_text()
-    assert page.index("static/sync.js") < page.index("static/app.js")
-    assert "window.chfSync" in (WEB_DIR / "app.js").read_text()

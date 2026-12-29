@@ -1,6 +1,6 @@
 ---
 title: Find your way around the web app
-summary: The page is one long report with tabs along the top; tap a tab to jump to that part.
+summary: Tabs at the bottom on a phone, or a menu on the left on a computer: This week, Season log, Gallery, Patterns and Settings.
 keywords: tabs, menu, report, layout, theme, dark mode, light mode, phone, color key, camera picker
 synonyms: where is everything, how do I use this, main page, dark mode, night mode, too bright, what do the colors mean
 section: Getting started
@@ -8,37 +8,40 @@ order: 10
 image: web-report-hero.webp
 disclaimers: forecast-limits, regs
 ---
-Open your server's address in a browser. The tabs along the top take you to each part of the page.
+Open your server's address in a browser. On a phone the tabs are along the bottom; on a computer they're a menu down
+the left side.
 
-1. **This week**: when deer are moving, morning and evening, and the next 7 days' weather, wind and shooting light.
-2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
-3. **Patterns**: when each animal shows up and what brings it in.
-4. **Photos**: the buck visits first, with when bucks show up, then the less common visitors, rarest first.
-5. **Gallery**: every photo by date, to look through, save or share
+1. **This week**: when deer are moving, morning and evening, the deer times of the last 14 days, and the next 7 days'
+   weather, wind and shooting light. The **Cameras:** and **Animal** lists at the top choose what it's about.
+2. **Season log**: what your cameras saw, day by day. Pick the last days, the whole season, or a day on the calendar.
+3. **Gallery**: every photo by date, to look through, save or share
    ([how](look-through-all-your-photos.md)).
-6. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
-7. **Settings**: cameras, properties, photos, sharing and the server.
+4. **Patterns**: when each animal shows up and what brings it in.
+5. **Settings**: sharing, uploads, help, cameras, properties, photo storage and the server. **Teach** (bucks and does),
+   **Photos** (the buck visits, then the less common visitors) and **How it works** (how the numbers are made) are
+   here too, under **Photos and help**.
 
-**How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
-**Settings → Help**, takes you there.
+![This week on a computer: the menu on the left, buttons across the top, the Cameras and Animal lists, When deer are moving, and the deer times of the last 14 days](../images/web-report-hero.webp)
 
-![The top of the web app: the banner, the tabs with the camera picker at the right, the animal buttons, today's bar and This week](../images/web-report-hero.webp)
+- **More on This week:** on a phone, tap the menu (**☰**) at the top right for **Season log**, **Gallery**, **I was at a
+  camera**, **Upload photos** and **Server**. On a computer they're buttons across the top.
+- **Something to fix?** A row at the very top of This week, or under **Needs a look** in Settings, says what. Tap it to
+  go and fix it.
+- **Help:** **Settings → How to**. See [Search the help](search-the-help.md).
+- **Light or dark:** **Settings → Light or dark**. **Automatic** follows your device. The browser remembers your choice.
 
-- Each chart has its own color key under it. The colors mean the same everywhere: **blue is quiet, red is busy**.
-- **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](search-the-help.md).
-- **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
-- On a phone the tabs wrap onto more lines.
+![The menu open on a phone: Season log, Gallery, I was at a camera, Upload photos and Server, with the five tabs along the bottom](../images/web-menu.webp)
 
 <details>
 <summary>More detail</summary>
 
-![The same report in the dark theme](../images/web-report-dark.webp)
+![This week in the dark look](../images/web-report-dark.webp)
 
-Settings shows one section at a time: **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
-**Location & time**, **Animals**, **Sharing & access**, **Backup & restore**, **Advanced** and **Help**. Pick one in
-the list on the left (on a phone, the buttons above it, all in view). The address follows it (`#settings/location`,
-say), so you can bookmark one. Everything in Settings needs the admin access key.
+Under **On this server**, Settings has **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
+**Location & time**, **Animals**, **Sharing & access**, **Backup & restore** and **Advanced**. Each opens on its own page
+with its own address (`/settings/location`, say), so you can bookmark one. They need the admin access key. **Sign out**
+is at the bottom.
 
-![Settings on a computer: the list of sections on the left, with Connect your phone open beside it](../images/settings-overview.webp)
+![The On this server list in Settings, from Connect your phone to Advanced, with Sign out under it](../images/settings-server-list.webp)
 
 </details>
