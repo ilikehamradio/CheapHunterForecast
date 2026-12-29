@@ -21,7 +21,8 @@ disclaimers: none
 6. **Couldn't check for new photos** or **Paused: …** (**Settings → Status**). The server can't read your photos: a
    sign-in may have expired, or the folder moved ([fix it](fix-cant-read-the-photo-source.md)).
 7. **Your photos aren't on a lasting volume …** or **Your photos are on a Docker volume without a name …**
-   (**Settings → Photos**; in Settings it says **Your photos could be lost**). An update could lose them: [keep your photos](keep-your-photos-when-you-update.md).
+   (**Settings → Photos & storage**; in Settings it says **Your photos could be lost**). An update could lose them: [keep your photos](keep-your-photos-when-you-update.md).
+   **Some photos are kept on this server itself …** means only those: the ones in your other storage are safe.
 
    ![Settings, Needs a look: Your photos could be lost, with the reason](../images/settings-photos-at-risk.webp)
 

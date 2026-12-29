@@ -8,8 +8,8 @@ order: 80
 image: settings-folder-picker.webp
 disclaimers: none
 ---
-1. The folder list opens by itself after you connect a storage. For one you have, open **Settings → Photos**, tap it
-   under **Connections** and press **Choose a folder**.
+1. The folder list opens by itself after you connect a storage. For one you have, open **Settings → Photos & storage**, tap it
+   under **Where your photos are** and press **Choose a folder**.
 2. Tap a folder to go into it. **Up one folder** goes back up.
 3. In the folder that holds your camera folders, press **Use this folder**. It uses the folder named after **You're
    in**, not one in the list.

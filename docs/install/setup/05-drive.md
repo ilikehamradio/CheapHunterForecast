@@ -20,7 +20,7 @@ with no drive yet. With this step, setup has 8 steps instead of 7.
 
 - **"No external drive is set up", but it's plugged in:** the drive isn't named `CHFPHOTOS`, or `DRIVE=photo-drive` is missing from
   `.env`. See [Pi step 20](../pi/20-drive.md). You can also set it up later in
-  **Settings → Photos → Photos kept on this server**.
+  **Settings → Photos & storage → This server's disk**.
 </details>
 
 <!-- nav-bottom -->

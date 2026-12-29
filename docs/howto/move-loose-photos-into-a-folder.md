@@ -12,7 +12,7 @@ Photos right at the top of a storage (or in dated card dumps or `DCIM/100MEDIA` 
 so they wait unread. The server can move them for you, only with your yes.
 
 1. **Make a backup** of that storage first.
-2. Open **Settings → Photos → Folders and cameras**. If the server found loose photos, the offer is under that
+2. Open **Settings → Photos & storage → Folders and cameras**. If the server found loose photos, the offer is under that
    storage's folders; otherwise press **Look for loose photos** there.
 3. Pick where they go in **Move them into**: **A new folder…** (type the **New folder's name** and pick the **Camera
    for these photos**), or a camera folder you already have.

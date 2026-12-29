@@ -1,6 +1,6 @@
 ---
 title: Keep photos on a USB drive plugged into the server
-summary: Settings → Photos → Photos kept on this server shows the drive; press Keep uploads on this server to use it.
+summary: Settings → Photos & storage → This server's disk shows the drive; press Keep uploads on this server to use it.
 keywords: usb drive, external drive, photo drive, storage, free space, CHFPHOTOS, raspberry pi, disk
 synonyms: plug in a hard drive, external hard drive, drive full, drive not found, read only drive, use my usb stick
 section: Adding photos
@@ -8,12 +8,12 @@ order: 50
 image: settings-storage.webp
 disclaimers: none
 ---
-1. Open **Settings → Photos** and find **Photos kept on this server**.
+1. Open **Settings → Photos & storage** and find **This server's disk**.
 2. It shows the drive's name and format, how much space is free, and whether it's healthy.
-3. Press **Keep uploads on this server** to make it a storage and the default for SD cards, the SFTP inbox and
+3. Press **Keep uploads on this server** (or **… instead**) to make it a storage and the default for SD cards, the SFTP inbox and
    uploads. No button? Then the server reads the photos there already.
 
-![Photos kept on this server: the drive CHFPHOTOS, exFAT, 13 GB of 16 GB free, Healthy: photos can be saved](../images/settings-storage.webp)
+![This server's disk: the drive CHFPHOTOS, exFAT, 13 GB of 16 GB free, Healthy: photos can be saved](../images/settings-storage.webp)
 
 - **"Read-only"** or **"Not responding"**: unplug the drive, check it on a computer, plug it back in, and restart
   the server.

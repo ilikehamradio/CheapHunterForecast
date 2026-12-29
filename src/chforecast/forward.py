@@ -33,7 +33,7 @@ from .sources import Entry, wanted
 log = logging.getLogger(__name__)
 
 NOT_WRITABLE = ("{n} imported photos wait on this server: the default storage ({where}) can't take writes. "
-                "Pick a default storage that can (Settings → Photos → Folders and cameras), or give its login write "
+                "Pick a default storage that can (Settings → Photos & storage → Folders and cameras), or give its login write "
                 "access. Nothing is lost.")
 NEEDS_ACK = ("{n} imported photos wait on this server: accept the warning about the server writing to {where} "
              "first (Settings → Upload photos). Nothing is lost.")

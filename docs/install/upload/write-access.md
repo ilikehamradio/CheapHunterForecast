@@ -7,7 +7,7 @@ Uploads are saved **into that storage**, in a folder for each camera. That means
 
 1. **Make a backup** of the photo folder first.
 2. Either give that login write access to the photo folder, **or** connect the same folder a second time with a
-   login that can write (**Settings → Photos → Add photo storage**, then **Read this folder too**), then pick it under
+   login that can write (**Settings → Photos & storage → Add photo storage**, then **Read this folder too**), then pick it under
    **Upload photos → Save to**.
 
 <details>

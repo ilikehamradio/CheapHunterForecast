@@ -10,7 +10,7 @@ disclaimers: secrets, privacy
 ---
 1. In Nextcloud, make an **app password**: **Personal settings → Security → Devices & sessions → Create new app
    password**. Don't use your main password.
-2. On the server's page, open **Settings → Photos → Add photo storage** and pick **Nextcloud** (or **ownCloud**).
+2. On the server's page, open **Settings → Photos & storage → Add photo storage** and pick **Nextcloud** (or **ownCloud**).
 3. Type the server address (Nextcloud shows it in **Files settings → WebDAV**), your user name and the app password.
 4. Press **Connect**.
 5. [Choose the folder](choose-the-photo-folder.md) that holds your camera folders.

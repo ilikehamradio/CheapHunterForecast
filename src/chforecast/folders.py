@@ -1,4 +1,4 @@
-"""Settings → Photos → Folders & cameras: every storage, its top folders, which are read and the camera of each.
+"""Settings → Photos & storage → Folders & cameras: every storage, its top folders, which are read and the camera of each.
 
 - overview: each storage read now (storages.py) with its top folders: the ones in the storage (one look at its top
   level, never a full listing) and the ones the server has photos from. Per folder: its place in plain words

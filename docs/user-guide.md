@@ -150,7 +150,7 @@ the left side.
 3. **Gallery**: every photo by date, to look through, save or share
    ([how](#look-through-all-your-photos-and-save-or-share-them-gallery)).
 4. **Patterns**: when each animal shows up and what brings it in.
-5. **Settings**: sharing, uploads, help, cameras, properties, photo storage and the server. **Teach** (bucks and does),
+5. **Settings**: sharing, uploads, help, cameras, properties, photo storage and the server. **Teach** (which animal is in a photo),
    **Photos** (the buck visits, then the less common visitors) and **How it works** (how the numbers are made) are
    here too, under **Photos and help**.
 
@@ -170,7 +170,7 @@ the left side.
 
 ![This week in the dark look](images/web-report-dark.webp)
 
-Under **On this server**, Settings has **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
+Under **On this server**, Settings has **Connect your phone**, **Status**, **Photos & storage**, **Cameras & properties**,
 **Location & time**, **Animals**, **Sharing & access**, **Backup & restore** and **Advanced**. Each opens on its own page
 with its own address (`/settings/location`, say), so you can bookmark one. They need the admin access key. **Sign out**
 is at the bottom.
@@ -1069,7 +1069,7 @@ share keys can't see or change it.
 2. **Photo not available** (**Can’t be opened** in the Gallery): the file was moved or deleted, or the photo storage
    can't be reached. On a photo opened large, tap **Try again** (**Retry** in the Gallery).
 3. **No connection**: this phone or computer can't reach your server. Check that the server is on and you have a signal.
-4. Many photos missing? Open **Settings → Photos** and check your storage under **Photo storage**
+4. Many photos missing? Open **Settings → Photos & storage** and check your storage under **Where your photos are**
    ([how](#check-that-the-server-is-reading-your-photos)). **Settings → Status** says **Problem** beside **Photos come from** when
    the server can't read it. Photos show again as soon as it can.
 5. Small pictures look wrong, or you moved photos around? [Sync photos with storage](#make-the-servers-photos-match-your-storage-sync).
@@ -1132,15 +1132,15 @@ The folder name becomes the camera's name; you can [rename the camera](#give-a-c
 
 ### Choose where the server reads your photos
 
-*Settings → Photos → Add photo storage, then pick your folder, NAS, cloud or bucket.*
+*Settings → Photos & storage → Add photo storage, then pick your folder, NAS, cloud or bucket.*
 
-1. Open **Settings → Photos** and tap **Add photo storage**.
+1. Open **Settings → Photos & storage** and tap **Add photo storage**.
 2. It asks **Where are the photos?** Pick one:
    - **Simple:** **A folder on this server** (photos already in the server's photo folder), or **A share link**
      ([how](#read-photos-from-a-nextcloud-or-owncloud-share-link)).
    - **On this server:** [a drive plugged into it](#keep-photos-on-a-usb-drive-plugged-into-the-server), the
      [SFTP inbox](#copy-photos-from-your-phone-or-computer-sftp-inbox) or [SD-card import](#copy-a-cameras-sd-card-into-the-server). These take you back to
-     **Settings → Photos**, where they're turned on.
+     **Settings → Photos & storage**, where they're turned on.
    - **Your own server or NAS:** WebDAV, SFTP or a Windows share ([how](#connect-a-nas-or-your-own-server-sftp-smb-webdav)).
    - **Nextcloud or ownCloud** ([how](#connect-nextcloud-or-owncloud)).
    - **Bucket storage (S3)** ([how](#connect-s3-backblaze-b2-or-another-storage-bucket)).
@@ -1178,7 +1178,7 @@ longer supported (Dropbox, MEGA, FTP, ...) shows a notice: see
 
 *Pick Google Drive or OneDrive, press Get the sign-in link, allow read-only access, then paste the localhost address back and press Finish.*
 
-1. Open **Settings → Photos → Add photo storage**. Under **Cloud sign-in, read-only**, pick **Google Drive** or
+1. Open **Settings → Photos & storage → Add photo storage**. Under **Cloud sign-in, read-only**, pick **Google Drive** or
    **OneDrive**.
 2. Press **Get the sign-in link**, then **Open the … sign-in page**.
 3. Sign in on Google's or Microsoft's own page and allow the access.
@@ -1206,7 +1206,7 @@ app; your own app's ID is optional.
 ![Advanced opened for Google Drive: the note that the standard app is being retired during 2026, and the Client ID and Client secret boxes](images/settings-cloud-own-app.webp)
 
 A Google Drive or OneDrive sign-in made with more than read access says it **needs reconnecting (read-only)**: tap it
-under **Connections** in **Settings → Photos** and press **Sign in again**.
+under **Where your photos are** in **Settings → Photos & storage** and press **Sign in again**.
 
 </details>
 
@@ -1221,7 +1221,7 @@ under **Connections** in **Settings → Photos** and press **Sign in again**.
 
 *Pick your kind of connection, fill in the address, user and password, and press Connect.*
 
-1. Open **Settings → Photos → Add photo storage**.
+1. Open **Settings → Photos & storage → Add photo storage**.
 2. Under **Your own server or NAS**, pick **Web folder (WebDAV)**, **SFTP (secure file transfer)** or
    **Windows share / NAS share (SMB)**.
 3. Fill in the address, user name and password (or key). Use a separate login that can only read the camera
@@ -1263,7 +1263,7 @@ kept](sources.md#where-passwords-are-kept)).
 
 1. In Nextcloud, make an **app password**: **Personal settings → Security → Devices & sessions → Create new app
    password**. Don't use your main password.
-2. On the server's page, open **Settings → Photos → Add photo storage** and pick **Nextcloud** (or **ownCloud**).
+2. On the server's page, open **Settings → Photos & storage → Add photo storage** and pick **Nextcloud** (or **ownCloud**).
 3. Type the server address (Nextcloud shows it in **Files settings → WebDAV**), your user name and the app password.
 4. Press **Connect**.
 5. [Choose the folder](#choose-the-photo-folder) that holds your camera folders.
@@ -1287,7 +1287,7 @@ More: [Nextcloud](sources.md#nextcloud), [ownCloud](sources.md#owncloud).
 *Pick S3-compatible or Backblaze B2, paste a key that can only read that one bucket, and press Connect.*
 
 1. In your storage service, make a key that can **only read** the bucket with your photos.
-2. On the server's page, open **Settings → Photos → Add photo storage**.
+2. On the server's page, open **Settings → Photos & storage → Add photo storage**.
 3. Under **Bucket storage (S3)**, pick **S3-compatible (AWS, R2, Wasabi, MinIO, ...)** or **Backblaze B2**.
 4. Fill in the key (**Access key ID** and **Secret access key**, or for B2 **Key ID** and **Application key**) and,
    optionally, the **Bucket**. For S3-compatible, also pick the **Provider** and paste its **Storage address
@@ -1310,9 +1310,9 @@ Step by step for each service: [Amazon S3](sources.md#amazon-s3-aws), [Wasabi](s
 
 ### Read photos from a Nextcloud or ownCloud share link
 
-*Settings → Photos → Add photo storage → A share link: paste it, press Check the link, read the warning, check the box and press Connect.*
+*Settings → Photos & storage → Add photo storage → A share link: paste it, press Check the link, read the warning, check the box and press Connect.*
 
-1. Open **Settings → Photos → Add photo storage** and pick **A share link**.
+1. Open **Settings → Photos & storage → Add photo storage** and pick **A share link**.
 2. Paste the link and press **Check the link**. Then type its **Link password** if it has one.
 3. Read the warning. Check the box under it only if you accept it.
 4. Press **Connect**, then [choose the folder](#choose-the-photo-folder).
@@ -1326,12 +1326,12 @@ Step by step for each service: [Amazon S3](sources.md#amazon-s3-aws), [Wasabi](s
 <details>
 <summary>More detail</summary>
 
-![A paused share link under Connections: the warning to read again, its checkbox, Accept, and the Choose a folder, Change and Remove buttons](images/settings-share-link-reminder.webp)
+![A paused share link under Where your photos are: the warning to read again, its checkbox, Accept, and the Change the link and Choose a folder buttons](images/settings-share-link-reminder.webp)
 
 If the warning changes in a later version, the link is paused and no photos are read from it. Tap it under
-**Connections** in **Settings → Photos**, read the warning, check the box and press **Accept**.
+**Where your photos are** in **Settings → Photos & storage**, read the warning, check the box and press **Accept**.
 
-Was the share made again, or its password changed? Tap the link under **Connections** and press **Change**. Full
+Was the share made again, or its password changed? Tap the link under **Where your photos are** and press **Change the link**. Full
 details: [Public share links: read this first](sources.md#public-share-links-read-this-first).
 
 </details>
@@ -1348,8 +1348,8 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
 
 *Open the folder that holds your camera folders and press Use this folder, then Read this folder too or Use it instead of the main one.*
 
-1. The folder list opens by itself after you connect a storage. For one you have, open **Settings → Photos**, tap it
-   under **Connections** and press **Choose a folder**.
+1. The folder list opens by itself after you connect a storage. For one you have, open **Settings → Photos & storage**, tap it
+   under **Where your photos are** and press **Choose a folder**.
 2. Tap a folder to go into it. **Up one folder** goes back up.
 3. In the folder that holds your camera folders, press **Use this folder**. It uses the folder named after **You're
    in**, not one in the list.
@@ -1371,7 +1371,7 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
 
 *Open the folder, press Use this folder, check what the server found there, then press Use it instead of the main one.*
 
-1. Open **Settings → Photos**. Tap your connection under **Connections** and press **Choose a folder**. For a folder on
+1. Open **Settings → Photos & storage**. Tap your storage under **Where your photos are** and press **Choose a folder**. For a folder on
    the server itself, tap **Add photo storage → A folder on this server**.
 2. Open folders until you're in the one that holds your camera folders, and press **Use this folder**.
 3. Read what it found: the cameras, and how many photos the server knows **aren't in this folder**.
@@ -1446,9 +1446,9 @@ keeps its results.
 
 ### Pick the camera for each folder (Folders & cameras)
 
-*Settings → Photos → Folders and cameras: turn on the folders to read, pick each one's camera, then press Save.*
+*Settings → Photos & storage → Folders and cameras: turn on the folders to read, pick each one's camera, then press Save.*
 
-1. Open **Settings → Photos → Folders and cameras**. Each storage has its own list of folders.
+1. Open **Settings → Photos & storage → Folders and cameras**. Each storage has its own list of folders.
 2. **Turn on the switch** of each folder that holds trail-camera photos. A folder that's off isn't read.
 3. **Pick the camera** for each folder: one that's here, or **New camera "…"** named like the folder. For another
    name, type it in the box under it.
@@ -1488,7 +1488,7 @@ Photos right at the top of a storage (or in dated card dumps or `DCIM/100MEDIA` 
 so they wait unread. The server can move them for you, only with your yes.
 
 1. **Make a backup** of that storage first.
-2. Open **Settings → Photos → Folders and cameras**. If the server found loose photos, the offer is under that
+2. Open **Settings → Photos & storage → Folders and cameras**. If the server found loose photos, the offer is under that
    storage's folders; otherwise press **Look for loose photos** there.
 3. Pick where they go in **Move them into**: **A new folder…** (type the **New folder's name** and pick the **Camera
    for these photos**), or a camera folder you already have.
@@ -1528,13 +1528,13 @@ The full warning: [Giving the server write access](write-access.md).
 
 ### Read photos from several storages, and pick the default
 
-*Settings → Photos → Add photo storage, then Read this folder too. The default storage gets the photos from SD cards, the SFTP inbox and uploads.*
+*Settings → Photos & storage → Add photo storage, then Read this folder too. The default storage gets the photos from SD cards, the SFTP inbox and uploads.*
 
-1. Open **Settings → Photos** and tap **Add photo storage**. Connect it and pick its folder
+1. Open **Settings → Photos & storage** and tap **Add photo storage**. Connect it and pick its folder
    ([how](#choose-where-the-server-reads-your-photos)).
 2. Press **Read this folder too** to read it as well as the storage you have. **Folders and cameras** opens, so you
    can [pick each folder's camera](#pick-the-camera-for-each-folder-folders--cameras).
-3. To send uploads to another storage, tap that storage under **Photo storage** and press **Make it the default
+3. To send uploads to another storage, tap that storage under **Where your photos are** and press **Make it the default
    storage**.
 4. **Stop reading** pauses a storage (**Read it again** resumes it). **Remove** takes it off, and asks: **Keep the
    results** or **Remove the results too**. The photos in the storage are never touched.
@@ -1604,16 +1604,17 @@ is good for 30 minutes, and for the photo storage it was made of.
 
 ### Change a storage password, or remove a connection
 
-*In Settings → Photos, tap it under Connections: Change (or Sign in again) fixes it in place; Remove deletes it and its saved sign-in.*
+*In Settings → Photos & storage, tap your storage: Change the connection (or Sign in again) fixes it in place; Remove deletes it and its saved sign-in.*
 
-1. Open **Settings → Photos** and tap the connection under **Connections**.
-2. Press **Change** to open the form you made it with. Saved passwords aren't shown (**Saved: leave empty to keep
+1. Open **Settings → Photos & storage** and tap your storage under **Where your photos are** (with only one, it's open
+   already). Its server and user are on the row. A connection nothing reads from is under **Saved connections, not in use**.
+2. Press **Change the connection** to open the form you made it with. Saved passwords aren't shown (**Saved: leave empty to keep
    it**): type a new one, then press **Test and save**. If the test fails, the saved settings stay.
 3. Google Drive or OneDrive: press **Sign in again**. The old sign-in is replaced only once the new one works.
-4. **Remove**, then **Remove it**, deletes the connection and its password or sign-in from this server. Photos
+4. **Remove**, then **Remove it**, deletes a connection that isn't in use, or that no longer works, and its password or sign-in from this server. Photos
    already on this server stay.
 
-![Settings, Photos with a Dropbox connection opened: it's no longer supported, your photos already on this server stay, and the Choose a folder and Remove buttons](images/settings-source-unsupported.webp)
+![Settings, Photos & storage with a Dropbox connection opened: it's no longer supported, your photos already on this server stay, and the Choose a folder and Remove buttons](images/settings-source-unsupported.webp)
 
 - A connection to a service that's no longer supported (Dropbox, MEGA, FTP, ...) isn't read any more. Your photos
   already on the server stay. **Remove** deletes its saved sign-in.
@@ -1671,7 +1672,7 @@ live in a folder this server can only read". Press **Keep uploads on this server
 folder (on its USB drive, or its own disk), and then you can pick the camera and the photos. Your photos where they are
 now aren't moved or changed, and they're still read.
 
-![Upload photos when the photo folder can only be read: the plain words, Keep uploads on this server and Open Settings › Photos](images/web-upload-read-only.webp)
+![Upload photos when the photo folder can only be read: the plain words, Keep uploads on this server and Open Settings › Photos & storage](images/web-upload-read-only.webp)
 
 With a read-only login or key on your own storage it says it can't save there: give it read, write and delete
 in that folder only ([write access](sources.md#write-access-for-upload-photos)), or keep photos on this server.
@@ -1726,9 +1727,9 @@ Step by step: [Upload photos](install/upload/README.md).
 
 *Turn on SD card import, put the card in the server, say which camera it's from, and wait until it says it's safe to remove the card.*
 
-1. Open **Settings → Photos**. Under **SD card import**, turn on **Copy cards on their own**.
+1. Open **Settings → Photos & storage**. Under **Add photos**, turn on **SD card import**.
 2. Put the card (in a USB card reader, or the computer's own slot) into the server.
-3. Open **Settings → Photos & storage**. The first time, **Copying now** asks which camera the card is from: pick it (or
+3. On the same page, the first time, **Copying now** asks which camera the card is from: pick it (or
    **A new camera…** and type its name) and tap **Copy the card**. After that, the card is copied by itself.
 4. Wait for **Done — safe to remove the card** before you take it out.
 
@@ -1746,7 +1747,7 @@ Step by step: [Upload photos](install/upload/README.md).
 <details>
 <summary>More detail</summary>
 
-![Settings, SD card import: the Copy cards on their own switch, turned on](images/settings-sdcard.webp)
+![Settings, Add photos: the SD card import switch, turned on](images/settings-sdcard.webp)
 
 It needs the **SD-card add-on**: start the server with `docker compose --profile sdcard up -d` (Portainer:
 `COMPOSE_PROFILES=sdcard`). It says "The SD-card add-on isn't running" otherwise. Only FAT32 and exFAT cards are
@@ -1766,7 +1767,7 @@ turn that off. What the add-on may do, and why: [SD-card import](setup-guide.md#
 
 *Turn on the SFTP inbox, save its password (it shows once), then copy photos into one folder per camera with any SFTP app.*
 
-1. Open **Settings → Photos**. Under **SFTP inbox**, turn on **Copy photos to this server at home**.
+1. Open **Settings → Photos & storage**. Under **Add photos**, turn on **SFTP inbox**.
 2. Save the password it shows: it's shown **once**. Missed it? **New password** makes another one.
 3. In any SFTP app, connect to the server's home-network address, port `2222`, user `upload`, with that password.
 4. The first time, the app shows the server's fingerprint (`SHA256:...`): accept it only if it matches the one in
@@ -1807,14 +1808,14 @@ All details: [SFTP inbox](setup-guide.md#sftp-inbox-copy-from-your-phone-or-comp
 
 ### Keep photos on a USB drive plugged into the server
 
-*Settings → Photos → Photos kept on this server shows the drive; press Keep uploads on this server to use it.*
+*Settings → Photos & storage → This server's disk shows the drive; press Keep uploads on this server to use it.*
 
-1. Open **Settings → Photos** and find **Photos kept on this server**.
+1. Open **Settings → Photos & storage** and find **This server's disk**.
 2. It shows the drive's name and format, how much space is free, and whether it's healthy.
-3. Press **Keep uploads on this server** to make it a storage and the default for SD cards, the SFTP inbox and
+3. Press **Keep uploads on this server** (or **… instead**) to make it a storage and the default for SD cards, the SFTP inbox and
    uploads. No button? Then the server reads the photos there already.
 
-![Photos kept on this server: the drive CHFPHOTOS, exFAT, 13 GB of 16 GB free, Healthy: photos can be saved](images/settings-storage.webp)
+![This server's disk: the drive CHFPHOTOS, exFAT, 13 GB of 16 GB free, Healthy: photos can be saved](images/settings-storage.webp)
 
 - **"Read-only"** or **"Not responding"**: unplug the drive, check it on a computer, plug it back in, and restart
   the server.
@@ -3132,13 +3133,13 @@ the files off the machine. Your `.env` file isn't in the backup: keep a copy of 
 
 *Photos kept on the server (uploads, the SFTP inbox, SD cards) need a photos volume, or an update deletes them. Copy them first, then add two photos lines to your stack.*
 
-You need this if **Settings → Photos** shows **"Your photos aren't on a lasting volume"** or **"Your photos are on a
+You need this if **Settings → Photos & storage** shows **"Your photos aren't on a lasting volume"** or **"Your photos are on a
 Docker volume without a name"**, or if your stack has no `/drive` line.
 That's the stacks from v0.1.24 or older in the Portainer, NAS and Windows-or-Mac guides. Photos from
 cloud storage, or from a photo folder of your own, aren't affected. The one-line installer, the Raspberry Pi guide
 and Docker Compose with the project's `docker-compose.yml` already keep them: nothing to do.
 
-![Photos kept on this server, in Settings, Photos: the free space, a red warning that an update deletes the photos, and the button How to keep your photos when you update](images/web-photos-at-risk.webp)
+![This server's disk, in Settings, Photos & storage: the free space, a red warning that an update deletes the photos, and the button How to keep your photos when you update](images/web-photos-at-risk.webp)
 
 1. **Before you update, keep a copy** of the photos you uploaded, sent to the SFTP inbox or copied from SD cards.
    They are usually still on the SD card or your phone: keep those, and that's enough. Other ways: see below.
@@ -3161,8 +3162,8 @@ and Docker Compose with the project's `docker-compose.yml` already keep them: no
 6. Put the photos back: [upload them](#upload-photos-from-your-computer) or [copy the SD card](#copy-a-cameras-sd-card-into-the-server) again.
    Photos already there are skipped.
 
-The warning is gone once the photos are on the volume. Look under **Settings → Photos → Photos kept
-on this server**.
+The warning is gone once the photos are on the volume. Look under **Settings → Photos & storage → This
+server's disk**.
 
 <details>
 <summary>Other ways to keep a copy first</summary>
@@ -3530,7 +3531,7 @@ Everything that reads photos shares the connection: pages first, then new photos
    - **Photos it couldn't read**: only when there are some. They're damaged, or not a photo.
    - **Newest photo**, and **Forecast updated**: when the forecast was last rebuilt (every hour, and after new photos).
    - **Photos come from**: **OK**, or **Problem** with the reason ([fix it](#fix-cant-read-the-photo-source)). Tap it to
-     open Settings › Photos.
+     open Settings › Photos & storage.
    - **Animal detector**: **Ready** once the [models](#download-the-animal-spotting-models) are installed.
 4. **This server** shows the **Version**. Compare it with the
    [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, or let **Updates** below it tell you
@@ -3853,7 +3854,8 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 6. **Couldn't check for new photos** or **Paused: …** (**Settings → Status**). The server can't read your photos: a
    sign-in may have expired, or the folder moved ([fix it](#fix-cant-read-the-photo-source)).
 7. **Your photos aren't on a lasting volume …** or **Your photos are on a Docker volume without a name …**
-   (**Settings → Photos**; in Settings it says **Your photos could be lost**). An update could lose them: [keep your photos](#keep-your-photos-when-you-update).
+   (**Settings → Photos & storage**; in Settings it says **Your photos could be lost**). An update could lose them: [keep your photos](#keep-your-photos-when-you-update).
+   **Some photos are kept on this server itself …** means only those: the ones in your other storage are safe.
 
    ![Settings, Needs a look: Your photos could be lost, with the reason](images/settings-photos-at-risk.webp)
 
@@ -3881,16 +3883,16 @@ After you change something, a short message says it's saved, or why not, in plai
 
 ### Fix "Can't read the photo source"
 
-*Open Settings → Photos: the message at the top says why in plain words; fix the sign-in, folder or connection, and it tries again.*
+*Open Settings → Photos & storage: the message at the top says why in plain words; fix the sign-in, folder or connection, and it tries again.*
 
 1. Open **Settings → Status**. **Couldn't check for new photos** under **Right now**, or **Problem** beside **Photos
    come from**, means the server can't read your photos.
-2. Open **Settings → Photos**. The message at the top, or under the connection, says what's wrong.
+2. Open **Settings → Photos & storage**. The message at the top, or under the connection, says what's wrong.
 3. Fix what it says:
    - **The NAS or drive is off, or not answering**: turn it on, or plug it back in.
    - **A sign-in expired, or a password changed**: [change the connection](#change-a-storage-password-or-remove-a-connection).
    - **The folder moved**: [choose the folder](#choose-the-photo-folder) again.
-   - **This share link is paused**: tap the link under **Connections**, read its warning, check the box and tap
+   - **This share link is paused**: tap the link under **Where your photos are**, read its warning, check the box and tap
      **Accept**.
    - **A connection that's no longer supported**: [connect your photos](#choose-where-the-server-reads-your-photos) another way.
 4. Wait for the next check (usually every 5 minutes). Photos show again as soon as the server can read them.

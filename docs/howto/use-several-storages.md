@@ -1,6 +1,6 @@
 ---
 title: Read photos from several storages, and pick the default
-summary: Settings → Photos → Add photo storage, then Read this folder too. The default storage gets the photos from SD cards, the SFTP inbox and uploads.
+summary: Settings → Photos & storage → Add photo storage, then Read this folder too. The default storage gets the photos from SD cards, the SFTP inbox and uploads.
 keywords: several storages, multiple storages, default storage, add a storage, make default, stop reading, remove storage
 synonyms: two nas, cloud and nas, more than one place, where do uploads go, default storage, add another drive, stop reading storage
 section: Photo source
@@ -8,11 +8,11 @@ order: 130
 image: settings-storages.webp
 disclaimers: file-moves, delete
 ---
-1. Open **Settings → Photos** and tap **Add photo storage**. Connect it and pick its folder
+1. Open **Settings → Photos & storage** and tap **Add photo storage**. Connect it and pick its folder
    ([how](connect-your-photos.md)).
 2. Press **Read this folder too** to read it as well as the storage you have. **Folders and cameras** opens, so you
    can [pick each folder's camera](pick-the-camera-for-each-folder.md).
-3. To send uploads to another storage, tap that storage under **Photo storage** and press **Make it the default
+3. To send uploads to another storage, tap that storage under **Where your photos are** and press **Make it the default
    storage**.
 4. **Stop reading** pauses a storage (**Read it again** resumes it). **Remove** takes it off, and asks: **Keep the
    results** or **Remove the results too**. The photos in the storage are never touched.

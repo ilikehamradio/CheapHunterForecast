@@ -13,7 +13,7 @@ disclaimers: privacy
 2. **Photo not available** (**Can’t be opened** in the Gallery): the file was moved or deleted, or the photo storage
    can't be reached. On a photo opened large, tap **Try again** (**Retry** in the Gallery).
 3. **No connection**: this phone or computer can't reach your server. Check that the server is on and you have a signal.
-4. Many photos missing? Open **Settings → Photos** and check your storage under **Photo storage**
+4. Many photos missing? Open **Settings → Photos & storage** and check your storage under **Where your photos are**
    ([how](check-that-photos-are-being-read.md)). **Settings → Status** says **Problem** beside **Photos come from** when
    the server can't read it. Photos show again as soon as it can.
 5. Small pictures look wrong, or you moved photos around? [Sync photos with storage](sync-photos-with-storage.md).

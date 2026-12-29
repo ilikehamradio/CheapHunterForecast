@@ -1,4 +1,4 @@
-// Made-up storages for the "tidy the top" offer in Settings → Photos → Folders & cameras (folders.js, tidy.py),
+// Made-up storages for the "tidy the top" offer in Settings → Photos & storage → Folders & cameras (folders.js, tidy.py),
 // answered inside the browser: a photo library on this server, and a NAS share (or a read-only Google Drive
 // sign-in) with loose photos at its top. Generic names only (example hosts, made-up folders and counts); nothing is
 // sent to the server, and nothing it holds changes. Used by web.cjs. The write warning and the read-only words

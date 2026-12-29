@@ -9,7 +9,7 @@ image: settings-storage-picker-more.webp
 disclaimers: secrets, privacy
 ---
 1. In your storage service, make a key that can **only read** the bucket with your photos.
-2. On the server's page, open **Settings → Photos → Add photo storage**.
+2. On the server's page, open **Settings → Photos & storage → Add photo storage**.
 3. Under **Bucket storage (S3)**, pick **S3-compatible (AWS, R2, Wasabi, MinIO, ...)** or **Backblaze B2**.
 4. Fill in the key (**Access key ID** and **Secret access key**, or for B2 **Key ID** and **Application key**) and,
    optionally, the **Bucket**. For S3-compatible, also pick the **Provider** and paste its **Storage address

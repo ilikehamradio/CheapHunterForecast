@@ -359,7 +359,7 @@ def router(service, admin) -> APIRouter:
         name = link_name(spec)
         if name and not sharelink.ack_ok(service.link_ack(name)):
             raise HTTPException(400, "this photo source is a public share link: read and accept its warning in "
-                                     "Settings → Photos first")
+                                     "Settings → Photos & storage first")
 
     @r.put("/settings")
     def put_settings(body: SettingsPatch):

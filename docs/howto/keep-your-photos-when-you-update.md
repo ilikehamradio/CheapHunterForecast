@@ -8,13 +8,13 @@ order: 15
 image: web-photos-at-risk.webp
 disclaimers: as-is
 ---
-You need this if **Settings → Photos** shows **"Your photos aren't on a lasting volume"** or **"Your photos are on a
+You need this if **Settings → Photos & storage** shows **"Your photos aren't on a lasting volume"** or **"Your photos are on a
 Docker volume without a name"**, or if your stack has no `/drive` line.
 That's the stacks from v0.1.24 or older in the Portainer, NAS and Windows-or-Mac guides. Photos from
 cloud storage, or from a photo folder of your own, aren't affected. The one-line installer, the Raspberry Pi guide
 and Docker Compose with the project's `docker-compose.yml` already keep them: nothing to do.
 
-![Photos kept on this server, in Settings, Photos: the free space, a red warning that an update deletes the photos, and the button How to keep your photos when you update](../images/web-photos-at-risk.webp)
+![This server's disk, in Settings, Photos & storage: the free space, a red warning that an update deletes the photos, and the button How to keep your photos when you update](../images/web-photos-at-risk.webp)
 
 1. **Before you update, keep a copy** of the photos you uploaded, sent to the SFTP inbox or copied from SD cards.
    They are usually still on the SD card or your phone: keep those, and that's enough. Other ways: see below.
@@ -37,8 +37,8 @@ and Docker Compose with the project's `docker-compose.yml` already keep them: no
 6. Put the photos back: [upload them](upload-photos.md) or [copy the SD card](import-an-sd-card.md) again.
    Photos already there are skipped.
 
-The warning is gone once the photos are on the volume. Look under **Settings → Photos → Photos kept
-on this server**.
+The warning is gone once the photos are on the volume. Look under **Settings → Photos & storage → This
+server's disk**.
 
 <details>
 <summary>Other ways to keep a copy first</summary>

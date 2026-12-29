@@ -23,11 +23,12 @@ const syncResult = { state: "done", running: false, percent: null, total: 18840,
   cameras: [cam("Ridge cam", 12402), cam("Water hole", 6438)] };
 
 // photos kept in the container's own layer: the server's words (storage.py)
-const photosAtRisk = (page) => page.route("**/web/api/admin/storage", async (r) => {
-  const res = await r.fetch(), j = await res.json(), text = "Your photos aren't on a lasting volume and will be lost when the server updates.";
-  j.drive = { ...(j.drive || {}), keeping: "container", keeping_text: j.drive?.keeping_text || text, keeping_howto: "keep-your-photos-when-you-update" };
-  await r.fulfill({ response: res, json: j });
-});
+const photosAtRisk = async (page) => {
+  const text = "Your photos aren't on a lasting volume and will be lost when the server updates.", howto = "keep-your-photos-when-you-update";
+  const patch = (url, change) => page.route(url, async (r) => { const res = await r.fetch(), j = await res.json(); change(j); await r.fulfill({ response: res, json: j }); });
+  await patch("**/web/api/admin/storage", (j) => { j.drive = { ...(j.drive || {}), keeping: "layer", keeping_text: text, photos_here: true, uses_library: true, keeping_howto: howto }; });
+  await patch("**/api/v1/status", (j) => { j.photos_at_risk = { message: text, fix: "Add a photos volume", howto, howto_title: "Keep your photos when you update" }; });
+};
 
 // the setup's models step: half way through a download, and ready
 function setupModels(state) {

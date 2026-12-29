@@ -12,7 +12,7 @@ The photos are in a folder on the same computer, one subfolder per camera (`wate
 
 <img src="../../images/settings-photo-source.webp" width="420" alt="Settings, Photos, Photo storage: Folder: /photos, on this server, 1,694 photos, default storage, then Add photo storage and Folders and cameras">
 
-**What you'll see:** in **Settings → Photos → Photo storage**, "Folder: /photos" and how many photos it holds.
+**What you'll see:** in **Settings → Photos & storage → Where your photos are**, "Folder: /photos" and how many photos it holds.
 
 <details>
 <summary>More</summary>

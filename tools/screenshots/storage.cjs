@@ -12,23 +12,23 @@ const done = (p) => p.context().close();
 const JOBS = {
   async pi() {
     const p = await S.open(base, { key: token, path: "/settings/photos" });
-    await S.part(p, "settings-storage", sec(p, "Photos kept on this server"));
+    await S.part(p, "settings-storage", sec(p, "This server’s disk"));
     await p.locator(T("sftp-on")).click(); await S.rest(p, 1200);
     if (!(await p.locator(T("sftp-newpw")).count())) await p.locator(T("sftp-newpw-go")).click();
     await p.locator(T("sftp-newpw")).waitFor();
     await p.locator(`${T("sftp-newpw")} code`).evaluate((e, pw) => { e.textContent = pw; }, FAKE_PW);
-    await S.part(p, "settings-sftp-password", sec(p, "SFTP inbox"));
-    await S.go(p, base + "/forecast/storage");
-    await S.part(p, "settings-sftp-connect", sec(p, "SFTP inbox"));
+    await S.part(p, "settings-sftp-password", sec(p, "Add photos"));
+    await S.go(p, base + "/settings/photos");
+    await S.part(p, "settings-sftp-connect", sec(p, "Add photos"));
     await S.go(p, base + "/settings/photos");
     await p.locator(T("sd-on")).click(); await S.rest(p, 1200);
-    await S.part(p, "settings-sdcard", sec(p, "SD card import"));
+    await S.part(p, "settings-sdcard", sec(p, "Add photos"));
     // a made-up card goes in: files named like a camera's, holding nothing
     const dir = path.join(work, "cards", "card1");
     fs.mkdirSync(path.join(dir, "files", "DCIM", "100MEDIA"), { recursive: true });
     for (let i = 1; i <= 12; i++) fs.writeFileSync(path.join(dir, "files", "DCIM", "100MEDIA", `IMAG${String(i).padStart(4, "0")}.JPG`), crypto.randomBytes(1024 * 1024));
     fs.writeFileSync(path.join(dir, "card.json"), JSON.stringify({ label: "TRAILCAM", uuid: "1A2B-3C4D", fs: "vfat" }));
-    await S.go(p, base + "/forecast/storage");
+    await S.go(p, base + "/settings/photos");
     const api = (u, o = {}) => fetch(base + u, { ...o, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" } }).then((r) => r.json());
     for (let i = 0; i < 40 && !JSON.stringify(await api("/api/v1/admin/imports")).includes("TRAILCAM"); i++) await p.waitForTimeout(500);
     await S.rest(p, 1500);

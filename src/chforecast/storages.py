@@ -1,4 +1,4 @@
-"""Every storage the server reads photos from, all at once (Settings → Photos → Folders & cameras).
+"""Every storage the server reads photos from, all at once (Settings → Photos & storage → Folders & cameras).
 
 A storage is one photo source spec (sources/__init__.py: `local:/photos`, this server's photo library, or
 `rclone:<connection>:<folder>`), a row in the `sources` table. Photos are their storage, path and size
@@ -250,7 +250,7 @@ class Missing:
 
     def __init__(self, sid):
         self.sid = sid
-        self.MESSAGE = "Paused: this storage isn't read now (Settings → Photos → Folders and cameras)."
+        self.MESSAGE = "Paused: this storage isn't read now (Settings → Photos & storage → Folders and cameras)."
 
     def describe(self) -> str:
         return "a storage that isn't read now"

@@ -1,6 +1,6 @@
 ---
 title: Pick the camera for each folder (Folders & cameras)
-summary: Settings → Photos → Folders and cameras: turn on the folders to read, pick each one's camera, then press Save.
+summary: Settings → Photos & storage → Folders and cameras: turn on the folders to read, pick each one's camera, then press Save.
 keywords: folders and cameras, assign camera, check folders, no camera yet, main camera, save changes, renamed folder
 synonyms: folder shows no camera yet, assign photos to a camera, two folders one camera, camera folder renamed, photos not counted, stop reading a folder
 section: Photo source
@@ -8,7 +8,7 @@ order: 110
 image: settings-folders.webp
 disclaimers: none
 ---
-1. Open **Settings → Photos → Folders and cameras**. Each storage has its own list of folders.
+1. Open **Settings → Photos & storage → Folders and cameras**. Each storage has its own list of folders.
 2. **Turn on the switch** of each folder that holds trail-camera photos. A folder that's off isn't read.
 3. **Pick the camera** for each folder: one that's here, or **New camera "…"** named like the folder. For another
    name, type it in the box under it.

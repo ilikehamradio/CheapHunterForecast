@@ -16,7 +16,7 @@ disclaimers: none
    - **Photos it couldn't read**: only when there are some. They're damaged, or not a photo.
    - **Newest photo**, and **Forecast updated**: when the forecast was last rebuilt (every hour, and after new photos).
    - **Photos come from**: **OK**, or **Problem** with the reason ([fix it](fix-cant-read-the-photo-source.md)). Tap it to
-     open Settings › Photos.
+     open Settings › Photos & storage.
    - **Animal detector**: **Ready** once the [models](download-the-detection-models.md) are installed.
 4. **This server** shows the **Version**. Compare it with the
    [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, or let **Updates** below it tell you

@@ -8,7 +8,7 @@ order: 30
 image: settings-cloud-drive-start.webp
 disclaimers: privacy, secrets
 ---
-1. Open **Settings → Photos → Add photo storage**. Under **Cloud sign-in, read-only**, pick **Google Drive** or
+1. Open **Settings → Photos & storage → Add photo storage**. Under **Cloud sign-in, read-only**, pick **Google Drive** or
    **OneDrive**.
 2. Press **Get the sign-in link**, then **Open the … sign-in page**.
 3. Sign in on Google's or Microsoft's own page and allow the access.
@@ -36,6 +36,6 @@ app; your own app's ID is optional.
 ![Advanced opened for Google Drive: the note that the standard app is being retired during 2026, and the Client ID and Client secret boxes](../images/settings-cloud-own-app.webp)
 
 A Google Drive or OneDrive sign-in made with more than read access says it **needs reconnecting (read-only)**: tap it
-under **Connections** in **Settings → Photos** and press **Sign in again**.
+under **Where your photos are** in **Settings → Photos & storage** and press **Sign in again**.
 
 </details>

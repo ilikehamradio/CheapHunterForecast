@@ -5,7 +5,7 @@ them, so api.share_gate refuses a share key before the route runs; the routes' o
 
 Where the photos go is the photo source itself, so they're read and checked like every other photo:
 
-- the photo source is this server's photo library (Settings → Photos → Storage: the USB drive, or the server's
+- the photo source is this server's photo library (Settings → Photos & storage → Storage: the USB drive, or the server's
   own disk): photos are written there, with the same verified copy as SD cards and the SFTP inbox (imports.py);
 - the photo source is connected storage that can be written (your own server or NAS over SFTP or SMB, WebDAV,
   Nextcloud, S3, B2): photos are written there with their own `rclone copyto` per photo, through the source's
@@ -88,7 +88,7 @@ WRITE_REMINDER = ("Uploads write to this storage. Keep your own backup, and use 
                   "the server if you're unsure. You'll be asked to accept a warning before the first upload.")
 
 # why uploads can't be saved, in plain words (shown as is in the web app and the CheapHunter app)
-USE_STORAGE = ("To upload, keep photos on this server instead: Settings → Photos → Keep uploads "
+USE_STORAGE = ("To upload, keep photos on this server instead: Settings → Photos & storage → Keep uploads "
                "on this server.")
 READ_ONLY_FOLDER = ("Your photo storage is a folder this server can only read, so uploads can't be saved there. "
                     "Copy the photos into that folder yourself. " + USE_STORAGE)
@@ -100,14 +100,14 @@ READ_ONLY_WRITE = ("Your photo storage is read-only, so uploads can't be saved t
                    "write. Give that login write access to the photo folder, or pick a connection that can write "
                    "(Upload photos → Save with). Photos already uploaded are kept.")
 # The Upload photos dialog's plain words when the photo storage can only be read, with its one-tap way out: "Keep
-# uploads on this server" (POST /web/api/admin/storage/use-library, the same button as in Settings → Photos). The photos where they are now stay where they are and are still read.
+# uploads on this server" (POST /web/api/admin/storage/use-library, the same button as in Settings → Photos & storage). The photos where they are now stay where they are and are still read.
 NEEDS_OWN_PLACE = "To add photos from this computer, the server needs its own place to keep them."
 PLAIN_FOLDER = "Your photos live in a folder this server can only read. " + NEEDS_OWN_PLACE
 PLAIN_SIGNIN = "Your photos live in {label}, which this server can only read. " + NEEDS_OWN_PLACE
 PLAIN_LINK = "Your photos come from a shared link, which this server can only read. " + NEEDS_OWN_PLACE
 USE_LIBRARY_BUTTON = "Keep uploads on this server"
 NOT_THERE = ("Your photo storage can't be used right now ({why}), so uploads can't be saved there. Fix it under "
-             "Settings → Photos first.")
+             "Settings → Photos & storage first.")
 NEEDS_ACK = ("Before the server first writes to this storage, read and accept the warning about it "
              f"(version {WRITE_WARNING_VERSION}).")
 NO_DATE = ("The photo has no date in it, so the server can't tell when it was taken. It wasn't saved. Photos that were "

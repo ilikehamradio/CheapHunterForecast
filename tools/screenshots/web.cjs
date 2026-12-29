@@ -126,12 +126,12 @@ const JOBS = {
   },
   async storages() {
     const p = await phone("/settings/photos");
-    await S.part(p, "settings-photo-source", sec(p, "Photo storage"));
+    await S.part(p, "settings-photo-source", sec(p, "Where your photos are"));
     await done(p);
     const f = await phone(null, { before: routeFolders });
     await S.go(f, base + "/settings/photos");
     await f.locator(T("storage-3")).click();
-    await S.part(f, "settings-storages", sec(f, "Photo storage"));
+    await S.part(f, "settings-storages", sec(f, "Where your photos are"));
     await S.go(f, base + "/settings/photos/folders");
     // as an owner would: WaterHole2 goes to Water hole, Food plot gets a new camera
     const row = (d) => f.locator(T(`folder-row-${d}`)).locator("xpath=..");
@@ -146,26 +146,30 @@ const JOBS = {
     await S.go(r, base + "/account"); await r.locator(T("need-keep")).waitFor();
     await S.part(r, "settings-photos-at-risk", sec(r, "Needs a look"));
     await S.go(r, base + "/settings/photos");
-    await S.part(r, "web-photos-at-risk", sec(r, "Photos kept on this server"));
+    await S.part(r, "web-photos-at-risk", sec(r, "This server’s disk"));
     await done(r);
   },
   async connections() {
     const p = await phone(null, { before: (q) => sources(q, (j) => {
       j.remotes = [{ name: "publink", type: "webdav", connected: true, label: "Shared link · Nextcloud or ownCloud share", detail: "cloud.example.com", secret_set: true, share_link: true,
         can_password: true, has_password: true, edit: "link", current: false, folder: "Trailcams", accepted_at: "2026-12-01T15:00:00+00:00", accepted_ok: false }];
+      j.storages = [...(j.storages || []), { id: 90, kind: "link", short: "Shared link", where: "On a shared link", name: "Shared link", detail: "cloud.example.com · folder Trailcams", default: false, enabled: true,
+        state: "paused", error: "Paused: accept its warning again", photos: 0, writable: false, spec: "rclone:publink:Trailcams" }];
     }) });
     await S.go(p, base + "/settings/photos");
-    await p.locator(T("remote-publink")).click();
-    await S.part(p, "settings-share-link-reminder", sec(p, "Connections"));
+    await p.locator(T("storage-90")).click();
+    await S.part(p, "settings-share-link-reminder", sec(p, "Where your photos are"));
     await done(p);
     const o = await phone(null, { before: (q) => sources(q, (j) => {
       const message = "Dropbox is no longer supported because this server only connects where you can give limited, cancelable access, or to your own hardware. Your photos already on this server stay.";
       j.source_problem = { service: "Dropbox", action: "remove", provider: "", message };
       j.remotes = [{ name: "dropbox", type: "dropbox", connected: true, label: "Dropbox", detail: "", secret_set: true, current: true, folder: "Trailcams", problem: j.source_problem }];
+      j.storages = [{ id: 1, kind: "dropbox", short: "Dropbox", where: "On Dropbox", name: "Dropbox", detail: "folder Trailcams", default: true, enabled: true, state: "paused", error: "No longer supported",
+        photos: 1200, writable: false, spec: "rclone:dropbox:Trailcams" }];
     }) });
     await S.go(o, base + "/settings/photos");
-    await o.locator(T("remote-dropbox")).click();
-    await S.part(o, "settings-source-unsupported", "photos-problem", sec(o, "Connections"));
+    await o.locator(T("remote-change")).or(o.locator(T("remote-remove"))).first().waitFor();
+    await S.part(o, "settings-source-unsupported", "photos-problem", sec(o, "Where your photos are"));
     await done(o);
   },
   async addStorage() {

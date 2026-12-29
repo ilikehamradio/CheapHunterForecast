@@ -8,7 +8,7 @@ unread, until you decide. When you add a storage (or tap **Look for loose photos
 Photos → Folders and cameras**), the server counts them and offers to move them into a folder: a new one of their own, or a camera folder you
 already have.
 
-**Can the server write to this storage?** (The offer says so when it can't. So does **Settings → Photos** when you tap the
+**Can the server write to this storage?** (The offer says so when it can't. So does **Settings → Photos & storage** when you tap the
 storage.)
 
 - [Yes: this server's photo library, or my NAS, own server or bucket with a login that can write (SFTP, SMB, WebDAV, S3, B2) →](01-offer.md)

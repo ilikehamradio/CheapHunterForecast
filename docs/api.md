@@ -254,12 +254,13 @@ answers `200` with a small "Photo not available" JPEG, the header `X-CHF-Photo: 
 `Cache-Control: no-store`; an unknown id is `404`. The status's `photos_unavailable` is `{message, detail}` when no
 photo can be shown (the source isn't connected or doesn't answer), else `null`. Its `photos_at_risk` is
 `{message, fix, howto, howto_title}` when photos kept on this server could be lost on the next update (in a
-container, with no volume at `/drive` or an anonymous one, and something puts photos there: the photo library is a storage, the SFTP
-inbox or SD-card import is on, or photos are there already), else `null`. `howto` is the How-to's slug
+container, with no volume at `/drive` or an anonymous one, and the photo library there is the default storage or photo
+files are there), else `null`: photos on SFTP, a cloud or a folder of your own aren't at risk. `howto` is the How-to's slug
 (`/howto#keep-your-photos-when-you-update`). `/web/api/admin/storage`'s `drive` adds `keeping`: `lasting`,
 `anonymous` (a Docker volume without a name: `docker compose up` keeps it, Portainer's Update the stack and removing
 the stack don't), `layer` (inside the container) or `null` (can't tell), with `keeping_text` and `keeping_howto`
-(null when `lasting`).
+(null when `lasting`; with no photos there, `keeping_text` only says what to do before keeping some). `photos_here` is true when
+photos really are at risk there.
 `GET/POST /web/api/admin/photos/check` (admin) shows or starts the storage check of "Sync photos with storage"
 (`{"prebuild": true}` also makes the first thumbnails, throttled; `{"storage": id}` checks that storage instead of the default one, 404 for one that isn't read now). It lists the source (names and sizes) and compares
 every photo the server has: `in_storage`, `checked`, `found`, `missing`, `changed` and `new`. The `GET` adds
@@ -588,7 +589,7 @@ app's own WebView origins, `https://localhost` (Android) and `capacitor://localh
 (never `*`), `Access-Control-Allow-Headers: Authorization`, `Vary: Origin`, and no `Access-Control-Allow-Credentials`
 (the API uses the bearer token, not cookies). Any other origin gets no CORS headers. The token is still required.
 
-**The web app's cards** (Settings → Photos → Keep photos on this server: Storage, SFTP inbox, SD-card import).
+**The web app's cards** (Settings → Photos & storage → Keep photos on this server: Storage, SFTP inbox, SD-card import).
 Admin only like the rest; not part of the app's contract, so they may change with the web app.
 
 | Route | |
@@ -675,7 +676,7 @@ connection a storage reads from is 409.
 
 ## Upload photos (admin only)
 
-The owner's **Upload photos** button in the web app (Settings → Photos, and the Photos tab) and in the CheapHunter
+The owner's **Upload photos** button in the web app (Settings → Photos & storage, and the Photos tab) and in the CheapHunter
 app (admin pairing only). **Admin token only**: a share key gets 403 from every one of these routes (none is on the
 server's share allowlist, so the central guard refuses it before the route runs; the routes check for the admin
 token again), no or a wrong token 401. Users' guide: [Upload photos](install/upload/README.md). Before the first
@@ -881,7 +882,7 @@ kept, cameras following the new folders, empty cameras removed) and none is proc
 level apart, a re-mapped path would land on another photo's, or cameras on different properties would become one
 camera (so a share key for one property never sees another's photos; `detail` is the preview's `reason`).
 
-**Changing a saved connection** (Settings → Photos → Photo source → Change). The connection keeps its name, so a
+**Changing a saved connection** (Settings → Photos & storage → Photo source → Change). The connection keeps its name, so a
 photo source that uses it keeps working with the new settings (it's reopened). Nothing secret is ever returned.
 - Password and key connections (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2; `edit: "form"` in
   `GET /web/api/admin/sources`): `GET /web/api/admin/sources/remotes/{name}` gives `{"name", "provider", "values":
@@ -898,7 +899,7 @@ photo source that uses it keeps working with the new settings (it's reopened). N
   `{"provider", "replace": "<name>"}` signs in again beside the saved sign-in; when `oauth/finish` succeeds, the new
   sign-in replaces it (`{"name": "<name>", "changed": true}`). Canceling leaves the saved one.
 
-**Adding and removing a connection** (Settings → Photos → Photo source; admin only, share keys get 403). Every
+**Adding and removing a connection** (Settings → Photos & storage → Photo source; admin only, share keys get 403). Every
 failure here is 400 with the reason in plain words, and never quotes a password, key, link or token. Nothing secret
 is returned.
 

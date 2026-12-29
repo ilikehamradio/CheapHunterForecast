@@ -27,7 +27,7 @@ take a minute. **Settings → Status** then shows the photos coming in.
   <img src="../../images/settings-folder-picker-wrapper.webp" width="420" alt="Camera found: Trailcams, and the note that everything here is inside one folder, Trailcams: if that folder holds your camera folders, go back and open it">
 
 - **Photos wait for a camera:** they're loose at the top, or in date folders at the top. Pick
-  their camera in **Settings → Photos → Folders and cameras**, or put them in one
+  their camera in **Settings → Photos & storage → Folders and cameras**, or put them in one
   folder per camera: [Organize your photos](../../howto/organize-your-photo-folders.md).
 </details>
 

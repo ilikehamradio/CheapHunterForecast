@@ -8,7 +8,7 @@ order: 90
 image: settings-folder-picker-preview.webp
 disclaimers: none
 ---
-1. Open **Settings → Photos**. Tap your connection under **Connections** and press **Choose a folder**. For a folder on
+1. Open **Settings → Photos & storage**. Tap your storage under **Where your photos are** and press **Choose a folder**. For a folder on
    the server itself, tap **Add photo storage → A folder on this server**.
 2. Open folders until you're in the one that holds your camera folders, and press **Use this folder**.
 3. Read what it found: the cameras, and how many photos the server knows **aren't in this folder**.

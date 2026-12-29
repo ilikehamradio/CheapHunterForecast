@@ -8,7 +8,7 @@ order: 40
 image: settings-sftp-password.webp
 disclaimers: sftp-home, secrets, file-moves
 ---
-1. Open **Settings → Photos**. Under **SFTP inbox**, turn on **Copy photos to this server at home**.
+1. Open **Settings → Photos & storage**. Under **Add photos**, turn on **SFTP inbox**.
 2. Save the password it shows: it's shown **once**. Missed it? **New password** makes another one.
 3. In any SFTP app, connect to the server's home-network address, port `2222`, user `upload`, with that password.
 4. The first time, the app shows the server's fingerprint (`SHA256:...`): accept it only if it matches the one in

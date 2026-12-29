@@ -2,7 +2,7 @@
 
 # Connect your photos
 
-Setup is done. Now tell the server where the photos are. Everything is on your server's web page: **Settings → Photos →
+Setup is done. Now tell the server where the photos are. Everything is on your server's web page: **Settings → Photos & storage →
 Add photo storage** lists every place it can read photos from.
 
 <img src="../../images/settings-storage-picker.webp" width="420" alt="Add photo storage, Where are the photos?: A share link; on this server, a drive plugged in, the SFTP inbox and SD-card import; and your own server or NAS, with WebDAV, SFTP and SMB">

@@ -5,9 +5,9 @@
 Two ways, both cancelable:
 
 - **An app password:** in Nextcloud, **Personal settings → Security → Devices & sessions → Create new app password**. Then on your
-  server's web page, **Settings → Photos → Add photo storage → Nextcloud** (or **ownCloud**), and enter the server address, your user name and the app
+  server's web page, **Settings → Photos & storage → Add photo storage → Nextcloud** (or **ownCloud**), and enter the server address, your user name and the app
   password.
-- **A share link:** share the camera folder as a link in Nextcloud, then **Settings → Photos → Add photo storage → A share link**, paste it and tap **Check the link**.
+- **A share link:** share the camera folder as a link in Nextcloud, then **Settings → Photos & storage → Add photo storage → A share link**, paste it and tap **Check the link**.
   Anyone who has the link can see those photos: the page asks you to accept a warning first, and you're
   responsible for who has it and for following your state's laws.
 

@@ -5,7 +5,7 @@
 Add trail-camera photos from your computer or phone: pick them (one, or all the photos on an SD card), say which camera
 they're from, and the server saves them with your other photos and checks them for animals.
 
-**Where does the server read your photos from?** (**Settings → Photos → Photo storage**: the one marked **default storage**)
+**Where does the server read your photos from?** (**Settings → Photos & storage → Where your photos are**: the one marked **default storage**)
 
 - [This server: a USB drive or the server's own disk →](01-open.md)
 - [Nothing yet →](01-open.md)

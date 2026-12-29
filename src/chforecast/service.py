@@ -122,7 +122,7 @@ class Service:
         self.sd = sdcard.SdClient(self.hub, self.sd_config)
         self.uploads = uploads.Uploads(self)              # photos uploaded from the web app or the app
         self.forward = forward.Forwarder(self)            # imports on their way to the default storage
-        self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
+        self.folders = folders.Overview(self)             # Settings → Photos & storage → Folders & cameras
         self.tidy = tidy.Tidy(self)                       # loose photos at the top moved into a folder (tidy.py)
         self.copies = copies.Copies(self)                 # exact copies of photos, deleted when the owner asks
         # Check for new versions (opt-in, updates.py): nothing is contacted while the setting is off
@@ -1092,7 +1092,7 @@ class Service:
                 "source_problem": problem, "storages": self.storage_status(),
                 "imports_waiting": self.forward.status() if self.forward.state.get("waiting") else None,
                 "default_note": storages.note(self.reader()),
-                "photos_at_risk": self.drive.at_risk(self.storages.specs.values()),
+                "photos_at_risk": self.drive.at_risk(),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes,
@@ -1453,7 +1453,7 @@ class PausedSource:
     connection this server no longer supports (its own message)."""
     paused = True
     MESSAGE = ("Paused: this photo source is a public share link, and its warning needs to be accepted (again) in "
-               "Settings → Photos before photos are read from it.")
+               "Settings → Photos & storage before photos are read from it.")
 
     def __init__(self, inner, message: str = ""):
         self.inner = inner

@@ -3,7 +3,7 @@
 # Your own NAS or computer (SFTP, SMB or WebDAV)
 
 1. On the NAS, make a **user that can only read** the camera folder.
-2. **Settings → Photos → Add photo storage**. Under **Your own server or NAS** pick **Web folder (WebDAV)**, **SFTP**
+2. **Settings → Photos & storage → Add photo storage**. Under **Your own server or NAS** pick **Web folder (WebDAV)**, **SFTP**
    or **Windows share / NAS share (SMB)**.
 3. Fill in the address, that user and its password (for SMB, the share too). Tap **Connect**, then
    [choose the folder](choose-folder.md) that holds your camera folders.

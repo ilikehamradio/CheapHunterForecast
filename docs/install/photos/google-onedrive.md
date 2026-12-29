@@ -4,7 +4,7 @@
 
 Do this on a computer: step 4 is fiddly on a phone.
 
-1. **Settings → Photos → Add photo storage**. Under **Cloud sign-in, read-only** pick **Google Drive** or **OneDrive**.
+1. **Settings → Photos & storage → Add photo storage**. Under **Cloud sign-in, read-only** pick **Google Drive** or **OneDrive**.
 2. Tap **Get the sign-in link**. (Google Drive: first open **Advanced: use your own sign-in app** and enter
    [your own Google OAuth client](../../sources.md#your-own-google-oauth-client). The shared one is being retired during 2026.)
 3. Tap **Open the … sign-in page** and sign in on Google's or Microsoft's own page, which asks for **read-only**

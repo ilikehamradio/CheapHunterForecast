@@ -124,6 +124,21 @@ HOWTO_TITLE = "Keep your photos when you update"
 LAYER_TEXT = "Your photos aren't on a lasting volume and will be lost when the server updates."
 ANON_TEXT = ("Your photos are on a Docker volume without a name. Updating the stack in Portainer, or removing it, starts "
              "an empty one, so they'd be gone from the server.")
+# most photos are somewhere else (SFTP, a cloud, a NAS), but some are on the server too
+SOME_TEXT = {
+    "layer": "Some photos are kept on this server itself, not on a lasting volume, and those will be lost when the "
+             "server updates. Photos in your other storage aren't affected.",
+    "anonymous": "Some photos are kept on this server itself, on a Docker volume without a name. Updating the stack in "
+                 "Portainer, or removing it, starts an empty one, so those would be gone. Photos in your other storage "
+                 "aren't affected.",
+}
+# none are: only what would happen if photos were kept here
+IF_TEXT = {
+    "layer": "No photos are kept on this server now. If you keep some here, add a photos volume first: without one, "
+             "they'd be lost when the server updates.",
+    "anonymous": "No photos are kept on this server now. If you keep some here, give the photos volume a name first: "
+                 "without one, updating the stack in Portainer, or removing it, would lose them.",
+}
 
 
 def in_container(base: Path | None = None) -> bool:
@@ -189,21 +204,27 @@ class Drive:
     def keeping(self) -> str | None:
         return keeping(self.s)
 
-    def at_risk(self, specs=()) -> dict | None:
-        """The web app's banner when photos could be lost on an update: they're kept inside the container itself or
-        on an anonymous volume, and something puts photos there (the photo library is a storage, the SFTP inbox or
-        SD-card import is on, or photos are there already). None otherwise."""
+    def _risk(self) -> tuple[str | None, bool]:
+        """(what to say about photos an update would lose, whether any are really at risk). They are when the default
+        storage is the photo library, or photo files are on the server's own volume. With the default storage somewhere
+        else, the SFTP inbox and SD cards only pass through here (forward.py), so having them on isn't enough."""
         k = self.keeping()
         if k not in ("layer", "anonymous"):
-            return None
+            return None, False
         from .storages import norm
-        lib = norm(library_source(self.s))
-        used = (any(norm(x or "") == lib for x in specs) or self.s.sftp_enabled or self.s.sd_import
-                or _has_files(storage_root(self.s)))
-        if not used:
+        if norm(self.s.source or "") == norm(library_source(self.s)):
+            return LAYER_TEXT if k == "layer" else ANON_TEXT, True
+        if _has_files(storage_root(self.s)):
+            return SOME_TEXT[k], True
+        return IF_TEXT[k], False
+
+    def at_risk(self) -> dict | None:
+        """The web app's warning when photos could be lost on an update: they're kept inside the container itself or
+        on an anonymous volume. None when no photos are there (they're on SFTP, a cloud, a folder of your own)."""
+        text, real = self._risk()
+        if not real:
             return None
-        return {"message": LAYER_TEXT if k == "layer" else ANON_TEXT, "fix": "Add a photos volume", "howto": HOWTO,
-                "howto_title": HOWTO_TITLE}
+        return {"message": text, "fix": "Add a photos volume", "howto": HOWTO, "howto_title": HOWTO_TITLE}
 
     def label(self) -> str:
         return (os.environ.get("DRIVE_LABEL") or DEFAULT_LABEL).strip()[:32]
@@ -265,7 +286,7 @@ class Drive:
                 "library_source": library_source(self.s),
                 "uses_library": self.s.source.rstrip("/") == library_source(self.s),
                 "keeping": (k := self.keeping()),
-                "keeping_text": LAYER_TEXT if k == "layer" else ANON_TEXT if k == "anonymous" else None,
+                "keeping_text": (risk := self._risk())[0], "photos_here": risk[1],
                 "keeping_howto": HOWTO if k in ("layer", "anonymous") else None}
 
 

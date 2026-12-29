@@ -2,7 +2,7 @@
 
 # Copy photos from your phone or computer (SFTP inbox)
 
-1. Open **Settings → Photos**, and under **SFTP inbox** turn on **Copy photos to this server at home**.
+1. Open **Settings → Photos & storage**, and under **Add photos** turn on **SFTP inbox**.
 2. Save the password it shows: it's shown **once**. Missed it? **New password** makes another one.
 3. In any SFTP app, connect to the server's address, port `2222`, user `upload`, with that password. Make one
    folder per camera and copy its photos in.

@@ -2,7 +2,7 @@
 
 The server reads your trail-camera photos from **every storage you connect, at the same time**: a folder on the
 server, a NAS, an S3 bucket, a cloud drive. The first one is set by `PHOTO_SOURCE` in `.env` (only a starting
-value) or in the web app (**Settings → Photos**); add more in **Settings → Photos → Folders and cameras** ([Several storages at once](#several-storages-at-once)). It only lists and reads files. The exceptions are
+value) or in the web app (**Settings → Photos & storage**); add more in **Settings → Photos & storage → Folders and cameras** ([Several storages at once](#several-storages-at-once)). It only lists and reads files. The exceptions are
 **Upload photos**, SD-card import and the SFTP inbox, which add new photos to your [default
 storage](#the-default-storage) after you accept a warning ([Giving the server write access](write-access.md)); they
 never overwrite, move or delete anything.
@@ -30,12 +30,12 @@ That's the whole list, on purpose: see [Why only these?](#why-only-these)
 
 ## Several storages at once
 
-**Settings → Photos → Folders and cameras** lists every storage the server reads under its own heading, with
+**Settings → Photos & storage → Folders and cameras** lists every storage the server reads under its own heading, with
 each folder at the top of it, its photos and its camera.
 
 <details><summary>How do I add a storage?</summary>
 
-Open **Settings → Photos → Add photo storage**, connect the service (the same as for the first storage:
+Open **Settings → Photos & storage → Add photo storage**, connect the service (the same as for the first storage:
 [Connecting in the web app](#connecting-in-the-web-app-easiest)), open the folder that holds the camera folders and press
 **Use this folder**, then **Read this folder too**. (**Use it instead of the main one** replaces the default storage.)
 
@@ -96,7 +96,7 @@ the server reads and checks them from there, like every other photo.
 <details><summary>What if the default storage can't take them?</summary>
 
 If it can only be read (a read-only login, Google Drive, OneDrive, a share link), isn't answering, or its write
-warning isn't accepted yet, the photos wait on this server and **Settings → Photos** says why in
+warning isn't accepted yet, the photos wait on this server and **Settings → Photos & storage** says why in
 plain words. The server tries again on every check for new photos. Nothing is lost.
 
 </details>
@@ -146,7 +146,7 @@ host.
 
 ## Connecting in the web app (easiest)
 
-Open the web app → **Settings → Photos → Add photo storage**. It asks where the photos are:
+Open the web app → **Settings → Photos & storage → Add photo storage**. It asks where the photos are:
 **Simple** (**A folder on this server**, or **A share link**: [Nextcloud or ownCloud](#paste-a-share-link)), **On this server**
 (SD cards and the SFTP inbox: see [Storage on the server](setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards)), **Your
 own server or NAS** (a web folder (WebDAV), SFTP, a Windows or NAS share (SMB)), **Nextcloud or ownCloud**, **Bucket storage
@@ -173,7 +173,7 @@ server with no photo folder (including Portainer), is in the setup guide:
 
 ### Change a connection
 
-A password changed, the server moved, or a new key? Tap the connection in **Settings → Photos**, then **Change**: it's fixed in place. The connection keeps its place as your photo source, so no photo is processed
+A password changed, the server moved, or a new key? Tap your storage in **Settings → Photos & storage**, then **Change the connection**: it's fixed in place. The connection keeps its place as your photo source, so no photo is processed
 again and the cameras stay as they are.
 
 - **Password and key connections** (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3-compatible, Backblaze B2): the form
@@ -289,7 +289,7 @@ password shows as `••••••••`), the API never returns one, and th
 
 ## What to enter for each provider
 
-The forms in **Settings → Photos**. The server names each connection itself (shown nowhere but in
+The forms in **Settings → Photos & storage**. The server names each connection itself (shown nowhere but in
 `PHOTO_SOURCE`, as `rclone:<name>:<folder>`); the web app shows the service, the account or address, and the folder.
 
 ### Nextcloud
@@ -514,7 +514,7 @@ Pick **Google Drive** and sign in. The server asks Google only for **read-only**
 **To cancel the access** at any time: open your [Google Account](https://myaccount.google.com/) → **Security** →
 **Your connections to third-party apps & services** (called "third-party access" in places), pick **rclone** (or
 your own app's name, below) → **Delete all connections**. The server can't read anything after that; remove the
-connection in **Settings → Photos** too.
+connection in **Settings → Photos & storage** too.
 
 rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times, and rclone's
 docs say it [is being retired and stops working during 2026](https://rclone.org/drive/#making-your-own-client-id).
@@ -562,7 +562,7 @@ them. So **Upload photos** can't save there. Your Microsoft password never reach
 **To cancel the access** at any time: a personal Microsoft account, [account.microsoft.com](https://account.microsoft.com/)
 → **Privacy** → **Apps and services** (the apps that can access your data) → **rclone** (or your own app's name) →
 **Remove these permissions**. A work or school account: **My Apps** (myapps.microsoft.com) → the app → **Revoke
-permissions**, or ask your IT admin. Then remove the connection in **Settings → Photos** too.
+permissions**, or ask your IT admin. Then remove the connection in **Settings → Photos & storage** too.
 
 ## Paste a share link
 
@@ -626,12 +626,12 @@ it. The server refuses a share link without that box checked too.
 
 **What the server keeps.** With the connection, the server records when you accepted the warning and which version
 of it you accepted. While a share link is the
-main storage, a reminder stays in **Settings → Photos**, under **Connections**: anyone who has the link can see the photos. It
+main storage, a reminder stays in **Settings → Photos & storage**, under **Where your photos are**: anyone who has the link can see the photos. It
 can't be dismissed. If a later update changes the warning, a share-link source **pauses** (nothing is listed or
 read) until you read the new one and press **Accept**. That's on purpose: the acceptance always matches
 the text you saw.
 
-![A paused share link opened under Connections: why it is paused, Read this first: public share links, the box to check, Accept, Choose a folder, Change and Remove](images/settings-share-link-reminder.webp)
+![A paused share link opened under Where your photos are: why it is paused, Read this first: public share links, the box to check, Accept, Change the link and Choose a folder](images/settings-share-link-reminder.webp)
 
 The link only ever goes from your server to the host in the link, to list and read photos. It's stored like a
 password (it is one: whoever has it can read the folder), shown nowhere but as its host name, and taken out of every
@@ -642,7 +642,7 @@ message and log.
 Older versions offered more services (Dropbox, MEGA, Filen, pCloud, Box, Seafile, FTP, public bucket links, a box to
 paste any rclone settings, and others), and a connection can also be made by hand in a terminal. After the update:
 
-- A connection of a kind that's **no longer supported** isn't read from any more. **Settings → Photos** and
+- A connection of a kind that's **no longer supported** isn't read from any more. **Settings → Photos & storage** and
   **Settings → Status** say so in plain words: "*Service* is no longer supported because ... Your photos already on this
   server stay. Switch to one of: ...". Tap it, then **Remove**: that deletes the
   connection and its saved password, key or sign-in from the server's settings file (`rclone.conf`), even while
@@ -656,7 +656,7 @@ paste any rclone settings, and others), and a connection can also be made by han
 - **Your photos, sightings, forecasts and settings already on the server are untouched.** Only reading new photos
   from that connection stops.
 
-![Settings, Photos with a Dropbox connection from before: the notice that it's no longer supported and why, and under Connections its row with Remove](images/settings-source-unsupported.webp)
+![Settings, Photos & storage with a Dropbox connection from before: the notice that it's no longer supported and why, and under Where your photos are its row with Remove](images/settings-source-unsupported.webp)
 
 Also cancel the access in the old service itself (its connected apps, app passwords or keys), as the server can't
 do that for you.
@@ -682,17 +682,17 @@ other kind is paused as in [Connections from before](#connections-from-before).
 | Symptom | What to check |
 |---|---|
 | "... is no longer supported because ..." | See [Connections from before](#connections-from-before): remove it and connect a [supported](#why-only-these) source |
-| "... needs reconnecting (read-only)" | Tap the connection in **Settings → Photos**, then **Sign in again** |
+| "... needs reconnecting (read-only)" | Tap your storage in **Settings → Photos & storage**, then **Sign in again** |
 | "the server's host key isn't the one you trusted" (SFTP) | The SFTP server's key changed. If you reinstalled it or changed its key, remove the connection and add it again, checking the new fingerprint. If not, don't connect: something else may be answering at that address |
 | "the server's TLS certificate isn't trusted" (WebDAV) | A self-signed certificate (common on a NAS), or one made for another name |
 | Nextcloud: "the remote url looks incorrect" | The address must end in `/remote.php/dav/files/<user>/`: copy it from Files → Files settings → WebDAV |
 | "the server refused the user name, password or key" | Check them (**Change** next to the connection); for Nextcloud and ownCloud use an app password |
 | S3: "this key or link isn't allowed to read that folder" | Fill in **Bucket**: a key limited to one bucket usually can't list the others |
 | "Can't read the photo source: couldn't list the photos ..." | The sign-in was canceled or expired, the password changed or the folder moved: fix it with **Change** next to the connection ([Change a connection](#change-a-connection)). In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
-| "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photos** |
+| "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photos & storage** |
 | Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Change** next to the connection) |
 | Share link: "nothing was found at that address" | The link expired or was removed, or (Nextcloud) the server doesn't allow public WebDAV access: its admin turns on "Allow users on this server to send shares to other servers" |
-| "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photos**, tap the connection, read the warning and press **Accept** |
+| "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photos & storage**, tap the connection, read the warning and press **Accept** |
 | `didn't find section in config file` | The connection name in `PHOTO_SOURCE` doesn't match the name you gave in `rclone config` |
 | Photos show up under the wrong camera | They aren't in a per-camera top folder (see [How to lay out the folders](#how-to-lay-out-the-folders)) |
 | Nothing is processed, the queue keeps growing | The models aren't installed yet: press **Download models** in Settings → Advanced → Detection models (README, "Models") |

@@ -17,7 +17,7 @@ the left side.
 3. **Gallery**: every photo by date, to look through, save or share
    ([how](look-through-all-your-photos.md)).
 4. **Patterns**: when each animal shows up and what brings it in.
-5. **Settings**: sharing, uploads, help, cameras, properties, photo storage and the server. **Teach** (bucks and does),
+5. **Settings**: sharing, uploads, help, cameras, properties, photo storage and the server. **Teach** (which animal is in a photo),
    **Photos** (the buck visits, then the less common visitors) and **How it works** (how the numbers are made) are
    here too, under **Photos and help**.
 
@@ -37,7 +37,7 @@ the left side.
 
 ![This week in the dark look](../images/web-report-dark.webp)
 
-Under **On this server**, Settings has **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
+Under **On this server**, Settings has **Connect your phone**, **Status**, **Photos & storage**, **Cameras & properties**,
 **Location & time**, **Animals**, **Sharing & access**, **Backup & restore** and **Advanced**. Each opens on its own page
 with its own address (`/settings/location`, say), so you can bookmark one. They need the admin access key. **Sign out**
 is at the bottom.

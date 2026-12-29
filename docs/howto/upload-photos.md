@@ -42,7 +42,7 @@ live in a folder this server can only read". Press **Keep uploads on this server
 folder (on its USB drive, or its own disk), and then you can pick the camera and the photos. Your photos where they are
 now aren't moved or changed, and they're still read.
 
-![Upload photos when the photo folder can only be read: the plain words, Keep uploads on this server and Open Settings › Photos](../images/web-upload-read-only.webp)
+![Upload photos when the photo folder can only be read: the plain words, Keep uploads on this server and Open Settings › Photos & storage](../images/web-upload-read-only.webp)
 
 With a read-only login or key on your own storage it says it can't save there: give it read, write and delete
 in that folder only ([write access](../sources.md#write-access-for-upload-photos)), or keep photos on this server.

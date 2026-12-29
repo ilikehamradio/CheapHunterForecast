@@ -64,11 +64,12 @@ def test_an_anonymous_volume_is_warned_about_in_its_own_words(host, settings):
     table(host, OVERLAY, f"41 22 8:2 /var/lib/docker/volumes/{ANON}/_data {d} rw - ext4 /dev/sda2 rw\n")
     assert storage.keeping(settings) == "anonymous"
     det = storage.Drive(settings).details()
-    assert det["keeping"] == "anonymous" and det["keeping_text"] == storage.ANON_TEXT
+    assert det["keeping"] == "anonymous" and det["keeping_text"] == storage.IF_TEXT["anonymous"]
     assert det["keeping_howto"] == storage.HOWTO
     assert storage.Drive(settings).at_risk() is None                  # nothing puts photos there: no banner
-    settings.sd_import = True
+    settings.source = storage.library_source(settings)
     assert storage.Drive(settings).at_risk()["message"] == storage.ANON_TEXT
+    assert storage.Drive(settings).details()["keeping_text"] == storage.ANON_TEXT
 
 
 def test_a_docker_desktop_anonymous_volume(host, settings):
@@ -112,7 +113,7 @@ def test_outside_a_container_the_own_disk_lasts(host, settings):
 def test_no_mount_table_says_nothing(host, settings):
     drive()
     assert storage.keeping(settings) is None
-    assert storage.Drive(settings).at_risk(["local:/anything"]) is None
+    assert storage.Drive(settings).at_risk() is None
     assert storage.Drive(settings).details()["keeping"] is None
 
 
@@ -128,28 +129,35 @@ def test_where_photos_go_is_unchanged(host, settings, monkeypatch, tmp_path):
 def test_no_banner_while_nothing_puts_photos_there(host, settings):
     table(host, OVERLAY)
     drive()
-    assert storage.Drive(settings).at_risk(["local:/photos", "rclone:gdrive:cams"]) is None
+    assert storage.Drive(settings).at_risk() is None
 
 
-@pytest.mark.parametrize("how", ["library", "sftp", "sd", "files"])
-def test_banner_when_photos_would_be_lost(host, settings, how):
+def test_banner_when_the_photo_library_is_the_default_storage(host, settings):
     table(host, OVERLAY)
     drive()
-    specs = []
-    if how == "library":
-        specs = [storage.library_source(settings) + "/"]
-    elif how == "sftp":
-        settings.sftp_enabled = True
-    elif how == "sd":
-        settings.sd_import = True
-    else:
-        p = storage.library_dir(settings) / "feeder" / "a.jpg"
-        p.parent.mkdir(parents=True)
-        p.write_bytes(b"x")
-    risk = storage.Drive(settings).at_risk(specs)
-    assert risk == {"message": storage.LAYER_TEXT, "fix": "Add a photos volume", "howto": storage.HOWTO,
-                    "howto_title": storage.HOWTO_TITLE}
-    assert "aren't on a lasting volume" in risk["message"]
+    settings.source = storage.library_source(settings) + "/"
+    assert storage.Drive(settings).at_risk() == {"message": storage.LAYER_TEXT, "fix": "Add a photos volume",
+                                                 "howto": storage.HOWTO, "howto_title": storage.HOWTO_TITLE}
+
+
+@pytest.mark.parametrize("kind", ["layer", "anonymous"])
+def test_photos_on_sftp_are_not_called_at_risk(host, settings, kind):
+    # everything is on an SFTP server; the inbox and SD cards only pass through /drive on their way there
+    d = drive()
+    volume = f"41 22 8:2 /var/lib/docker/volumes/{ANON}/_data {d} rw - ext4 /dev/sda2 rw\n"
+    table(host, OVERLAY, *([volume] if kind == "anonymous" else []))
+    settings.source = "rclone:nas:trailcams"
+    settings.sftp_enabled = settings.sd_import = True
+    storage.ensure_dirs(settings)
+    dr = storage.Drive(settings)
+    assert dr.at_risk() is None
+    assert dr.details()["keeping_text"] == storage.IF_TEXT[kind]
+    # a photo that really is on the server: said, but only about those
+    p = storage.library_dir(settings) / "feeder" / "a.jpg"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"x")
+    assert dr.at_risk()["message"] == dr.details()["keeping_text"] == storage.SOME_TEXT[kind]
+    assert "other storage aren't affected" in storage.SOME_TEXT[kind]
 
 
 def test_empty_folders_and_the_health_file_dont_count(host, settings):
@@ -165,7 +173,7 @@ def test_status_carries_the_banner(host, service):
     assert client.get("/api/v1/status", headers=H).json()["photos_at_risk"] is None
     table(host, OVERLAY)
     drive()
-    service.settings.sftp_enabled = True
+    service.settings.source = storage.library_source(service.settings)
     risk = client.get("/api/v1/status", headers=H).json()["photos_at_risk"]
     assert risk["howto"] == "keep-your-photos-when-you-update"
     card = client.get("/web/api/admin/storage", headers=H).json()["drive"]

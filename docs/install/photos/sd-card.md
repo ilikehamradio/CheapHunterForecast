@@ -2,9 +2,9 @@
 
 # Put a camera's SD card into the server
 
-1. Open **Settings → Photos**, and under **SD card import** turn on **Copy cards on their own**.
+1. Open **Settings → Photos & storage**, and under **Add photos** turn on **SD card import**.
 2. Put the card (in a USB card reader) into the server.
-3. Open **Settings → Photos & storage**. The first time, **Copying now** asks which camera the card is from: pick it and tap
+3. On the same page, the first time, **Copying now** asks which camera the card is from: pick it and tap
    **Copy the card**.
 4. Wait for **Done — safe to remove the card**.
 

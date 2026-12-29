@@ -4,7 +4,7 @@
 
 # Pick where they go
 
-In **Settings → Photos → Folders and cameras**, under the storage, you'll see **We found … photos and … videos at the
+In **Settings → Photos & storage → Folders and cameras**, under the storage, you'll see **We found … photos and … videos at the
 top of this place that aren't in a camera folder**, with what they are (loose photos, dated folders, a memory card's
 folder) and their file dates.
 

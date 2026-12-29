@@ -1,4 +1,4 @@
-// Made-up storages for Settings → Photos → Folders & cameras (folders.js), answered inside the browser: a photo
+// Made-up storages for Settings → Photos & storage → Folders & cameras (folders.js), answered inside the browser: a photo
 // library on this server, a NAS share over SMB and an S3 bucket that isn't answering. Generic names only (example
 // hosts, made-up folders); nothing is sent to the server, and nothing it holds changes. Used by web.cjs.
 

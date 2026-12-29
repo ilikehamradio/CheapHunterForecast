@@ -8,9 +8,9 @@ order: 30
 image: import-card-found.webp
 disclaimers: file-moves
 ---
-1. Open **Settings → Photos**. Under **SD card import**, turn on **Copy cards on their own**.
+1. Open **Settings → Photos & storage**. Under **Add photos**, turn on **SD card import**.
 2. Put the card (in a USB card reader, or the computer's own slot) into the server.
-3. Open **Settings → Photos & storage**. The first time, **Copying now** asks which camera the card is from: pick it (or
+3. On the same page, the first time, **Copying now** asks which camera the card is from: pick it (or
    **A new camera…** and type its name) and tap **Copy the card**. After that, the card is copied by itself.
 4. Wait for **Done — safe to remove the card** before you take it out.
 
@@ -28,7 +28,7 @@ disclaimers: file-moves
 <details>
 <summary>More detail</summary>
 
-![Settings, SD card import: the Copy cards on their own switch, turned on](../images/settings-sdcard.webp)
+![Settings, Add photos: the SD card import switch, turned on](../images/settings-sdcard.webp)
 
 It needs the **SD-card add-on**: start the server with `docker compose --profile sdcard up -d` (Portainer:
 `COMPOSE_PROFILES=sdcard`). It says "The SD-card add-on isn't running" otherwise. Only FAT32 and exFAT cards are
