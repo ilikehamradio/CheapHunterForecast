@@ -11,7 +11,7 @@ import logging
 import math
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import __version__, db
 
@@ -20,6 +20,10 @@ UA = f"cheaphunter-forecast/{__version__} (self-hosted)"
 REC_VARS = ["temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "cloud_cover", "wind_speed_10m"]
 FC_VARS = ["temperature_2m", "precipitation", "pressure_msl", "cloud_cover", "wind_speed_10m"]
 FC_MAYBE = ["wind_direction_10m"]        # nice to have: an answer without it is still a forecast
+# Hours are asked for in UTC and turned into local time here. Asked for in the owner's time zone, the service answers
+# every date with the zone's offset of today: in December, July's hours came back an hour off
+ASK_ZONE = "GMT"
+HOURS_META = "wx_hours_utc:"             # + point: its stored hours were fetched that way (older ones are fetched again)
 UNITS = {"temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch"}
 
 
@@ -62,6 +66,19 @@ def _hourly(h, names, maybe=()) -> dict:
     return out
 
 
+def _local(h: dict, zone) -> dict:
+    """An answer's UTC hours as local clock hours, each once: the hour the clocks go back over keeps its first pass. (In a
+    zone half an hour off, the clock hour each one falls in.)"""
+    at, keep = [], []
+    for i, t in enumerate(h["time"]):
+        x = datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(zone)
+        x = x.replace(tzinfo=None, minute=0, second=0, microsecond=0, fold=0).strftime("%Y-%m-%dT%H:%M")
+        if not at or x > at[-1]:
+            at.append(x)
+            keep.append(i)
+    return {"time": at, **{k: [v[i] for i in keep] for k, v in h.items() if k != "time"}}
+
+
 def _stored(con, table: str, point: str | None) -> dict[datetime, dict]:
     """The stored hours at point. A row that isn't usable (a time that isn't a plain local time, a word where a
     number belongs: an old server's junk, a hand edit) is skipped, never a reason for the forecast to stop."""
@@ -89,7 +106,9 @@ def update_recorded(con, s, point: str | None, first: date, last: date) -> bool:
     if not (s.weather_enabled and point):
         return True
     ok = True
-    final = {r[0][:10] for r in con.execute("SELECT ts FROM weather_hourly WHERE point = ? AND final = 1", (point,))}
+    mark = HOURS_META + point
+    fresh = db.get_meta(con, mark) is None           # stored by an older version, an hour off for part of the year: again
+    final = set() if fresh else {r[0][:10] for r in con.execute("SELECT ts FROM weather_hourly WHERE point = ? AND final = 1", (point,))}
     need = [first + timedelta(d) for d in range((last - first).days + 1)
             if (first + timedelta(d)).isoformat() not in final]
     if not need:
@@ -103,15 +122,18 @@ def update_recorded(con, s, point: str | None, first: date, last: date) -> bool:
         if a > b:
             continue
         try:
-            h = _hourly(_get(url, {"latitude": lat, "longitude": lon, "timezone": s.tz, "start_date": a.isoformat(),
-                                   "end_date": b.isoformat(), "hourly": ",".join(REC_VARS), **UNITS}), REC_VARS)
+            # a day more on each side: the local days a..b lie in the UTC days around them
+            h = _local(_hourly(_get(url, {"latitude": lat, "longitude": lon, "timezone": ASK_ZONE,
+                                          "start_date": (a - timedelta(days=1)).isoformat(),
+                                          "end_date": (b + timedelta(days=1)).isoformat(),
+                                          "hourly": ",".join(REC_VARS), **UNITS}), REC_VARS), s.zone)
         except Exception as e:
             log.warning("weather: fetch %s %s..%s failed: %s", point, a, b, e)
             ok = False
             continue
         with con:
             for i, t in enumerate(h["time"]):
-                if h["temperature_2m"][i] is None:
+                if h["temperature_2m"][i] is None or not a.isoformat() <= t[:10] <= b.isoformat():
                     continue
                 con.execute("INSERT INTO weather_hourly VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                             "ON CONFLICT(point, ts) DO UPDATE SET "
@@ -120,6 +142,9 @@ def update_recorded(con, s, point: str | None, first: date, last: date) -> bool:
                             "wind_mph=excluded.wind_mph, final=excluded.final",
                             (point, t, *(h[k][i] for k in REC_VARS), is_final))
         log.info("weather: recorded %s %s..%s", point, a, b)
+    if fresh and ok:
+        with con:
+            db.set_meta(con, mark, "1")
     return ok
 
 
@@ -134,9 +159,10 @@ def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
         return True
     lat, lon = _latlon(point)
     try:
-        h = _hourly(_get("https://api.open-meteo.com/v1/forecast",
-                         {"latitude": lat, "longitude": lon, "timezone": s.tz, "hourly": ",".join(FC_VARS + FC_MAYBE),
-                          "forecast_days": 16, "past_days": 1, **UNITS}), FC_VARS, FC_MAYBE)
+        h = _local(_hourly(_get("https://api.open-meteo.com/v1/forecast",
+                                {"latitude": lat, "longitude": lon, "timezone": ASK_ZONE,
+                                 "hourly": ",".join(FC_VARS + FC_MAYBE), "forecast_days": 16, "past_days": 1, **UNITS}),
+                           FC_VARS, FC_MAYBE), s.zone)
         if all(x is None for x in h["temperature_2m"]):
             raise ValueError("the weather service sent no temperatures")
     except Exception as e:

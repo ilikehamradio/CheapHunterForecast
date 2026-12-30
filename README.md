@@ -509,7 +509,7 @@ chforecast recount [--no-requeue]
   overwriting or deleting;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
-  10 km, the time zone and a date range. The coordinates are the location you saved (the default one, or a
+  10 km and a date range. The coordinates are the location you saved (the default one, or a
   property's own). **If you haven't saved one, the server uses the middle of your camera spots instead**: spots
   you set on the map, or spots it filled in by itself from the GPS tag in a camera's photos. That middle point,
   rounded to about 10 km the same way, is then what goes to Open-Meteo, without you having typed a location. Only

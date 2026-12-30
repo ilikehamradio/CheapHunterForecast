@@ -24,7 +24,7 @@ disclaimers: privacy, weather-credit
 
 ![The Location & time page: where your cameras are with a Use mine button, the time zone, the clock for new cameras, the weather switch, the two season dates, and Save](../images/settings-location-time.webp)
 
-- The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
+- The location is rounded to about 10 km before any weather request. Only that and a date range
   are sent to Open-Meteo.
 - No location saved? The server uses the middle of your camera spots instead (spots you set on the map, or filled
   in from your photos' GPS tags), and the page says it **uses its cameras' location**. That middle point, rounded

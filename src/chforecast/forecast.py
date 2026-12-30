@@ -319,16 +319,21 @@ def build(con, s, cameras=None, days=7) -> dict:
     times = [h for b in blocks for h in b.act]
     props = [b.pl.property_id for b in blocks for _ in b.act]
     shoot = np.array([x for b in blocks for x in b.shoot], bool)
-    wait = np.array([b.until is not None and h > b.until for b in blocks for h in b.act], bool)
+    # the hours the model learns from: not the ones after a waiting camera's last photo (fcmodel.PENDING_DAYS). They're
+    # dropped before anything is worked out from them, so the forecast runs on the same hours as the self-check
+    use = np.array([b.until is None or h <= b.until for b in blocks for h in b.act], bool)
+    fit_times = [h for h, u in zip(times, use) if u]
+    fit_rows = [r for r, u in zip(rows, use) if u]
     # the usual hour and sit, worked out the way the coming week is: with the hunter there in shooting light
     sit_rows = [dict(r, since=M.SIT) if sh else r for r, sh in zip(rows, shoot)]
-    pa, pb = M.pairs(times, list(shoot), props)
-    fit_end = max(times)
+    pa, pb = M.pairs(times, list(shoot & use), props)
+    newest = max(times)
+    fit_end = max(fit_times, default=newest)           # recent weeks count more, back from the last hour it learns from
     # visits a day, as the season log counts them: every visit in the selection over the calendar days the cameras
     # ran (one day with two properties' cameras on is one day, not two)
     cal_days = sorted(set().union(*(b.act_days for b in blocks)))
     recent_cal = set(cal_days[-RECENT_DAYS:])
-    since = M.season_start(s, fit_end.date())          # what's called "this season" starts here; the model reads it all
+    since = M.season_start(s, newest.date())            # what's called "this season" starts here; the model reads it all
     season_days = [d for d in cal_days if d >= since]
 
     labels_present = {lab for b in blocks for _, lab in b.sightings}
@@ -351,6 +356,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     # ... or it ran before a setup change (a location, the time zone, a season date, a camera moved or taken down:
     # selfcheck.setup_mark): it runs again at once, so that's "Checking…" too, not the old check's "not reliable"
     late = pending and model is not None
+    # Its calibration and its verdict were about the old setup: they aren't used (group_model, stale)
     moved = model is not None and model.get("setup") != selfcheck.setup_mark(con, s)
     if moved and not pending:
         pending = True
@@ -389,33 +395,35 @@ def build(con, s, cameras=None, days=7) -> dict:
                 n_all += h.date() >= since
                 n_late += h.date() in recent_cal
         y = np.array(ys)
-        n = int(y.sum())
-        if n < MIN_VISITS or n == len(y):
+        n = int(y[use].sum())
+        if n < MIN_VISITS or n == use.sum():
             reason = "few_visits" if n < MIN_VISITS else "every_hour"
             base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason),
                                   **odds.combine(by_part)}
             continue
-        gm = selfcheck.group_model(model, g)
+        gm = selfcheck.group_model(model, g, stale=moved)
         cfg = gm["config"]
         if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(v for b in blocks for v in b.dates.values()):
             cfg = M.DEFAULT               # the season dates were cleared since the check
         cols = M.columns(cfg, set(props))
         key = M.config_key(cfg)
         if key not in encoded:
-            encoded[key] = (M.encode(rows, cols), M.encode(sit_rows, cols),
+            encoded[key] = (M.encode(fit_rows, cols), M.encode(sit_rows, cols),
                             [M.encode(b.frows, cols) for b in blocks])
         X, Xsit, Xfs = encoded[key]
-        wt = M.recency(times, fit_end, cfg.get("half_life_days"))
-        if wait.any():          # hours after a waiting camera's last photo (fcmodel.PENDING_DAYS) are left out
-            wt = np.where(wait, 0.0, 1.0 if wt is None else wt)
-        w, b0 = M.fit(X, y, cfg.get("c", C), wt)
+        fwt = M.recency(fit_times, fit_end, cfg.get("half_life_days"))
+        w, b0 = M.fit(X, y[use], cfg.get("c", C), fwt)
+        wt = None if fwt is None else np.zeros(len(y))
+        if wt is not None:
+            wt[use] = fwt
+        fsh = shoot & use
         cal = gm["cal"]
         p_sit = M.calibrate(M.sigmoid(Xsit @ w + b0), cal)
         k, _n_pairs = M.sit_k(y, pa, pb)
         # "usual": how often a usual hour, and a usual 2-hour sit, in shooting light had a visit (recent weeks
         # weighted the same as the fit); "times better" compares with these (and is shrunk by the self-check's
         # ratio_power so it matches what was seen)
-        usual = M.wmean(y[shoot], None if wt is None else wt[shoot]) if shoot.any() else M.wmean(y, wt)
+        usual = M.wmean(y[fsh], None if wt is None else wt[fsh]) if fsh.any() else M.wmean(y[use], fwt)
         even = np.array([times[i].hour % 2 == 0 for i in pa], bool) if len(pa) else np.zeros(0, bool)
         ua, ub = pa[even], pb[even]
         usual_sit = (M.wmean(np.maximum(y[ua], y[ub]), None if wt is None else wt[ua]) if len(ua)
@@ -436,7 +444,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
         # most 40 points wide (selfcheck.range_check); else the past record only
         half = rg["half"] if not show_pct and whole and cal and rg.get("ok") and not no_loc else None
-        seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
+        seen = {f: Counter(r.get(f) for r in fit_rows) for f in cfg["feats"]}
         if no_loc:
             # a property in the selection has no location: the card says "set the location", and no range numbers
             # go next to that (a stored check's range, from before the location was cleared, held with sun times
@@ -616,7 +624,7 @@ def sit_chances(hours, p, shoot, width=2, k=1.0) -> list:
             continue
         q = 1 - p[i]
         for j in range(i + 1, i + width):
-            q *= 1 - k * p[j]
+            q *= 1 - min(1.0, k * p[j])
         out.append((1 - float(q), i))
     return out
 
@@ -628,7 +636,7 @@ def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=Tru
     cands = sorted(sit_chances(hours, p, shoot, width, k), reverse=True)
     used, out = set(), []
     for pw, i in cands:
-        if any(j in used for j in range(i - width + 1, i + width)):
+        if any(j in used for j in range(i, i + width)):         # they share an hour; back to back is fine
             continue
         used.update(range(i, i + width))
         x = {"start": hours[i].strftime(ISO), "end": (hours[i] + timedelta(hours=width)).strftime(ISO),

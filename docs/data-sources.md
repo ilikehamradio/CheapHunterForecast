@@ -16,7 +16,7 @@ linked terms are what count.
 
 | Service | When | What we send |
 |---|---|---|
-| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km): the location you saved, or with none saved the middle of your camera spots (set on the map or filled from photo GPS tags); a time zone name, a date range, the weather variables and units, and a User-Agent |
+| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km): the location you saved, or with none saved the middle of your camera spots (set on the map or filled from photo GPS tags); a date range, the weather variables and units, and a User-Agent |
 | [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` storage (one or several; and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, or SD-card and SFTP-inbox photos go to the default storage, after accepting its [warning](write-access.md) |
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and check the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
@@ -88,7 +88,7 @@ local routing table, without sending anything.
   keyed by the rounded point, so properties close together share one fetch. CC BY 4.0 allows this; the terms page
   says nothing more specific about caching.
 - **What we send:** latitude and longitude **rounded to 0.1°** (about 10 km; `places.Place.point`), the time zone
-  name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables
+  name `GMT` (hours are asked for in UTC and turned into your local time on the server), the start and end dates, the names of the weather variables
   (temperature, precipitation, pressure, cloud cover, wind speed; humidity for recorded days; wind direction,
   `wind_direction_10m`, for the forecast), the units, and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
   like any web request. Nothing about photos, cameras, properties or you.

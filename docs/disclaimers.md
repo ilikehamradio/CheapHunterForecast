@@ -89,7 +89,7 @@ Short: Your photos and data stay on your server; it only contacts your storage, 
 Photos, detections, visits, settings and your Teach labels stay on your server and in your own storage. There's no
 analytics, no telemetry and no account with this project. The server contacts only what its features need: your
 photo storages (to list and read photos, with a login, key or read-only sign-in you can cancel), Open-Meteo for
-weather (only coordinates rounded to about 10 km, the time zone and a date range; with no location saved, the
+weather (only coordinates rounded to about 10 km and a date range; with no location saved, the
 middle of your camera spots, set on the map or filled in from photo GPS tags, rounded the same way), and this project's GitHub
 release when you press **Download models**. Everything it contacts is listed in
 [Outside services and data sources](https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/data-sources.md).

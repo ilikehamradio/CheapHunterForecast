@@ -20,16 +20,17 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import clock, db, fcmodel as M, places, views
+from . import clock, db, fcmodel as M, places, views, weather
 
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 7               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 8               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
                                 # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
                                 # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps;
-                                # 7: where the moon is in the hour, and its phase where it helps)
+                                # 7: where the moon is in the hour, and its phase where it helps;
+                                # 8: a long silence isn't running hours, linked hours capped at 100%, AUC with ties)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -352,9 +353,10 @@ def ratio_power(pw, yw, usual_sit, min_n=20) -> float:
 
 
 def auc(p, y) -> float | None:
-    o = np.argsort(p, kind="mergesort")
-    r = np.empty(len(p))
-    r[o] = np.arange(1, len(p) + 1)
+    """How well p ranks the hours (0.5: guessing). Equal chances share their average rank, so they count half: the
+    order the hours happen to be in never helps or hurts."""
+    _, at, n = np.unique(np.asarray(p, np.float64), return_inverse=True, return_counts=True)
+    r = (np.cumsum(n) - (n - 1) / 2)[at.reshape(-1)]
     n1 = y.sum()
     n0 = len(y) - n1
     return float((r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)) if n1 and n0 else None
@@ -407,9 +409,13 @@ def load(con) -> dict | None:
     return m if m.get("version") == MODEL_VERSION else None
 
 
-def group_model(model: dict | None, g: str) -> dict:
-    """The model version an animal's forecast runs, and its calibration (None until the self-check has enough)."""
+def group_model(model: dict | None, g: str, stale=False) -> dict:
+    """The model version an animal's forecast runs, and its calibration (None until the self-check has enough). stale:
+    the setup changed since the check (setup_mark), so only the model version is kept: its calibration, percentages,
+    range and record were measured on other hours. The next check, which runs at once, brings them back."""
     gm = (model or {}).get("groups", {}).get(g) or {}
+    if stale:
+        gm = {"config": gm.get("config")}
     return {"config": gm.get("config") or M.DEFAULT, "cal": gm.get("cal"), "show_pct": bool(gm.get("show_pct")),
             "ratio_power": gm.get("ratio_power") or 1.0,
             "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent"),
@@ -649,15 +655,20 @@ def outdated(con, m: dict) -> bool:
 def setup_mark(con, s) -> str:
     """A short hash of the settings the check's results depend on: every property's location as used (places), the
     time zone, the visit gap, which property each camera is on, which cameras watch the same spot, which cameras
-    the owner logged as taken down (fcmodel.taken_down) and the season dates (the opener, the peak of the rut and
-    each property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
+    the owner logged as taken down (fcmodel.taken_down), each camera's clock setting, the feeders, whether the stored
+    weather has the right hours yet (weather.HOURS_META) and the season dates (the opener, the peak of the rut and each
+    property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
     runs again (due) and the forecast says it's checking (forecast.build). A hash, so no location is kept with the check."""
     dates = (M.md_text(getattr(s, "season_opener", None)), M.md_text(getattr(s, "rut_peak", None)),
              sorted((pid, M.md_text(pl.rut_peak)) for pid, pl in places.places(con, s).items()))
     down = sorted(tuple(r) for r in con.execute("SELECT camera, ts FROM refills WHERE kind = ? AND camera IS NOT NULL",
                                                 (M.TAKEN_DOWN,)))
+    clocks = sorted((r[0], r[1], r[2] or 0) for r in con.execute("SELECT camera, clock, offset_hours FROM cameras"))
+    fed = sorted((r[0], r[1]) for r in con.execute("SELECT property_id, since FROM feeders WHERE enabled = 1"))
+    wx = sorted(r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE ?", (weather.HOURS_META + "%",)))
     raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
-                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates))
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates,
+                clocks, fed, wx))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

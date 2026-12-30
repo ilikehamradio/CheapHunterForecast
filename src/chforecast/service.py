@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (clock, copies, corrections, statics, db, folders, forecast, forward, gallery, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (astro, clock, copies, corrections, statics, db, folders, forecast, forward, gallery, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -31,6 +31,7 @@ SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfch
 SELFCHECK_QUEUE_LOOK = 20      # s between its looks while it waits for photos that are being read
 WORK_RETRY = 60                # s after the worker stopped on an unexpected error before it goes on
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
+CLOCK_META = "clock_changes_exact"             # photo times around the clock changes were looked at (_retime_clock_changes)
 RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
 
@@ -729,6 +730,22 @@ class Service:
             pending[cam] = pending.get(cam, 0) + 1    # a request made while one runs is done again
         db.set_meta(con, RETIME_META, json.dumps(pending))
 
+    def _retime_clock_changes(self, con):
+        """Once after an upgrade: cameras that never change their clocks (always_dst, always_std) had the hour around
+        each clock change an hour off (astro.corrected_time). Only a camera with such a photo is worked out again."""
+        if db.get_meta(con, CLOCK_META) is not None:
+            return
+        z, off = self.settings.zone, []
+        for cam in con.execute("SELECT camera, clock, offset_hours FROM cameras WHERE clock != 'local'").fetchall():
+            for r in con.execute("SELECT cam_time, ts FROM photos WHERE camera = ? AND status = 'done'", (cam["camera"],)):
+                if db.usable_ts(r["cam_time"]) and r["ts"] != astro.corrected_time(
+                        db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"], z).strftime("%Y-%m-%dT%H:%M:%S"):
+                    off.append(cam["camera"])
+                    break
+        with self.writer() as w:
+            self.request_retime(w, off)
+            db.set_meta(w, CLOCK_META, "1")
+
     def retime_soon(self):
         self._retime_wanted.set()
         self._forecast_wanted.set()                   # rebuilt once the times are updated (work_once)
@@ -1379,6 +1396,7 @@ class Service:
         con = self.reader()
         if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
             self.request_recount()                    # first start after an upgrade that changed the rules
+        self._retime_clock_changes(con)
         if json.loads(db.get_meta(con, RETIME_META) or "{}"):
             self._retime_wanted.set()                 # photo times still to update from before a restart
         self.check_species_mask(con)

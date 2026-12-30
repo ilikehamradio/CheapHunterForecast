@@ -114,9 +114,11 @@ A camera can't see visits while it's off, full or dead, so the model learns only
 For one camera with photo times sorted, a clock hour h counts as running if:
 
 ```
-(the last photo before h is at most 72 h before h  AND  the next photo at or after h is at most 72 h after h)
+(the last photo before h and the next photo at or after h are at most 72 h apart)
 OR the next photo is less than 1 hour after h
 ```
+
+A longer silence is unknown from end to end: none of its hours count, neither as watched nor as "no visit".
 
 A property's running hours are the union of its cameras' running hours. Cameras in one view group count as one
 camera: the spot was running in an hour if any of them was (the union of their hours), and it adds one, not one per

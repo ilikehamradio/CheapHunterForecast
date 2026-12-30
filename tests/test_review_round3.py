@@ -329,7 +329,7 @@ def test_a_time_zone_changed_and_back_fetches_the_weather_again_and_a_failed_fet
         assert con.execute("SELECT count(*) FROM weather_hourly").fetchone()[0] == 0
         f, n, cards, failed = state()
         assert n and cards and not failed, (tz, n, cards)                                    # fetched again: cards back
-        assert calls and {z for _, z in calls} == {tz}, calls
+        assert calls and {z for _, z in calls} == {"GMT"}, calls        # hours in UTC, whatever the zone
         assert not [x for x in f["notes"] if "weather forecast" in x.lower()]
     # the fetch fails after the change: said plainly, nothing stale shown, and it's tried again within minutes
     fail[0] = True

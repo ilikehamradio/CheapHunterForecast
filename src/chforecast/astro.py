@@ -142,19 +142,20 @@ def shooting_light(h: datetime, lat, lon, zone) -> bool:
     return rise - timedelta(minutes=30) <= mid <= sset + timedelta(minutes=30)
 
 
-def is_dst(t: datetime, zone) -> bool:
-    return bool(t.replace(tzinfo=zone).dst())
+@functools.lru_cache(maxsize=512)
+def _winter_offset(year: int, zone) -> timedelta:
+    """The zone's offset from UTC outside daylight time that year (the smaller of January's and July's)."""
+    return min(datetime(year, m, 1, 12, tzinfo=zone).utcoffset() for m in (1, 7))
 
 
 def corrected_time(cam_time: datetime, clock: str, offset_hours: float, zone) -> datetime:
     """Camera stamp -> local wall-clock time.
     local: the camera follows DST (no change). always_dst: it stays on daylight time all year, so it reads
-    1 h fast during standard time. always_std: it never moves to daylight time, so it reads 1 h slow in summer."""
+    1 h fast during standard time. always_std: it never moves to daylight time, so it reads 1 h slow in summer.
+    Those two never jump, so each reading is one exact moment (UTC), turned into local time: also right in the hours
+    around both clock changes."""
     t = cam_time
-    if clock == "always_dst":
-        if not is_dst(t - timedelta(hours=1), zone):
-            t -= timedelta(hours=1)
-    elif clock == "always_std":
-        if is_dst(t + timedelta(hours=1), zone):
-            t += timedelta(hours=1)
+    if clock in ("always_dst", "always_std"):
+        off = _winter_offset(t.year, zone) + timedelta(hours=clock == "always_dst")
+        t = t.replace(tzinfo=timezone(off)).astimezone(zone).replace(tzinfo=None, fold=0)
     return t + timedelta(hours=offset_hours or 0)

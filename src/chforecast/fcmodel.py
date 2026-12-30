@@ -156,7 +156,8 @@ def opener_bucket(d: date, md) -> str | None:
 
 
 def active_hours(times: list[datetime]) -> list[datetime]:
-    """The clock hours one camera was running: between photos at most 72 h apart, or within an hour of one."""
+    """The clock hours one camera was running: between two photos at most ACTIVE_GAP_H apart, or with a photo in them.
+    A longer silence is unknown from end to end (a dead battery, a full card): none of its hours count."""
     if not times:
         return []
     times = sorted(times)
@@ -169,10 +170,10 @@ def active_hours(times: list[datetime]) -> list[datetime]:
             j += 1
         prev = times[j - 1] if j else None
         nxt = times[j] if j < len(times) else None
-        if (prev and h - prev <= gap and nxt and nxt - h <= gap) or (nxt and nxt - h < timedelta(hours=1)):
+        if (prev and nxt and nxt - prev <= gap) or (nxt and nxt - h < timedelta(hours=1)):
             out.append(h)
-        elif nxt and nxt - h > gap + timedelta(hours=1):       # a long break (one photo dated 2099): straight to its end
-            h = (nxt - gap).replace(minute=0, second=0)
+        elif nxt:                                 # a break longer than that (or one photo dated 2099): straight to its end
+            h = nxt.replace(minute=0, second=0)
             continue
         h += timedelta(hours=1)
     return out
@@ -624,8 +625,9 @@ def sit_k(y, starts, nxt) -> tuple[float, int]:
 
 
 def sit_p(p1, p2, k: float = 1.0):
-    """The chance of at least one visit in a 2-hour sit: 1 - (1 - p1)(1 - k p2)."""
-    return 1 - (1 - np.asarray(p1)) * (1 - k * np.asarray(p2))
+    """The chance of at least one visit in a 2-hour sit: 1 - (1 - p1)(1 - min(1, k p2)). k can be over 1 (SIT_K), and
+    a chance can't."""
+    return 1 - (1 - np.asarray(p1)) * (1 - np.minimum(1.0, k * np.asarray(p2)))
 
 
 def pairs(hours: list[datetime], shoot: list[bool], props=None) -> tuple[np.ndarray, np.ndarray]:

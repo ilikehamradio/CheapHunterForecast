@@ -657,7 +657,7 @@ in **Settings → Location & time**. It's saved for your first property too, and
 usual rut date, an estimate you can change in **Settings → Cameras & properties**. Each further property gets its own location when you add it. (A server set up earlier with no location uses the
 middle of your cameras' spots, set on the map or filled in from your photos' GPS tags, and that point is
 what goes to the weather service.) For the weather, the server sends Open-Meteo only this point
-rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
+rounded to about 10 km and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).
 
