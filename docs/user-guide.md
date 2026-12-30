@@ -729,7 +729,7 @@ The charts show what your cameras saw, not a forecast. Only the owner sees them.
 1. On **This week**, tap the menu (**☰**) at the top right, then **Activity charts**. On a wide screen it's the **Charts** button at the top. It's in **Settings** too.
 2. Pick the **Animal**, and a **Property** or **Camera** if you have several. Cameras that watch the same spot can be picked together.
 3. **By hour of the day**: how often each hour had one, out of the hours a camera watched. The thin line is the likely range.
-4. **Hours, week by week**: a row a week, newest on top. Darker means more of that week's hours had one.
+4. **Hours, week by week**: a row a week, newest on top. Blue means rare sightings and red means frequent sightings. Each square shows how often cameras spotted the animal during that hour, counting only days a camera was active then.
 5. **Week by week** and **Day by day** follow, then what changed at the cameras, and each camera's own numbers.
 6. Tap a bar or a square for its numbers, or use **‹ ›**. **The numbers** under a chart opens them as a table.
 
