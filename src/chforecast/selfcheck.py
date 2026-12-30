@@ -25,7 +25,7 @@ from . import clock, db, events, fcmodel as M, places, views, weather
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 9               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 10               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
                                 # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
                                 # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps;
@@ -698,6 +698,72 @@ def presence(flat, g: str, cfg: dict, cuts, min_visits: int, mode: str, cache: d
             "hourly": hourly.check(flat, g + SEEN, e["fl"])}
 
 
+def starting_model(trial):
+    base, e0 = M.DEFAULT, trial(M.DEFAULT)
+    for c in (M.RECENT, M.SIMPLE):
+        if _clearly(trial(c), e0):
+            base, e0 = c, trial(c)
+    return base, e0
+
+
+def wins_weeks(candidate, base, y):
+    return (candidate is not None and len(candidate["fl"]) == len(base["fl"])
+            and proven(*week_cut(_errs(candidate, base, y)), len(base["fl"])))
+
+
+def select_model(flat, g, dated, trial, base, e0, previous=None):
+    """Use the same selection rules for a live check and for each historical cutoff."""
+    y = flat[4][g]
+    if previous:
+        facs, cfg = previous["factors"], previous["config"]
+    else:
+        facs, cfg = factors(flat, g, base, e0, trial, dated)
+    cfg = {k: v for k, v in cfg.items() if k != "before"}
+    best = trial(cfg)
+    if cfg != base and not (_clearly(best, e0) and wins_weeks(best, e0, y)):
+        cfg, best = base, e0
+    changed = max((t for p in flat[5].values() for t, _ in p.changes if t <= flat[0][-1]), default=None)
+    adapted = None
+    if changed is not None:
+        c = dict(cfg, before=M.BEFORE_CHANGE)
+        e = trial(c)
+        if wins_weeks(e, best, y):
+            cfg, best = c, e
+            adapted = {"text": f"Hours from before the change on {changed:%b} {changed.day} count {round(100 * M.BEFORE_CHANGE)}%: past weeks came out closer that way."}
+    drift = drift_check(best["fl"], y)
+    mode = CAL_MODE
+    e = trial(cfg, "recent+" + CAL_MODE)
+    if _clearly(e, best) or (drift["state"] == "drifting" and e["hourly"]["brier"] <= best["hourly"]["brier"]):
+        mode = "recent+" + CAL_MODE
+        text = "The percentages lean on the latest weeks: past weeks came out closer that way."
+        adapted = {"text": f"{adapted['text']} {text}" if adapted else text}
+    return facs, cfg, mode, adapted, drift
+
+
+def replay_selection(flat, g, dated, trial):
+    """Reuse walk-forward fits, exposing only earlier weeks and observations to the selector."""
+    picked = []
+    for i, fold in enumerate(trial(M.DEFAULT)["fl"]):
+        if i < 2:
+            picked.append(fold)
+            continue
+        end = int(fold["te"][0])
+        y = flat[4][g][:end]
+        past = (*[v[:end] for v in flat[:4]], {g: y}, flat[5])
+
+        def earlier(cfg, mode=CAL_MODE, i=i, y=y):
+            fl = trial(cfg, mode)["fl"][:i]
+            pc = np.concatenate([f["pc"] for f in fl])
+            yy = np.concatenate([y[f["te"]] for f in fl])
+            base = np.concatenate([np.full(len(f["te"]), f["base"]) for f in fl])
+            return {"fl": fl, "hourly": scores(pc, yy, base)}
+
+        base, e0 = starting_model(earlier)
+        _, cfg, mode, _, _ = select_model(past, g, dated, earlier, base, e0)
+        picked.append(trial(cfg, mode)["fl"][i])
+    return honest([{"fl": picked}], flat[4][g])
+
+
 def run(con, s) -> dict:
     """Run the check on every camera's photos and return the model to save (save() writes it)."""
     from . import forecast       # group_defs, MIN_VISITS (forecast imports this module)
@@ -738,54 +804,23 @@ def run(con, s) -> dict:
             continue
         res: dict = {}
 
-        def try_one(c, g=g, res=res):
-            k = M.config_key(c)
+        def try_one(c, mode=CAL_MODE, g=g, res=res):
+            k = M.config_key(c) + ("" if mode == CAL_MODE else "|" + mode)
             if k not in res:
-                res[k] = (c, evaluate(flat, g, c, cuts, forecast.MIN_VISITS, cal_mode=CAL_MODE, full=False, cache=cache))
+                res[k] = (c, evaluate(flat, g, c, cuts, forecast.MIN_VISITS, cal_mode=mode, full=False, cache=cache))
             return res[k][1]
-        # first how fast old weeks fade, and whether the plain version (clock and light) does as well
-        base, e0 = M.DEFAULT, try_one(M.DEFAULT)
-        if e0 is None:
+
+        if try_one(M.DEFAULT) is None:
             continue
-        for c in (M.RECENT, M.SIMPLE):
-            if _clearly(try_one(c), e0):
-                base, e0 = c, try_one(c)
+        base, e0 = starting_model(try_one)
         was = old.get("groups", {}).get(g) or {}
         fresh = was.get("factors") and was.get("setup") == out["setup"] and was.get("base") == M.config_key(base) and _days(was.get("factors_on"), s) < FACTOR_DAYS
-        if fresh:              # each factor by itself is most of the work: once a week, or after a change of the setup
-            facs, best_c, facs_on = was["factors"], was["config"], was["factors_on"]
-        else:
-            facs, best_c = factors(flat, g, base, e0, try_one, dated)
-            facs_on = clock.now(s.zone).date().isoformat()
-            # the ones that helped alone, together: only if together they do too
-            if best_c != base and not _clearly(try_one(best_c), e0):
-                best_c = base
-        tested = [c for c in ([M.DEFAULT, M.RECENT, M.SIMPLE] + [M.toggled(base, k) for k in M.FACTORS]) if (res.get(M.config_key(c)) or (0, None))[1]]
-        # after a change at the cameras (or a feeder), the hours before it may say less: tried like everything else
-        changed = max((t for p in props for t, _ in p.changes if flat[0] and t <= flat[0][-1]), default=None)
-        plain = {k: v for k, v in best_c.items() if k != "before"}
-        best_c, best_e = plain, try_one(plain)
-        adapted = None
-        if changed is not None:
-            c = dict(plain, before=M.BEFORE_CHANGE)
-            e = try_one(c)
-            if e is not None and proven(*week_cut(_errs(e, best_e, flat[4][g])), len(e["fl"])):          # the same test as a factor's
-                best_c, best_e = c, e
-                adapted = {"text": f"Hours from before the change on {changed:%b} {changed.day} count {round(100 * M.BEFORE_CHANGE)}%: past weeks came out closer that way."}
-        drift = drift_check(best_e["fl"], flat[4][g])
-        # the percentages lean on the latest weeks more, where that came closer (or the forecast has drifted and it's no worse)
-        mode = CAL_MODE
-        e = evaluate(flat, g, best_c, cuts, forecast.MIN_VISITS, cal_mode="recent+" + CAL_MODE, full=False, cache=cache)
-        if _clearly(e, best_e) or (drift["state"] == "drifting" and e["hourly"]["brier"] <= best_e["hourly"]["brier"]):
-            mode = "recent+" + CAL_MODE
-            text = "The percentages lean on the latest weeks: past weeks came out closer that way."
-            adapted = {"text": f"{adapted['text']} {text}" if adapted else text}
+        facs_on = was["factors_on"] if fresh else clock.now(s.zone).date().isoformat()
+        facs, best_c, mode, adapted, drift = select_model(flat, g, dated, try_one, base, e0, was if fresh else None)
         best_e = evaluate(flat, g, best_c, cuts, forecast.MIN_VISITS, cal_mode=mode, cache=cache)
         for x in facs:
             x["in_use"] = M.has_factor(best_c, x["key"])
-        # the best of several versions looks a little better than it is, on the weeks it was picked on: this one is measured on
-        # weeks that had no say in the picking. The kept versions together aren't in it, as that choice saw every week
-        fair = was["honest"] if fresh else honest([try_one(c) for c in {M.config_key(c): c for c in tested}.values()], flat[4][g])
+        fair = was["honest"] if fresh else replay_selection(flat, g, dated, try_one)
         raw, yy = best_e["raw_p"], best_e["y"]
         enough = len(yy) >= MIN_CAL_HOURS and yy.sum() >= MIN_CAL_VISITS and best_e["folds"] >= MIN_CAL_FOLDS
         cal = fold_platt([f["p"] for f in best_e["fl"]], [flat[4][g][f["te"]] for f in best_e["fl"]], mode) if enough else None

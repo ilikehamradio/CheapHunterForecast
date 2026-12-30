@@ -641,7 +641,7 @@ property only). Then each factor is put in by itself (or taken out, if it's in),
 
 - **It helps** when the error (Brier score) is at least 0.5% lower with it, in more than half of the weeks, and still lower at the low end when whole weeks
   are drawn again 1,000 times (the 10th percentile). Then it's put in. One that's in goes only when leaving it out passes the same test.
-- The ones that helped are then used together, only if together they beat the start too.
+- The ones that helped are then used together, only if together they pass the same weekly tests and do not increase log loss.
 - An animal with under 30 visits, or a factor that never changed while the cameras ran, isn't tried ("no data").
 - The factors are tried again once a week and after any change of the setup; on the other days the picked version is checked as it is.
 
@@ -653,9 +653,9 @@ one week aren't separate evidence. A range that reaches below 0 means "maybe no 
 
 **Checked against what was said.** The replay predicts days that are already known. From this version on, each evening's last forecast for the next day is kept
 in the database (table `issued`, 400 days, on your server only), and once a camera has watched that day it's scored. That's the honest record: nothing about it can be
-changed afterwards. It's shown as a score from 7 days on.
+changed afterwards. It's shown as a score from 7 distinct calendar days on, counting each date once across properties.
 
-**Bucks and does.** Unless your own trained sorter was tested on at least 6 bucks and does it hadn't seen and got 70% or more right, no % is shown for
+**Bucks and does.** Unless your own trained sorter was tested on at least 10 unseen bucks and 10 unseen does and got at least 70% right in each group, no % is shown for
 bucks or does alone: a well-made number about the wrong animal is still wrong. **Any deer** isn't affected.
 
 ### When something changes
@@ -691,7 +691,7 @@ hours. The best sits ask about visits. The hour-by-hour card asks whether one wa
   `logit p ± 1.28σ` (8 times out of 10), never narrower than the few hours the number rests on allow. The check then counts how often a later week was no further
   off than the range drawn from the weeks before it, plus luck: 35 of 42 times (83%) on a real season. With under 4 checked weeks only the second part is known.
 - **Usual** is the whole season's share for that hour, to compare with.
-- **Confidence**: *good* when it clearly beat the season's average (the fair skill's range is above 0) and the ranges held 3 times in 4; *limited* with under 4
+- **Confidence**: *good* when it clearly beat the season's average (the selected source’s range for presence skill is above 0) and the ranges held 3 times in 4; *limited* with under 4
   checked weeks, under 28 days of history, a change in the last 14 days, drift, or nothing watched for a week; else *fair*. The reasons are listed.
 
 The result is stored in the database (`meta`, key `forecast_model`), and the API's forecast says per animal which
@@ -765,7 +765,7 @@ sits that's within chance (both are noisy), and the best fifth of all sits and t
 | Wind | +2.1% | 3 of 11 | no |
 
 (Time since people is in the usual setup: its row is the error with it against without it.) With the rut's curve and pressure the skill went from +4.4% to +8.4%, on
-the same weeks that picked them. The fair skill, picking included, is +4.0%, with a range from −6.4% to +15.8%: better than the season's average, probably, but one
+the same weeks that picked them. The earlier replay, before model version 10, estimated +4.0%, with a range from −6.4% to +15.8%: better than the season's average, probably, but one
 season can't prove it. With 17 things tried, one or two pass by luck: that's why the fair number is the one the accuracy screen goes by.
 
 **A model for 2-hour sits of its own?** Tried on the same weeks (358 sits): trained on the sits themselves instead of linking two hours. With the version in use its error was 2.7%

@@ -275,7 +275,7 @@ def test_a_lucky_version_doesnt_flatter_itself():
 
 
 # ------------------------------------------------------------------ bucks and does the sorter can't tell apart
-@pytest.mark.parametrize("right,tested,hides", [(2, 8, True), (7, 8, False), (3, 3, True)])
+@pytest.mark.parametrize("right,tested,hides", [(6, 10, True), (7, 10, False), (9, 9, True)])
 def test_no_percentage_for_bucks_when_the_sorter_mixes_them_up(demo, tmp_path, right, tested, hides):  # noqa: F811
     con, s = _demo(demo, tmp_path)
     m = selfcheck.load(con)
@@ -284,11 +284,11 @@ def test_no_percentage_for_bucks_when_the_sorter_mixes_them_up(demo, tmp_path, r
         if g in m["groups"]:
             m["groups"][g].update(show_pct=True, cal={"a": 0.0, "b": 1.0})
     selfcheck.save(con, m)
-    (tmp_path / "trained_classifier.json").write_text(json.dumps({"estimate": {"trained": {"buck_doe_tested": tested, "buck_doe_right": right}}}))
+    (tmp_path / "trained_classifier.json").write_text(json.dumps({"estimate": {"trained": {"by_sex": {"buck": {"tested": 30, "right": 30}, "doe": {"tested": tested, "right": right}}}}}))
     a = forecast.build(con, s)["animals"]
     assert a["deer_all"]["show_pct"] and a["doe"]["show_pct"] is not hides
     if hides:
-        assert a["doe"]["pct_reason"] == "not_reliable" and (f"{right} of {tested}" if tested > 5 else "tested here") in a["doe"]["pct_note"]
+        assert a["doe"]["pct_reason"] == "not_reliable" and (f"{right} of {tested}" if tested >= 10 else "10 bucks") in a["doe"]["pct_note"]
         assert a["doe"]["day_chance"] == {"daylight": None, "all_day": None} and a["doe"]["day_note"] == a["doe"]["pct_note"] and a["deer_all"]["day_chance"]["all_day"]
         guest = forecast.for_guest(forecast.build(con, s))["animals"]["doe"]
         assert "Teach" not in guest["pct_note"] + guest["day_note"]

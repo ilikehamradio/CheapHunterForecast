@@ -227,6 +227,9 @@ def evaluate(X, labels, groups, base, C: float = C, unlabelled: np.ndarray | Non
         ok = [correct(p, lab) for p, lab in zip(pred, vl)]
         sex = [(p, lab) for p, lab in zip(pred, vl) if lab in ("buck", "doe")]
         out[name] = {"right": int(sum(ok)), "accuracy": round(float(np.mean(ok)), 3),
+                     "by_sex": {label: {"tested": sum(lab == label for _, lab in sex),
+                                        "right": sum(p == lab == label for p, lab in sex)}
+                                for label in ("buck", "doe")},
                      "buck_doe_tested": len(sex),
                      "buck_doe_right": sum(p == lab for p, lab in sex)}
     return out

@@ -84,6 +84,10 @@ def test_evaluate_holds_out_whole_groups():
     ev = training.evaluate(X, y, groups, base)
     assert ev["tested"] == int(val.sum()) and ev["trained"]["accuracy"] > 0.9
     assert ev["trained"]["buck_doe_tested"] == ev["tested"]
+    counts = ev["trained"]["by_sex"]
+    for label in ("buck", "doe"):
+        assert counts[label]["tested"] == sum(v and lab == label for v, lab in zip(val, y))
+    assert sum(x["right"] for x in counts.values()) == ev["trained"]["buck_doe_right"]
 
 
 def test_save_and_load_correction(tmp_path):

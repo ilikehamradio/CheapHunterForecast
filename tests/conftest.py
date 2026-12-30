@@ -121,7 +121,7 @@ class FakeClassifier:
 
 def sorter_tested(d, right: int = 9, tested: int = 10) -> None:
     """The data folder of an owner whose own trained sorter was tested on bucks and does (forecast.mixes_up_bucks)."""
-    (d / "trained_classifier.json").write_text(json.dumps({"estimate": {"trained": {"buck_doe_tested": tested, "buck_doe_right": right}}}))
+    (d / "trained_classifier.json").write_text(json.dumps({"estimate": {"trained": {"by_sex": {k: {"tested": tested, "right": right} for k in ("buck", "doe")}}}}))
 
 
 @pytest.fixture

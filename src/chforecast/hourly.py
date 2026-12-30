@@ -77,6 +77,7 @@ def check(flat, g: str, fl) -> dict | None:
     from . import selfcheck
     T, P, _R, _S, Y, _PR = flat
     y, pid, at = Y[g], np.array(P), np.array(T, dtype="datetime64[s]")
+    history = []
     err, got, held = [], {"model": [], "history": []}, {"model": [0, 0], "history": [0, 0]}
     for f in fl:
         te, old = f["te"], at < np.datetime64(f["cut"], "s")
@@ -85,6 +86,7 @@ def check(flat, g: str, fl) -> dict | None:
             k = np.flatnonzero(old & (pid == q))
             hist[pid[te] == q] = by_clock([T[i] for i in k], y[k], f["cut"])[0][[T[i].hour for i in te[pid[te] == q]]]
         yt, hr = y[te], np.array([T[i].hour for i in te])
+        history.append(dict(f, pc=hist))
         err.append((np.sum((f["pc"] - yt) ** 2), np.sum((hist - yt) ** 2)))
         for way, p in (("model", f["pc"]), ("history", hist)):
             sd = between(got[way])
@@ -100,7 +102,8 @@ def check(flat, g: str, fl) -> dict | None:
     way = "model" if less >= selfcheck.MARGIN and low > 0 else "history"
     sd, n = between(got[way]), sum(len(f["te"]) for f in fl)
     a, b = np.array(err).sum(0) / n
-    return {"source": way, "sd": None if sd is None else round(sd, 4), "held": held[way][0], "of": held[way][1], "weeks": len(fl),
+    return {"skill": selfcheck.honest([{"fl": fl if way == "model" else history}], y),
+            "source": way, "sd": None if sd is None else round(sd, 4), "held": held[way][0], "of": held[way][1], "weeks": len(fl),
             "model_brier": round(float(a), 5), "history_brier": round(float(b), 5), "better_weeks": better}
 
 
@@ -140,7 +143,9 @@ def confidence(gm: dict, h: dict, changed: bool, stale_days: float, pending: boo
     """How much to trust the hours, in a word, and why. gm: the animal's check (selfcheck); changed: something changed what the
     cameras see lately; stale_days: days since the last hour watched."""
     why = []
-    weeks, skill = gm.get("weeks") or 0, (gm.get("honest") or {})
+    check = gm.get("hourly") or {}
+    skill = (check.get("skill") or {}) if check.get("source") == h["source"] else {}
+    weeks = skill.get("weeks", 0)
     if changed:
         why.append("Something changed at your cameras in the last 2 weeks.")
     if (gm.get("drift") or {}).get("state") == "drifting":
@@ -157,9 +162,9 @@ def confidence(gm: dict, h: dict, changed: bool, stale_days: float, pending: boo
         return LIMITED, why
     held = h.get("held")
     if skill.get("low") is not None and skill["low"] > 0 and held and held["held"] >= 0.75 * held["of"]:
-        return GOOD, [f"It beat the season’s average on {weeks} past weeks, and they landed in the range {held['held']} of {held['of']} times."]
+        return GOOD, [f"It beat the season’s average over {weeks} past weeks. Four-hour blocks landed in the range {held['held']} of {held['of']} times."]
     if skill.get("low") is None or skill["low"] <= 0:
         why.append(f"Over {weeks} past weeks it wasn’t clearly better than the season’s average.")
     if held and held["held"] < 0.75 * held["of"]:
-        why.append(f"Past weeks landed in the range only {held['held']} of {held['of']} times.")
+        why.append(f"Four-hour blocks landed in the range only {held['held']} of {held['of']} times.")
     return FAIR, why or [f"Checked on {weeks} past weeks."]

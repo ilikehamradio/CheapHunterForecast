@@ -681,11 +681,11 @@ def day_odds(b, h: odds.History, local: datetime, g: str, name: str) -> dict:
     return odds.build(h, b.pl, b.fc, local, g, name, b.moon_of)
 
 
-MIX_TESTED, MIX_RIGHT = 6, 0.7      # bucks and does the sorter was tested on, and the share it must get right
-MIXED_NOTE = ("No % for bucks or does alone: tested on your own labels, the photo sorter got {right} of {tested} of them right. Label more in "
-              "Teach, or go by Any deer.")
-UNTESTED_NOTE = ("No % for bucks or does alone yet: how well the photo sorter tells them apart hasn’t been tested here. Label some in Teach, or go by "
-                 "Any deer.")
+MIX_TESTED, MIX_RIGHT = 10, 0.7
+MIXED_NOTE = ("No % for bucks or does alone. The sorter got {right} of {tested} {label} right. "
+              "Label more in Teach, or go by Any deer.")
+UNTESTED_NOTE = ("No % for bucks or does alone yet. The sorter needs at least 10 bucks and 10 does "
+                 "in its test. Label more and retrain in Teach, or go by Any deer.")
 GUEST_MIXED = "No % for bucks or does alone: the photo sorter isn’t known to tell them apart well enough here. Go by Any deer."
 
 
@@ -695,12 +695,17 @@ def mixes_up_bucks(s) -> str | None:
     only as good as what was called one."""
     try:
         t = json.loads((s.data_dir / training.TRAINED_FILE).read_text())["estimate"]["trained"]
-        n, ok = int(t["buck_doe_tested"]), int(t["buck_doe_right"])
+        counts = [t["by_sex"][key] for key in ("buck", "doe")]
+        for row in counts:
+            n, ok = row["tested"], row["right"]
+            if type(n) is not int or type(ok) is not int or n < MIX_TESTED or not 0 <= ok <= n:
+                return UNTESTED_NOTE
     except (OSError, ValueError, KeyError, TypeError):
-        n = ok = 0
-    if n < MIX_TESTED:
         return UNTESTED_NOTE
-    return MIXED_NOTE.format(right=ok, tested=n) if ok < MIX_RIGHT * n else None
+    for label, row in zip(("bucks", "does"), counts):
+        if row["right"] < MIX_RIGHT * row["tested"]:
+            return MIXED_NOTE.format(label=label, **row)
+    return None
 
 
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:

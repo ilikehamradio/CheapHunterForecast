@@ -55,7 +55,7 @@ def score(con, blocks, groups: dict, starts_of, days_of) -> dict:
         mine = [(t, p) for t, p in at if t in lit[pid]]
         if not mine:
             continue
-        x["days"].add((pid, r["date"]))
+        x["days"].add(d)
         x["p"] += [p for _, p in mine]
         x["y"] += [float(t in on) for t, _ in mine]
         week = x["weeks"].setdefault((d - timedelta(days=d.weekday())).isoformat(), [0.0, 0.0, 0])

@@ -24,10 +24,10 @@ These are the judgment calls most worth checking.
 | # | Decision | Why | What would change it |
 |---|---|---|---|
 | D1 | A factor is adopted only if its error is at least 0.5% lower, in more than half of the weeks, and still lower at the 10th percentile when whole weeks are resampled | The roadmap says "evaluate individually before incorporating" but gives no threshold. One season has about 11 weeks, so a 95% bar would reject everything, and no bar would adopt noise | With several seasons, raise it to 95% |
-| D2 | 17 factors are tried, so one or two will pass by luck | The reported skill is therefore **not** the picked version's own. It's a nested one: each week is predicted by the version that was best on the weeks before it, always starting from the default | See "Selection and evaluation" for the two leaks this still has |
+| D2 | 17 factors are tried, so one or two will pass by luck | The reported skill is therefore **not** the picked version's own. It's a nested one: each week is predicted by the version that was best on the weeks before it, always starting from the default | See "Selection and evaluation" for how the choice is replayed |
 | D3 | Temperature was taken out of the default model | It was there already, but the roadmap treats all weather as unproven until tested by itself. Measured alone it changed the error by −0.1% (7 of 11 weeks): no clear help | It comes back on any server where it passes D1 |
 | D4 | The moon's position was taken out of the default model | "Include lunar variables only when they improve validated performance." Measured: +0.3% error, better in 4 of 11 weeks. Phase: +1.3%, 3 of 11. The times stay on the screens | Same as D3 |
-| D5 | Bucks or does alone get no % until the photo sorter has been tested on at least 6 of them it hadn't seen and got 70% right | "Only when sufficient classification accuracy … exist." Not tested is not sufficient. Before, only a failed test hid them. Any deer isn't affected, and the plain counts stay | 6 and 70% are thresholds chosen here; the roadmap gives none |
+| D5 | Bucks or does alone get no % until the photo sorter has been tested on at least 10 unseen examples of each and got 70% right in each group | "Only when sufficient classification accuracy … exist." Not tested is not sufficient. Before, only a failed test hid them. Any deer isn't affected, and the plain counts stay | 10 per group and 70% are thresholds chosen here; the roadmap gives none |
 | D6 | The hourly chance falls back to plain history when the model isn't clearly better | "Automatically fall back to simpler models when they perform better", applied to the hourly card too. The card says which one it is | — |
 | D7 | Visit gaps are measured in UTC, but a row in the model is still one local clock hour | The forecast is about the hour of the day. The cost: on the night the clocks go back, the repeated hour is one row with both passes in it (1 hour a year) | Splitting it needs hour keys in UTC everywhere |
 | D8 | Not built: gradient boosting | The roadmap keeps logistic regression as the primary model and puts complex ones last, "when sufficient evidence accumulates" | More seasons |
@@ -41,13 +41,18 @@ used together only if together they also beat the start, and the result is calib
 - *Calibration*: for each replayed week, fitted on the weeks before it only.
 - *Evaluation*: `honest()` in `selfcheck.py`, the nested score described in D2, with a 95% range from resampling whole weeks. A % is shown only if this is above 0 too.
 
-**The leaks left in it, stated plainly.**
+**Review update, model version 10.** Starting with the third checked week, the replay chooses the starting model,
+individual and combined factors, weighting after camera changes, and calibration using earlier weeks only. It reuses
+each candidate’s walk-forward predictions. The combined factors also have to pass D1 together. The first two weeks use
+the default. Recorded weather can still make a replay optimistic when archived forecasts are missing.
 
-1. The factors are tried on top of the start that did best over *all* weeks. The nested score begins from the default, but its candidates include
-   versions built on that start. A fully nested version would redo the choice of start for every week, at about 11 times the work.
-2. The version that combines several factors isn't in the nested score, because which factors it combines was decided on every week. So the nested score is about the
-   procedure with one factor at most, not the exact version in use.
-3. The choice between two calibrations (all weeks alike, or the latest ones leaning in) is made on the same weeks too. It's one choice between two, behind the 0.5% margin.
+The hourly confidence label now uses the selected source’s errors for presence, including when that source is plain
+history. The seven-day minimum for issued scores counts distinct calendar dates across properties. Older classifier
+reports need retraining before separate buck and doe percentages return because their pooled counts cannot establish
+accuracy for each group. These thresholds are minimum safeguards, not a guarantee of accuracy.
+
+The measurements below predate this review. The original replay chose its starting model across all weeks and did
+not replay the full combination or calibration choice. The new procedure has not been measured on that season.
 
 **Measured, any deer:**
 
@@ -185,7 +190,7 @@ The screens are the app's own and the server shows the same ones, so everything 
 
 - **Tests:** both repos' whole suites. The server's also run on the made-up demo season at 8 dates, among them both clock changes, the new year and a leap day.
 - **The app's commit:** the shared screens are CheapHunter `e3f3567159b1`, which the Dockerfile's `APP_COMMIT` names. Its suite: 3,744 tests passed, 6 skipped.
-- **The image:** built from the Dockerfile, with the app fetched from GitHub as for a release, and run with no network at all: a fresh start, and an upgrade of a database made by the released version (0.1.57) from the 19,066-photo
+- **The image:** built from the Dockerfile, with the app fetched from GitHub as for a release, and run with no network at all: a fresh start, and an upgrade of a database made by the version released before the roadmap changes (commit `a683b68`) from the 19,066-photo
   history. Every photo, detection, visit and camera was kept, the database's integrity check passed, and the released version could still open the upgraded file. The first check
   of the forecast was done in well under a minute, and the server used about 195 MB of memory.
 - **The screens:** the server's real pages with demo data, at 360, 390, 1024, 1280, 1440 and 1920 pixels wide, the new screens in light and dark.

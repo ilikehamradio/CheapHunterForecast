@@ -228,10 +228,10 @@ def test_the_hours_card_from_history_and_too_little_of_it():
 
 
 def test_confidence_is_limited_after_a_change_and_good_only_when_earned():
-    h = {"usual_days": 60, "held": {"held": 40, "of": 48}}
-    gm = {"weeks": 8, "honest": {"low": 0.02}, "drift": {"state": "steady"}}
+    h = {"source": "history", "usual_days": 60, "held": {"held": 40, "of": 48}}
+    gm = {"hourly": {"source": "history", "skill": {"weeks": 8, "low": 0.02}}, "honest": {"low": 0.02}, "drift": {"state": "steady"}}
     assert hourly.confidence(gm, h, False, 0.5, False)[0] == "good" and hourly.confidence(gm, h, True, 0.5, False)[0] == "limited"
-    assert hourly.confidence({**gm, "honest": {"low": -0.02}}, h, False, 0.5, False)[0] == "fair"
+    assert hourly.confidence({**gm, "hourly": {"source": "history", "skill": {"weeks": 8, "low": -0.02}}}, h, False, 0.5, False)[0] == "fair"
     for bad in (({}, h, False, 0.5, False), (gm, {**h, "usual_days": 9}, False, 0.5, False), (gm, h, False, 9, False), (gm, h, False, 0.5, True),
                 ({**gm, "drift": {"state": "drifting", "text": "Fewer came."}}, h, False, 0.5, False)):
         level, why = hourly.confidence(*bad)
@@ -446,3 +446,35 @@ def test_the_feeders_times_and_a_camera_moved_on_the_map_run_the_check_again(tmp
         con.execute(q)
         marks.append(selfcheck.setup_mark(con, s))
     assert len(set(marks)) == 3 and selfcheck.setup_mark(con, s) == marks[-1]
+
+
+def test_seven_properties_on_one_date_do_not_unlock_a_week_of_scores():
+    blocks = [SimpleNamespace(pl=SimpleNamespace(property_id=i), act=[START], shoot=[True], until=None) for i in range(7)]
+    rows = [dict(property_id=i, animal="deer", date=START.date().isoformat(), hours="[[0,0.3]]", day_pct=None) for i in range(7)]
+    result = issued.score(SimpleNamespace(execute=lambda sql: rows), blocks, {"deer": ("", [])},
+                          lambda *_: set(), lambda *_: {})["deer"]
+    assert result["hours"] == 7 and result["days"] == 1 and not result["enough"]
+
+
+def test_combination_needs_more_than_one_big_win():
+    y = np.zeros(10)
+    def trial(pred):
+        return {"fl": [{"te": [i], "pc": np.array([v])} for i, v in enumerate(pred)]}
+    base = trial([.5] * 10)
+    assert not selfcheck.wins_weeks(trial([.01] * 4 + [.51] * 6), base, y)
+    assert selfcheck.wins_weeks(trial([.45] * 10), base, y)
+
+
+def test_selection_only_sees_completed_weeks(monkeypatch):
+    y = np.array([0., 1.] * 5)
+    flat = (list(range(10)), [1]*10, [{}]*10, [True]*10, {"g": y}, {})
+    def trial(cfg, mode=selfcheck.CAL_MODE):
+        return {"fl": [{"pc": np.array([.4, .6]), "te": np.array([i, i+1]), "base": .5} for i in range(0, 10, 2)]}
+    ends = []
+    def choose(past, g, dated, earlier, base, e0):
+        ends.append(len(past[4][g]))
+        assert len(past[2]) == ends[-1] == 2 * len(earlier(M.RECENT)["fl"])
+        return [], base, selfcheck.CAL_MODE, None, None
+    monkeypatch.setattr(selfcheck, "select_model", choose)
+    assert selfcheck.replay_selection(flat, "g", False, trial)["weeks"] == 5
+    assert ends == [4, 6, 8]
