@@ -264,3 +264,35 @@ def test_release_without_node_is_fine_when_no_how_to_changes(docs_repo):
     r = release_env(docs_repo, current_version(), CHF_RELEASE_NODE="/nonexistent/node")
     assert r.returncode == 0, r.stderr
     assert "Rebuilding" not in r.stdout
+
+
+def test_auto_patch_pushes_once_and_dispatches_tag(repo, tmp_path):
+    git(repo, "branch", "-m", "master")
+    origin = tmp_path / "origin.git"
+    git(repo, "init", "--bare", str(origin))
+    git(repo, "remote", "add", "origin", str(origin))
+    for name, body in [("node", "exit 0"), ("gh", 'echo "$@" >> "$DISPATCH"')]:
+        command = tmp_path / name
+        command.write_text("#!/bin/sh\n" + body + "\n")
+        command.chmod(0o755)
+    log = tmp_path / "calls"
+
+    def run(sha):
+        subprocess.run(["bash", str(ROOT / "tools/auto_patch.sh")], cwd=repo, check=True,
+                       env={**git_env(), "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                            "DISPATCH": str(log), "GITHUB_SHA": sha})
+
+    before = git(repo, "rev-parse", "HEAD")
+    prefix, patch = current_version().split("-")[0].rsplit(".", 1)
+    if "-" in current_version():
+        run(before)
+        assert not log.exists()
+        return
+    tag = f"v{prefix}.{int(patch) + 1}"
+    run(before)
+    after = git(repo, "rev-parse", "HEAD")
+    assert before != after
+    assert git(origin, "rev-parse", "master") == git(origin, "rev-parse", tag + "^{commit}") == after
+    run(before)
+    run(after)
+    assert log.read_text().splitlines() == [f"workflow run image.yml --ref {tag}"]

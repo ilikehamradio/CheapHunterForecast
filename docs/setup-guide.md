@@ -1758,6 +1758,13 @@ in `docker-compose.yml` and `CHF_VERSION` in `deploy/install.sh`. `tools/release
 older" notes keep theirs), and `tests/test_doc_versions.py` fails if a doc names any other version. Examples that
 aren't about a real release use `X.Y.Z`.
 
+On public master pushes, `.github/workflows/master.yml` runs both CI suites. If the tested commit is still
+at the tip and untagged, it increments the stable patch version, pushes the release commit and tag together,
+and starts the image workflow on that tag. Pull master before your next change. If dispatch fails after the
+push, run the image workflow from the existing tag in GitHub Actions.
+
+For manual major, minor or pre-release versions, follow these steps.
+
 1. On an up-to-date, clean `master`, with the changes for the release merged:
 
    ```sh
