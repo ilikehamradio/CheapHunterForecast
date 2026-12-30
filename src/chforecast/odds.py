@@ -109,7 +109,8 @@ class History:
 def outside(hits: int, days: int) -> tuple[int, int]:
     """low, high in whole percent: what luck alone can make of a count this small, 8 times out of 10."""
     a, b = hits + HALF, days - hits + HALF
-    w = np.exp((a - 1) * np.log(GRID) + (b - 1) * np.log(1 - GRID)).cumsum()
+    w = (a - 1) * np.log(GRID) + (b - 1) * np.log(1 - GRID)
+    w = np.exp(w - w.max()).cumsum()               # less its top: thousands of days would round to 0 everywhere
     low, high = (round(100 * float(x)) for x in np.interp(RANGE, w / w[-1], GRID + 0.0005))
     pct = share(hits, days)
     return max(1, min(low, pct)), min(99, max(high, pct))

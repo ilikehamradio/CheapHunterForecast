@@ -87,6 +87,11 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   originals or share clean copies without GPS or other hidden details
   ([how](docs/howto/look-through-all-your-photos.md)). For you, and a property owner's **Privileged** key if you allow it. Some states limit sharing trail-camera photos for
   hunting: check your state's regulations.
+- **Chance for a day**, with an honest range, next to what was really counted, and **Cameras and accuracy:** when each camera ran, the hours that
+  don't count, and how the forecast did against plain guesses and against what it said the day before
+  ([how](docs/howto/check-cameras-and-accuracy.md)).
+- **Hour by hour**, the chance of one on camera in each hour with its likely range, and **Activity charts** of when they came, by hour, week and day
+  ([how](docs/howto/see-activity-charts.md)). What was decided for all of this, why, and what changes when you upgrade: [docs/roadmap-decisions.md](docs/roadmap-decisions.md).
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
   only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only
@@ -501,6 +506,10 @@ chforecast recount [--no-requeue]
 - Photos, detections, visits, settings, and the labels and fixes you make (Teach, Wrong animal?, with what it learns from them) stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project. ONNX Runtime, which runs the animal models, has built-in usage
   telemetry to Microsoft; the server always turns it off (`ORT_DISABLE_TELEMETRY=1`).
+- The server keeps each evening's forecast for the next day, and the weather forecast it had, for 400 days, to check them later. They stay in your database. **Download the history**
+  (Settings → Backup & restore, admin only) makes a file with the forecast's numbers, the times of your photos and visits among them, but no names, notes,
+  locations, photos, file names or keys. It goes to your browser only; who gets it after that is up to you. Some states limit sharing
+  trail-camera data for hunting: check your state's regulations.
 - The server contacts only what its features need: your photo storages (one or several, read at the same time: your folder, or your own server or storage:
   a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
   read-only sign-in, through rclone, with a login, key or sign-in you can cancel, to list and read your photos;

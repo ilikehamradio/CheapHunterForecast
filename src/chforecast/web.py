@@ -29,7 +29,7 @@ from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, clock, db, devices, fcmodel, forecast, model_download, pairing,
+from . import (__version__, access, appsignin, astro, clock, db, devices, events, fcmodel, forecast, model_download, moments, pairing,
                photocache, places, views, weather)
 from .models import DEER, LABELS, group_key, inside_crop
 from .sources import pool
@@ -101,28 +101,40 @@ def rank(r):
     return checked(r["id_source"]), round(r["confidence"], 2) >= GALLERY_MIN_PROB, r["score"]   # as sent
 
 
-def group_log(sightings, labs, gap: timedelta, when: dict | None = None) -> list[list]:
-    """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
+def in_order(rows, zone) -> list[tuple]:
+    """[(its exact moment, row)], oldest first. The moment is the stored one (moments.py) or, for a photo that has none yet (new, or its
+    time was just corrected), worked out from its local time: never one kind compared with the other."""
+    return sorted(((db.parse_ts(r["ts_utc"]) if r["ts_utc"] else moments.utc(db.parse_ts(r["ts"]), zone), r) for r in rows), key=lambda x: (x[0], x[1]["ts"]))
+
+
+def group_log(sightings, labs, gap: timedelta, when: dict | None = None, spots: dict | None = None) -> list[list]:
+    """Visits of one animal group: runs of its sightings no more than gap apart (any camera), or at another camera within the
+    walk there (fcmodel.across: the forecast counts the same way; spots: camera -> (lat, lon)).
     Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp, how many
     photos are counted in it].
     The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank).
+    sightings: rows in order, or in_order()'s (moment, row) pairs, whose gaps are measured between the exact moments.
     when: stored time -> parsed, shared by the calls for every group (each time is parsed once, not once a group)."""
     out, cur = [], None
     when = {} if when is None else when
-    for r in sightings:
+    for x in sightings:
+        u, r = x if type(x) is tuple else (None, x)
         if r["label"] not in labs:
             continue
         ts = r["ts"]
         t = when.get(ts)
         if t is None:
             t = when[ts] = db.parse_ts(ts)
-        if cur is None or t - cur["end"] > gap:
+        u = u or t
+        if cur is None or u - cur["last_at"] > gap and not any(
+                k != r["camera"] and u - at <= fcmodel.across(gap, (spots or {}).get(k), (spots or {}).get(r["camera"])) for k, at in cur["last"].items()):
             if cur:
                 out.append(cur)
-            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None, "rank": None}
+            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "last": {}, "last_at": u, "best": None, "rank": None}
         cur["end"] = t
         cur["per_photo"][r["photo_id"]] += r["count"]
         cur["cams"].add(r["camera"])
+        cur["last"][r["camera"]] = cur["last_at"] = u
         rk = rank(r)
         if cur["best"] is None or rk > cur["rank"]:
             cur["best"], cur["rank"] = r, rk
@@ -133,18 +145,20 @@ def group_log(sightings, labs, gap: timedelta, when: dict | None = None) -> list
              v["best"]["id_source"], v["best"]["temp_f"], len(v["per_photo"])] for v in out]
 
 
-def visit_card(con, ts: str, rows, gap_minutes: int) -> dict | None:
+def visit_card(con, ts: str, rows, gap_minutes: int, zone) -> dict | None:
     """The Season log visit a photo is in, as a "Wrong animal?" on its card names it: {"group", "start", "end", "cameras",
     "photos"}. rows: the photo's sightings. None: it's the only photo, or its animals have cards of their own (a doe and a
-    turkey), so there's no one visit. (A group's visits lie inside the stored ones, which are of any animal.)"""
+    turkey), so there's no one visit."""
     labels = {r["label"] for r in rows}
     if not labels or len(labels) > 1 and not labels <= set(DEER):
         return None
     group = "deer_all" if len(labels) > 1 else group_key(next(iter(labels)))
     seen = [r for r in con.execute(
-        "SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, s.score, s.id_source, p.temp_f FROM sightings s "
-        "JOIN photos p USING (photo_id) WHERE s.visit_id = ? ORDER BY s.ts", (rows[0]["visit_id"],)) if db.usable_ts(r["ts"])]
-    v = next((v for v in group_log(seen, set(DEER) if len(labels) > 1 else labels, timedelta(minutes=gap_minutes))
+        "SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, s.score, s.id_source, p.temp_f, p.ts_utc FROM sightings s "
+        "JOIN photos p USING (photo_id) JOIN cameras c ON c.camera = s.camera, (SELECT property_id, start_ts, end_ts FROM visits WHERE visit_id = ?) v "
+        "WHERE c.property_id = v.property_id AND s.ts BETWEEN strftime('%Y-%m-%dT%H:%M:%S', v.start_ts, '-3 hours') AND strftime('%Y-%m-%dT%H:%M:%S', v.end_ts, '+3 hours') "
+        "ORDER BY s.ts", (rows[0]["visit_id"],)) if db.usable_ts(r["ts"])]
+    v = next((v for v in group_log(in_order(seen, zone), set(DEER) if len(labels) > 1 else labels, timedelta(minutes=gap_minutes), spots=fcmodel.camera_spots(con))
               if v[0] <= ts <= v[1]), None)
     return {"group": group, "start": v[0], "end": v[1], "cameras": v[3].split(","), "photos": v[8]} if v and v[8] > 1 else None
 
@@ -164,6 +178,7 @@ def season(con, s, cameras=None) -> dict:
     photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel and db.usable_ts(r["ts"])]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
                                          "facing, fov, range_m, is_default FROM cameras ORDER BY name")]
+    spots = {c["camera"]: (c["lat"], c["lon"]) for c in cams if c["lat"] is not None and c["lon"] is not None}
     vs = views.summary(con)        # which cameras watch the same spot (the owner's only: share_season leaves it out)
     for c in cams:
         c["default"] = bool(c.pop("is_default"))
@@ -206,10 +221,12 @@ def season(con, s, cameras=None) -> dict:
     by_cam = defaultdict(list)
     for t, r in P:
         by_cam[r["camera"]].append(t)
-    act = sorted(set().union(*(forecast.active_hours(ts) for ts in by_cam.values())))
+    evs = events.of_cameras(con, cut)                     # hours a camera was logged as off aren't watched hours
+    ran = lambda c, ts: events.without(forecast.active_hours(ts, zone), events.outages(evs.get(c, ()), ts), ts)
+    act = sorted(set().union(*(ran(c, ts) for c, ts in by_cam.items())))
     cov = Counter(h.date() for h in act)
     if photos[-1]["ts"] > cut:
-        act = sorted(set().union(*(forecast.active_hours([t for t in ts if t.strftime(ISO) <= cut]) for ts in by_cam.values())))
+        act = sorted(set().union(*(ran(c, [t for t in ts if t.strftime(ISO) <= cut]) for c, ts in by_cam.items())))
     act = [h for h in act if h.date() >= since]           # Patterns: this season, nothing dated in the future
     season_days = {h.date() for h in act}
     hour_days = defaultdict(set)
@@ -223,7 +240,7 @@ def season(con, s, cameras=None) -> dict:
             if lastp is None or t - lastp >= timedelta(hours=1):
                 people.append(t)
             lastp = t
-    people += [t for t in (db.visit_time(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
+    people += [t for t in (db.visit_time(r[0]) for r in con.execute(events.TRIPS_SQL)
                            if r[1] in pids) if t is not None]          # a junk stored time is skipped
     base["people"] = sorted(t.strftime(ISO) for t in people)
 
@@ -244,7 +261,7 @@ def season(con, s, cameras=None) -> dict:
     ex_moon = Counter(astro.moon_bucket(d) for d in season_days)
 
     sightings = [r for r in con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, "
-                                        "s.score, s.id_source, s.light, p.temp_f FROM sightings s "
+                                        "s.score, s.id_source, s.light, p.temp_f, p.ts_utc FROM sightings s "
                                         "JOIN photos p USING (photo_id) ORDER BY s.ts")
                  if r["camera"] in sel and db.usable_ts(r["ts"])]
     present = {r["label"] for r in sightings}
@@ -254,12 +271,12 @@ def season(con, s, cameras=None) -> dict:
     # camera that watches the same spot as a camera on another property (views.py) makes copies of that property's
     # visits: in a view with both, the copies are dropped, so the spot's deer count once
     sh = views.shared(con, sel)
-    by_prop = {q: [r for r in sightings if cp[r["camera"]] == q] for q in pids}
+    by_prop = {q: in_order([r for r in sightings if cp[r["camera"]] == q], zone) for q in pids}
     # where each label's sightings are in its property's list: a group's log reads only its own labels' sightings,
     # in the same order (by position), instead of every sighting once per group
     at = {q: defaultdict(list) for q in pids}
     for q, rs in by_prop.items():
-        for i, r in enumerate(rs):
+        for i, (_, r) in enumerate(rs):
             at[q][r["label"]].append(i)
     when: dict = {}
 
@@ -269,7 +286,7 @@ def season(con, s, cameras=None) -> dict:
         return [rs[i] for i in (pos[0] if len(pos) == 1 else sorted(i for p in pos for i in p))]
 
     def log_of(labs):
-        vs = [(q, v) for q in by_prop for v in group_log(only(q, labs), labs, gap, when)]
+        vs = [(q, v) for q in by_prop for v in group_log(only(q, labs), labs, gap, when, spots)]
         if sh:
             drop = views.copies([(db.parse_ts(v[0]), db.parse_ts(v[1]), v[3].split(",")) for _, v in vs],
                                 [q for q, _ in vs], sh, gap)

@@ -12,7 +12,7 @@ import pytest
 
 from chforecast import clock, db, forecast, selfcheck
 from chforecast.config import Settings
-from tests.conftest import DEMO_NOW, DEMO_TZ
+from tests.conftest import DEMO_NOW, DEMO_TZ, sorter_tested
 
 ROOT = Path(__file__).resolve().parent.parent
 ZONE = ZoneInfo(DEMO_TZ)
@@ -60,6 +60,7 @@ def test_the_demo_holds_together_whatever_day_it_is_built_for(moment, tmp_path, 
     assert timedelta(days=58) <= now - datetime.fromisoformat(first) <= timedelta(days=61)
     assert m and m["version"] == selfcheck.MODEL_VERSION and "deer_all" in m["groups"]
     s = settings(tmp_path)
+    sorter_tested(tmp_path)
     assert not selfcheck.due(con, s=s)                                           # checked "today", by the same clock
     fc = forecast.build(con, s)
     assert not fc["location_missing"] and not fc["self_check"].get("pending")

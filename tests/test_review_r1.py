@@ -261,8 +261,8 @@ def test_junk_in_the_visit_log_doesnt_break_the_forecast(service):
                         ("2026-11-01T10:00:00+05:00", "ghost")):
             con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (99, ?, ?, 'removed')", (ts, cam))
         vkey, lp = {}, {"sd": last}
-        assert M.taken_down(con, vkey, lp) == set()
-        assert M.taken_down(con, {}, {}) == set()
+        assert M.taken_down(con, vkey, lp) == {}
+        assert M.taken_down(con, {}, {}) == {}
         selfcheck.setup_mark(con, service.settings)            # hashes whatever is there
 
 
@@ -942,8 +942,10 @@ def test_gone_note_on_old_and_odd_cases(service):
     p = types.SimpleNamespace(gone=[(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")])
     assert M.gone_note(p) == ("2 cameras’ photos stop, the first on Nov 3, and they were logged as taken down: no "
                               "card pull is waited for, and the forecast learns from the cameras running since.")
-    p.gone = [(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")]
-    assert "they were logged as taken down" in M.gone_note(p)
+    p.gone = [(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "stopped")]
+    assert "they were logged as taken down or stopped:" in M.gone_note(p)
+    p.gone = [(datetime(2026, 11, 9), "stopped")]
+    assert "it was logged as stopped:" in M.gone_note(p)
     assert M.gone_note(types.SimpleNamespace(gone=[])) is None
 
 

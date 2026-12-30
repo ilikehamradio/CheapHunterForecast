@@ -1,3 +1,4 @@
+import json
 import io
 import ipaddress
 import socket
@@ -116,6 +117,11 @@ class FakeDetector:
 class FakeClassifier:
     def classify(self, crop):
         return "doe", 0.8, "model"
+
+
+def sorter_tested(d, right: int = 9, tested: int = 10) -> None:
+    """The data folder of an owner whose own trained sorter was tested on bucks and does (forecast.mixes_up_bucks)."""
+    (d / "trained_classifier.json").write_text(json.dumps({"estimate": {"trained": {"buck_doe_tested": tested, "buck_doe_right": right}}}))
 
 
 @pytest.fixture

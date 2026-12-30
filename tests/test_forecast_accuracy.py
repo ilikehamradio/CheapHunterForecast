@@ -100,8 +100,8 @@ def test_bands_match_the_web():
 
 
 def test_the_moon_in_the_model():
-    """Where it is in the hour always counts; its phase only where the self-check finds it helps."""
-    assert "moonpos" in M.DEFAULT["feats"] and "moonpos" in M.with_season(M.DEFAULT)["feats"]
+    """Neither where it is nor its phase is in the model by itself: each only where the self-check finds it helps."""
+    assert "moonpos" not in M.DEFAULT["feats"] and {"moonpos", "moon"} <= set(M.FACTORS)
     assert "moon" not in M.DEFAULT["feats"] and M.with_phase(M.with_phase(M.DEFAULT))["feats"] == M.DEFAULT["feats"] + ["moon"]
     assert "cams" not in M.DEFAULT["feats"] and "tanom" not in M.DEFAULT["feats"]
 
@@ -209,12 +209,13 @@ def test_season_dates_are_used_only_if_they_help(demo, tmp_path):
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.run(con, _settings(tmp_path, rut_peak="11-10", season_opener="11-15"))
     assert model["season_dates"] is True
-    plain = M.config_key(M.DEFAULT)
     for g in model["groups"].values():
-        assert M.config_key(M.with_phase(M.DEFAULT)) in g["tried"] and "moonpos" in g["config"]["feats"]
-        assert M.config_key(M.with_season(M.DEFAULT)) in g["tried"] and plain in g["tried"]
-        if "rut" in g["config"]["feats"]:          # kept: it beat the setup without them by the margin
-            assert g["scores"]["brier"] < g["tried"][plain]["brier"] * (1 - selfcheck.MARGIN)
+        assert {M.config_key(M.DEFAULT), M.config_key(M.RECENT), M.config_key(M.SIMPLE), g["base"]} <= set(g["tried"])
+        assert [x["key"] for x in g["factors"]] == list(M.FACTORS)
+        for x in g["factors"]:
+            assert x["in_use"] == M.has_factor(g["config"], x["key"]) and x["verdict"] in ("helps", "no_help", "unclear", "no_data")
+        if any(f in M.DATED_FEATS for f in g["config"]["feats"]):          # kept: it beat the setup without them by the margin
+            assert g["scores"]["brier"] < g["tried"][g["base"]]["brier"] * (1 - selfcheck.MARGIN)
 
 
 # ------------------------------------------------------------------ the season-date settings (web app, API, .env)
@@ -398,12 +399,14 @@ def test_the_calibration_limit_allows_for_chance_on_a_small_test_set():
 
 def test_no_percentage_says_the_real_reason(demo, tmp_path):
     import shutil
+    from tests.conftest import sorter_tested
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
     model["groups"]["deer_all"].update(show_pct=False, range=None)   # checked, found off, no honest range
     model["groups"].pop("doe", None)                         # not checked yet: too few weeks
     selfcheck.save(con, model)
+    sorter_tested(tmp_path)
     a = forecast.build(con, _settings(tmp_path))["animals"]
     assert a["deer_all"]["pct_reason"] == "not_reliable" and a["deer_all"]["pct_note"] == forecast.PCT_NOTE_OFF
     assert a["deer_all"]["pct_note"] == "No % yet: on your photos, the forecast’s percentages were too far off."

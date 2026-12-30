@@ -16,13 +16,17 @@ import math
 import logging
 import re
 import secrets
+import shutil
 import sqlite3
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -31,7 +35,7 @@ from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, gallery_web, hashfill, odds, pages, pairing, pipeline, rut,
+from . import (API_VERSION, __version__, access, activity, admin_web, appsignin, auditfile, clock, coverage, db, devices, events, fcmodel, firstrun, forecast, gallery_web, hashfill, odds, pages, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -119,9 +123,11 @@ class Refill(Body):
     note: str = Field("", max_length=200)
     property_id: int = 1
     camera: str | None = Field(None, min_length=1, max_length=200)
-    # what was done: pulled the card, filled the feeder, checked the camera, took the camera down (removed: the
-    # forecast stops waiting for its photos, fcmodel.taken_down; needs the camera), something else; "": not said
-    kind: str = Field("", pattern="^(|card|refill|check|removed|other)$")
+    # what was done: pulled the card, filled the feeder, checked the camera, something else; "": not said. Or what
+    # happened to one camera (events.KINDS; needs the camera): removed (taken down) and off (it had stopped) end the
+    # forecast's wait for its photos and the hours it watched, installed and on start them again, moved is noted; awaiting (its card is still in it) and signal (it stopped
+    # sending) make its hours without photos unknown until newer photos come. feeder: fixed or serviced it, a trip like refill
+    kind: str = Field("", pattern="^(|card|refill|check|other|removed|installed|off|on|moved|awaiting|signal|feeder)$")
 
     _date = field_validator("ts")(real_date)
 
@@ -928,6 +934,8 @@ def create_app(service) -> FastAPI:
             if why:
                 raise HTTPException(409, why)
             c.execute("DELETE FROM refills WHERE property_id = ?", (property_id,))
+            c.execute("DELETE FROM feeder_log WHERE property_id = ?", (property_id,))
+            c.execute("DELETE FROM issued WHERE property_id = ?", (property_id,))
             c.execute("DELETE FROM feeders WHERE property_id = ?", (property_id,))
             c.execute("DELETE FROM properties WHERE property_id = ?", (property_id,))
         service.request_forecast()
@@ -1188,6 +1196,47 @@ def create_app(service) -> FastAPI:
         service.wake()
         return cam_out(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 
+    @app.get(v1 + "/coverage")
+    def get_coverage(property: int | None = Query(None, description="one property; default all"),
+                     camera: str | None = Query(None, max_length=200, description="one camera; default all"),
+                     cameras: str | None = SEL_DOC["cameras"], properties: str | None = SEL_DOC["properties"],
+                     p: access.Principal = Depends(admin)):
+        """Which hours each camera and each property was watched, the gaps and why, what the owner logged about the cameras
+        and the feeder's settings over time (coverage.py). property and camera narrow it (nothing on both, or an unknown one: an
+        empty answer); cameras and properties pick several, as for the forecast (an unknown one: 404)."""
+        c, picked = con(), pick(p, cameras, properties)
+        sel = {k for k, q in places.camera_props(c).items() if property in (None, q) and camera in (None, k) and (picked is None or k in picked)}
+        return coverage.build(c, s, sel)
+
+    @app.get(v1 + "/activity", dependencies=[Depends(admin)])
+    def get_activity(animal: str = Query("deer_all", max_length=100), property: int | None = Query(None, description="one property"),
+                     camera: str | None = Query(None, max_length=200), spot: str | None = Query(None, max_length=300)):
+        """When an animal came, from the photos: by hour, day and week, camera and spot, beside the hours a camera watched
+        (activity.py). 404 for an animal, property, camera or spot that isn't there."""
+        try:
+            return activity.build(con(), s, animal, property, camera, spot)
+        except LookupError as e:
+            raise HTTPException(404, e.args[0])
+
+    @app.get(v1 + "/forecast/check", dependencies=[Depends(admin)])
+    def forecast_check():
+        """How good the forecast is on the owner's own photos: next to plain guesses, and as it was given (forecast.check_report)."""
+        return forecast.check_report(con())
+
+    @app.get(v1 + "/admin/audit-export", dependencies=[Depends(admin)])
+    def audit_export():
+        """The history without anything private, as a small SQLite file (auditfile.py). Made on request, kept nowhere."""
+        d = Path(tempfile.mkdtemp(prefix="audit-", dir=s.data_dir))
+        drop = lambda: shutil.rmtree(d, ignore_errors=True)
+        try:
+            auditfile.write(con(), d / "a.db", s)
+        except BaseException:
+            drop()
+            raise
+        name = f"cheaphunter-forecast-history-{clock.now(s.zone):%Y-%m-%d}.db"
+        return FileResponse(d / "a.db", filename=name, media_type="application/vnd.sqlite3", background=BackgroundTask(drop),
+                            headers={"Cache-Control": "no-store"})
+
     @app.get(v1 + "/refills", dependencies=[Depends(admin)])
     def refills(property: int | None = Query(None, description="one property; default all")):
         q, args = "SELECT refill_id, property_id, ts, note, camera, kind FROM refills", ()
@@ -1198,8 +1247,8 @@ def create_app(service) -> FastAPI:
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         pid = body.property_id
-        if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
-            raise HTTPException(422, "pick the camera you took down")
+        if body.kind in events.KINDS and body.camera is None:
+            raise HTTPException(422, "pick the camera you took down" if body.kind == fcmodel.TAKEN_DOWN else "pick the camera")
         # a visit hasn't happened yet when it's dated after now (a day of slack for clocks and time zones): a
         # typo'd year would count as "people were just there" for years, and a taken-down one would end the wait
         # for that camera's card for good (never believed if it's stored anyway: fcmodel.taken_down)
@@ -1218,8 +1267,8 @@ def create_app(service) -> FastAPI:
             need_property(c, pid)
             rid = c.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
                             (pid, body.ts, body.note, body.camera, body.kind)).lastrowid
-        if body.kind == fcmodel.TAKEN_DOWN:
-            service.setup_changed()       # the forecast no longer waits for that camera: built and checked again now
+        if body.kind in events.KINDS:
+            service.setup_changed()       # the hours it watched, and whether it's waited for: built and checked again now
         else:
             service.request_forecast()
         return {"refill_id": rid, "property_id": pid, "ts": body.ts, "note": body.note, "camera": body.camera,
@@ -1230,8 +1279,8 @@ def create_app(service) -> FastAPI:
         with service.writer() as c:
             row = c.execute("SELECT kind FROM refills WHERE refill_id = ?", (refill_id,)).fetchone()
             c.execute("DELETE FROM refills WHERE refill_id = ?", (refill_id,))
-        if row and row[0] == fcmodel.TAKEN_DOWN:
-            service.setup_changed()       # that camera is waited for again
+        if row and row[0] in events.KINDS:
+            service.setup_changed()       # as if it hadn't happened
         else:
             service.request_forecast()
 
@@ -1248,11 +1297,14 @@ def create_app(service) -> FastAPI:
     def put_feeder(body: Feeder, property: int = Query(places.DEFAULT_PROPERTY)):
         with service.writer() as c:
             need_property(c, property)
+            now = db.now_local(s.zone)
+            events.log_feeder(c, property, now, before=True)          # what it was, for one set before changes were kept
             c.execute("INSERT INTO feeders (property_id, enabled, since, times, seconds) VALUES (?, ?, ?, ?, ?) "
                       "ON CONFLICT(property_id) DO UPDATE SET enabled = excluded.enabled, since = excluded.since, "
                       "times = excluded.times, seconds = excluded.seconds",
                       (property, int(body.enabled), body.since, json.dumps(body.times), body.seconds))
-        service.request_forecast()          # the forecast assumes feed is always out once a feeder is in
+            events.log_feeder(c, property, now)
+        service.setup_changed()             # the forecast assumes feed is always out once a feeder is in
         return {"property_id": property, **body.model_dump()}
 
     # ---------------------------------------------------------------- share keys (admin only)

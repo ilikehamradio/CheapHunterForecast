@@ -15,22 +15,23 @@ import hashlib
 import json
 import logging
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import clock, db, fcmodel as M, places, views, weather
+from . import clock, db, events, fcmodel as M, places, views, weather
 
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 8               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 9               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
                                 # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
                                 # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps;
                                 # 7: where the moon is in the hour, and its phase where it helps;
-                                # 8: a long silence isn't running hours, linked hours capped at 100%, AUC with ties)
+                                # 8: a long silence isn't running hours, linked hours capped at 100%, AUC with ties, two more
+                                # versions to pick from, and a version's skill measured on weeks it wasn't picked on)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -62,11 +63,17 @@ CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.0
 # the server's calibration: Platt with its slope pulled toward 1, so a few odd weeks (a burst of visits, a quiet
 # stretch) can't stretch or squash every percentage; on a real season it came closer on later weeks than plain Platt
 CAL_MODE = "shrunk"
+FACTOR_DAYS = 7                 # the factors are tried one by one again after this many days
+DRIFT_WEEKS, DRIFT_Z, DRIFT_RUNS = 3, 2.0, 2.0
+MIN_FACTOR_WEEKS = 4            # checked weeks before a factor can be put in or taken out
 EVERY = timedelta(days=1)
 GROW_MIN = 200                  # new photos since the check that make it out of date by themselves (grown)
 
 
 # ------------------------------------------------------------------ the backtest
+SEEN = "@seen"      # Y[g + SEEN]: the hours with a photo of the group; Y[g]: the hours a visit began in
+
+
 def flatten(props: list[M.Prop], groups: dict, gap: timedelta):
     """Every running hour of every property, in time order: times, property ids, rows, shooting light, and y per
     group (1 if a visit of the group started in that hour)."""
@@ -78,9 +85,11 @@ def flatten(props: list[M.Prop], groups: dict, gap: timedelta):
     S = [props[i].shoot[j] for _, i, j in order]
     Y = {}
     for g, (_name, labs) in groups.items():
-        starts = [Counter(t.replace(minute=0, second=0) for t in
-                          M.group_visits([t for t, lab in p.sightings if lab in labs], gap)) for p in props]
-        Y[g] = np.array([1.0 if starts[i].get(h) else 0.0 for h, i, _ in order])
+        starts = [{t.replace(minute=0, second=0, microsecond=0) for t in M.visit_starts(p, labs, gap)} for p in props]
+        Y[g] = np.array([1.0 if h in starts[i] else 0.0 for h, i, _ in order])
+        # the other question about an hour: was one there at all (one that stayed counts in every hour, not just its first)
+        seen = [M.seen_hours(p, labs) for p in props]
+        Y[g + SEEN] = np.array([1.0 if h in seen[i] else 0.0 for h, i, _ in order])
     return T, P, R, S, Y, {p.pl.property_id: p for p in props}
 
 
@@ -111,7 +120,7 @@ def sit_pairs(T, P, S, idx) -> tuple[np.ndarray, np.ndarray]:
 
 
 def backtest(flat, g: str, cfg: dict, cuts: list[datetime], min_visits: int, horizon_days=HORIZON_DAYS,
-             scenario="forecast", train_rows=None, test_rows=None) -> list[dict]:
+             scenario="forecast", train_rows=None, test_rows=None, cache: dict | None = None) -> list[dict]:
     """Out-of-sample predictions for group g under model cfg: for each cutoff, fit on the hours before it (recent
     weeks weighted from the cutoff) and predict the next horizon_days. Per fold, also what the forecast works out
     from the training hours: the linked-hours factor k, the fitted chance of each past sit (for the usual sit) and
@@ -121,14 +130,28 @@ def backtest(flat, g: str, cfg: dict, cuts: list[datetime], min_visits: int, hor
     fcmodel.future_since() guesses it (the hunter's own sit in shooting light), and the usual hour and sit worked out
     the same way, so "times better" compares like with like. "known" uses the real "since" of the week (for
     comparison only: the forecast can't know it). train_rows, test_rows: other rows to fit on, and a function
-    (cutoff, indexes) giving the rows to predict, for the backtest of the model before v0.1.38."""
+    (cutoff, indexes) giving the rows to predict, for the backtest of the model before v0.1.38. cache: kept between calls on the
+    same hours, so each fact is turned into numbers once, not once for every version and animal."""
     T, P, R, S, Y, PR = flat
     y = Y[g]
     Ta = np.array(T, dtype="datetime64[s]")
-    cols = M.columns(cfg, set(P))
-    X = M.encode(train_rows or R, cols)
+    cols = M.columns(cfg, set(P), R)
+    cache = {} if cache is None or train_rows is not None else cache
+
+    def once(key, make):
+        if key not in cache:
+            cache[key] = make()
+        return cache[key]
+
+    def enc(name, rows):
+        """The columns of the version for these rows, one fact at a time; rows is called only when one isn't there yet."""
+        by = {}
+        for c in cols:
+            by.setdefault(c[0], []).append(c)
+        return np.hstack([once((name, f), lambda f=f: M.encode(once((name, "rows"), rows), by[f])) for f in by])
+    X = enc("all", lambda: train_rows or R)
     Sa = np.array(S, bool)
-    pa, pb = M.pairs(T, S, P)
+    pa, pb = once("pairs", lambda: M.pairs(T, S, P))
     out = []
     for cut in cuts:
         c64 = np.datetime64(cut, "s")
@@ -137,18 +160,18 @@ def backtest(flat, g: str, cfg: dict, cuts: list[datetime], min_visits: int, hor
         ytr = y[:ntr]
         if ytr.sum() < min_visits or not len(te) or ytr.sum() == ntr:
             continue
-        wt = M.recency(T[:ntr], cut, cfg.get("half_life_days"))
+        wt = M.weights(T[:ntr], P[:ntr], PR, cut, cfg)
         w, b0 = M.fit(X[:ntr], ytr, cfg.get("c", 0.5), wt)
         p_tr = M.sigmoid(X[:ntr] @ w + b0)
         if test_rows is not None:
             Xte = M.encode(test_rows(cut, te), cols)
         elif scenario == "forecast":
-            Xte = M.encode([M.as_forecast(R[i], PR[P[i]], T[i], S[i], cut) for i in te], cols)
+            Xte = enc(cut, lambda: [M.as_forecast(R[i], PR[P[i]], T[i], S[i], cut) for i in te])
             # the usual hour and sit with the hunter there too (shooting light: since = the sit itself)
-            p_tr = M.sigmoid(M.encode([dict(R[i], since=M.SIT) if S[i] else R[i] for i in range(ntr)], cols) @ w + b0)
+            p_tr = M.sigmoid(enc("sit", lambda: [dict(r, since=M.SIT) if x else r for r, x in zip(R, S)])[:ntr] @ w + b0)
         else:
             Xte = X[te]
-        ta, tb = sit_pairs(T, P, S, np.arange(ntr))
+        ta, tb = once(("sits", ntr), lambda: sit_pairs(T, P, S, np.arange(ntr)))
         trp = pb < ntr
         sh = Sa[:ntr]
         out.append({"cut": cut, "te": te, "p": M.sigmoid(Xte @ w + b0),
@@ -247,11 +270,12 @@ def range_check(fl) -> dict | None:
 
 
 def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, linked=True, sit_cal=False,
-             top=3, cal_mode="platt", usual_mode="observed", **kw) -> dict | None:
+             top=3, cal_mode="platt", usual_mode="observed", full=True, **kw) -> dict | None:
     """One model on one animal, everything out-of-sample: each fold's hourly chances calibrated by a Platt fit on
     the earlier folds only (calibrated), its sits with the two hours linked by k (linked) or independent, and,
     with sit_cal, the sits calibrated too (a Platt fit on the earlier folds' sits). Scores the hours, the sits,
-    the top sits a week and the "times better" ratio (each sit over the fold's usual sit)."""
+    the top sits a week and the "times better" ratio (each sit over the fold's usual sit). full False: the hours only, for a
+    version that's just being compared."""
     T, P, _R, S, Y, _PR = flat
     y = Y[g]
     fl = backtest(flat, g, cfg, cuts, min_visits, **kw)
@@ -269,6 +293,8 @@ def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, li
         f["shown"] = (n >= MIN_CAL_FOLDS and len(past_p) >= MIN_CAL_HOURS and past_y.sum() >= MIN_CAL_VISITS
                       and (f["cal"] is not None or not calibrated))
         f["pc"] = M.calibrate(f["p"], f["cal"])
+        if not full:
+            continue
         k = f["k"] if linked else 1.0
         a, b = sit_pairs(T, P, S, f["te"])
         yt = y[f["te"]]
@@ -276,6 +302,9 @@ def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, li
         f["wprop"] = np.array([P[f["te"][i]] for i in a], int)
         f["tr_pw"] = M.sit_p(M.calibrate(f["tr_a"], f["cal"]), M.calibrate(f["tr_b"], f["cal"]), k)
         f["usual"] = M.wmean(M.calibrate(f["tr_sh"], f["cal"]), f["tr_sh_w"])
+    if not full:
+        yy, pc = np.concatenate([y[f["te"]] for f in fl]), np.concatenate([f["pc"] for f in fl])
+        return {"hourly": scores(pc, yy, np.concatenate([np.full(len(f["te"]), f["base"]) for f in fl])), "folds": len(fl), "fl": fl, "y": yy, "calibration": calib_table(pc, yy)}
     if sit_cal:
         for n, f in enumerate(fl):
             past_p = np.concatenate([x["pw"] for x in fl[:n]]) if n else np.zeros(0)
@@ -330,6 +359,107 @@ def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, li
         out["ratio"] = ratio_check(pw, yw, us)
         out["ratio_power"] = ratio_power(pw, yw, us)
     return out
+
+
+def _brier(p, y) -> float:
+    return float(np.mean((p - y) ** 2))
+
+
+def honest(evals: list[dict], y, start=0) -> dict:
+    """The skill of the whole way of working, picking the version included: each week is predicted by the version that did
+    best on the weeks before it (the first two weeks: evals[start]), so no week's score had a say in its own forecast.
+    low and high: 95% of the skill when whole weeks are drawn again (hours of one week aren't separate evidence)."""
+    fls, picks = [e["fl"] for e in evals], []
+    for n in range(len(fls[0])):
+        at = start
+        if n >= 2:
+            past = np.concatenate([y[f["te"]] for f in fls[0][:n]])
+            b = [_brier(np.concatenate([f["pc"] for f in fl[:n]]), past) for fl in fls]
+            i = int(np.argmin(b))
+            at = i if b[i] < b[start] * (1 - MARGIN) else start
+        picks.append(fls[at][n])
+    err = np.array([[np.sum((f["pc"] - y[f["te"]]) ** 2), np.sum((f["base"] - y[f["te"]]) ** 2)] for f in picks])
+    skill = lambda e: 1 - e[..., 0] / np.maximum(e[..., 1], 1e-12)
+    low = high = None
+    if len(picks) >= 4:
+        rng = np.random.default_rng(0)
+        low, high = (round(float(x), 4) for x in np.percentile(skill(err[rng.integers(0, len(err), (2000, len(err)))].sum(1)), [2.5, 97.5]))
+    n = sum(len(f["te"]) for f in picks)
+    return {"brier": round(float(err[:, 0].sum() / n), 5), "bss": round(float(skill(err.sum(0))), 4), "low": low, "high": high, "weeks": len(picks)}
+
+
+def week_cut(errs) -> tuple[float, float, int]:
+    """Weeks of (this version's summed error, the other's): how much less error (share), the low end of 80% when whole weeks
+    are drawn again, and in how many weeks it was lower."""
+    e = np.asarray(errs, float)
+    less = lambda x: 1 - x[..., 0] / np.maximum(x[..., 1], 1e-12)
+    rng = np.random.default_rng(0)
+    low = float(np.percentile(less(e[rng.integers(0, len(e), (1000, len(e)))].sum(1)), 10)) if len(e) >= MIN_FACTOR_WEEKS else -1.0
+    return float(less(e.sum(0))), low, int((e[:, 0] < e[:, 1]).sum())
+
+
+def proven(less: float, low: float, better: int, weeks: int) -> bool:
+    """Whether a change earned its place (week_cut's numbers): MARGIN less error, in more than half of the weeks, and still less at the low end."""
+    return less >= MARGIN and low > 0 and 2 * better > weeks
+
+
+def _errs(a: dict, b: dict, y) -> list:
+    return [(np.sum((f["pc"] - y[f["te"]]) ** 2), np.sum((h["pc"] - y[h["te"]]) ** 2)) for f, h in zip(a["fl"], b["fl"])]
+
+
+def factors(flat, g: str, base: dict, e0: dict, try_one, dated: bool) -> tuple[list[dict], dict]:
+    """Each factor (M.FACTORS) by itself: the same weeks predicted with it and without it. (What to say about each, and the
+    version that keeps only what earned its place.) One is put in when it cuts the error by MARGIN, in more than half
+    of the weeks, and still does at the low end when the weeks are drawn again; one already in goes when leaving it out does the same.
+    The moon has to earn its place either way: it isn't in the version this starts from."""
+    y, rows = flat[4][g], flat[2]
+    out, cfg = [], base
+    for key, (name, group, feats) in M.FACTORS.items():
+        if not dated and any(f in M.DATED_FEATS for f in feats):
+            out.append({"key": key, "name": name, "group": group, "in_use": False, "verdict": "no_data", "weeks": 0, "better_weeks": 0, "change_pct": None,
+                        "text": "Needs your peak of the rut or season opener in Settings."})
+            continue
+        # it has to have been different at different times, or there's nothing to learn from
+        varied = y.sum() >= MIN_CAL_VISITS and any(repr(r.get(f)) != repr(rows[0].get(f)) for f in feats for r in rows)
+        inside = M.has_factor(base, key)
+        e = try_one(M.toggled(base, key)) if varied else None
+        if e is None or len(e["fl"]) != len(e0["fl"]):
+            out.append({"key": key, "name": name, "group": group, "in_use": False, "verdict": "no_data", "weeks": 0, "better_weeks": 0, "change_pct": None,
+                        "text": "Too few visits to compare." if y.sum() < MIN_CAL_VISITS else "It never changed while the cameras ran, so there’s nothing to compare."})
+            continue
+        with_, without = (e0, e) if inside else (e, e0)
+        less, low, better = week_cut(_errs(with_, without, y))
+        less_off, low_off, better_off = week_cut(_errs(without, with_, y))
+        weeks = len(e0["fl"])
+        helps, hurts = proven(less, low, better, weeks), proven(less_off, low_off, better_off, weeks)
+        use = helps or (inside and not hurts)
+        if use != inside:
+            cfg = M.toggled(cfg, key)
+        verdict = "helps" if helps else "no_help" if less <= 0 and not use else "unclear"
+        n = f"{better} of {weeks} weeks"
+        out.append({"key": key, "name": name, "group": group, "in_use": use, "verdict": verdict, "weeks": weeks, "better_weeks": better, "change_pct": round(-100 * less, 2),
+                    "text": f"Less error with it in {n}." if helps else f"It didn’t make the forecast better (less error in {n})." if verdict == "no_help"
+                    else f"In the usual setup. No clear difference either way (less error with it in {n})." if less <= 0
+                    else f"Maybe a little better, but that could be luck (less error in {n})."})
+    return out, cfg
+
+
+def baselines(flat, g: str, fl) -> dict:
+    """The Brier score of plain guesses on the same weeks, each from the hours before the week only: the season's share of
+    hours with a visit, the last 2 weeks' share, and each 2 hours' own share (leaning on the season's by 10 hours)."""
+    T, y = flat[0], flat[4][g]
+    at, block = np.array(T, dtype="datetime64[s]"), np.array([t.hour // 2 for t in T])
+    err = defaultdict(float)
+    n = 0
+    for f in fl:
+        te, cut = f["te"], np.datetime64(f["cut"], "s")
+        old = at < cut
+        new = old & (at >= cut - np.timedelta64(14, "D"))
+        by = np.array([(y[old & (block == b)].sum() + 10 * f["base"]) / ((old & (block == b)).sum() + 10) for b in range(12)])
+        for k, p in (("season", f["base"]), ("recent", y[new].mean() if new.sum() >= 48 else f["base"]), ("clock", by[block[te]])):
+            err[k] += float(np.sum((p - y[te]) ** 2))
+        n += len(te)
+    return {k: round(v / n, 5) for k, v in err.items()}
 
 
 def ratio_power(pw, yw, usual_sit, min_n=20) -> float:
@@ -474,6 +604,100 @@ def final_check(flat, e: dict, g: str, cal: dict | None) -> dict:
             "sit_calibration": calib_table(pw, yw, (0, .1, .2, .3, .4, .6, 1.01)) if len(pw) else []}
 
 
+def _clearly(e: dict | None, than: dict) -> bool:
+    return e is not None and e["hourly"]["brier"] < than["hourly"]["brier"] * (1 - MARGIN) and e["hourly"]["log_loss"] <= than["hourly"]["log_loss"]
+
+
+def _days(day, s) -> float:
+    try:
+        return abs((clock.now(s.zone).date() - datetime.fromisoformat(day).date()).days)
+    except (TypeError, ValueError):
+        return math.inf
+
+
+def weekly(fl, y) -> list[dict]:
+    """Each checked week: said and seen on average, and its error next to the season's average's."""
+    return [{"start": f["cut"].date().isoformat(), "hours": len(f["te"]), "said": round(float(f["pc"].mean()), 4), "seen": round(float(y[f["te"]].mean()), 4),
+             "error": round(_brier(f["pc"], y[f["te"]]), 5), "usual_error": round(_brier(f["base"], y[f["te"]]), 5)} for f in fl]
+
+
+def drift_check(fl, y) -> dict:
+    """Whether the latest DRIFT_WEEKS weeks were all off the same way, by more than luck: the place has changed, whoever logged what."""
+    last = [f for f in fl if len(f["te"]) >= 24][-DRIFT_WEEKS:]
+    if len(last) < DRIFT_WEEKS:
+        return {"state": "unknown", "text": "Too few checked weeks to tell whether it’s still on track."}
+    gap = [float(y[f["te"]].sum() - f["pc"].sum()) for f in last]
+    # visits come in spells, so a week swings more than separate hours would (DRIFT_RUNS)
+    z = sum(gap) / math.sqrt(DRIFT_RUNS * sum(float(np.sum(f["pc"] * (1 - f["pc"]))) for f in last) + 1e-9)
+    if abs(z) >= DRIFT_Z and (all(x > 0 for x in gap) or all(x < 0 for x in gap)):
+        n = sum(len(f["te"]) for f in last)
+        said, seen = sum(float(f["pc"].sum()) for f in last) / n, sum(float(y[f["te"]].sum()) for f in last) / n
+        return {"state": "drifting", "text": f"{'More' if z > 0 else 'Fewer'} came than it said, {DRIFT_WEEKS} weeks in a row: it said {round(100 * said)}% an hour, and {round(100 * seen)}% had one."}
+    return {"state": "steady", "text": "The latest weeks came out about as close as the ones before."}
+
+
+def by_camera(con, props, flat, labs, gap, fl, g) -> dict:
+    """The checked weeks by camera, and by spot (cameras that watch the same ground): what was said for the hours it ran (the chance a
+    visit begins at the property), how many of them began a visit it saw, and the error in those hours."""
+    from . import odds
+    T, P, _R, _S, Y, PR = flat
+    te = np.concatenate([f["te"] for f in fl])
+    pc, base = np.concatenate([f["pc"] for f in fl]), np.concatenate([np.full(len(f["te"]), f["base"]) for f in fl])
+    names = {r[0]: r[1] or r[0] for r in con.execute("SELECT camera, name FROM cameras")}
+    vkey = views.counting_keys(con, set(names))
+    out = {"by_camera": [], "by_spot": []}
+    for p in props:
+        saw, ran = defaultdict(set), defaultdict(set)
+        for t, _, cams in M.visit_runs(p.csight, set(labs), gap, p.spots, p.moments):
+            for c in cams:
+                saw[c].add(t.replace(minute=0, second=0, microsecond=0))
+        for h, cams in p.gear.items():
+            for c in cams:
+                ran[c.rsplit("#", 1)[0]].add(h)
+        mine = [n for n, i in enumerate(te) if P[i] == p.pl.property_id]
+        spots = defaultdict(list)
+        for c in p.cams:
+            spots[vkey.get(c, c)].append(c)
+
+        def row(cams):
+            on, hit = set().union(*(ran[c] for c in cams)), set().union(*(saw[c] for c in cams))
+            k = [n for n in mine if T[te[n]] in on]
+            if len(k) < 24:
+                return None
+            y, seen = Y[g][te[k]], sum(T[te[n]] in hit for n in k)
+            lo, hi = odds.outside(seen / DRIFT_RUNS, len(k) / DRIFT_RUNS)
+            return {"hours": len(k), "said": round(float(pc[k].mean()), 4), "seen": round(seen / len(k), 4), "low": lo / 100, "high": hi / 100,
+                    "error": round(_brier(pc[k], y), 5), "usual_error": round(_brier(base[k], y), 5)}
+        for c in p.cams:
+            if r := row([c]):
+                out["by_camera"].append({"camera": c, "name": names.get(c, c), "property_id": p.pl.property_id, **r})
+        for key, cams in spots.items():
+            if r := row(cams):
+                out["by_spot"].append({"key": key, "name": " and ".join(names.get(c, c) for c in cams), "cameras": cams, "property_id": p.pl.property_id, **r})
+    return out
+
+
+def weather_tested(flat, fl) -> dict:
+    """How many checked hours used the weather as it was forecast then, and how many only what it turned out to be."""
+    T, P, PR = flat[0], flat[1], flat[5]
+    kept = sum(M.issued_weather(PR[P[i]], T[i], f["cut"]) is not None for f in fl for i in f["te"])
+    return {"as_forecast_hours": int(kept), "as_recorded_hours": int(sum(len(f["te"]) for f in fl) - kept)}
+
+
+def presence(flat, g: str, cfg: dict, cuts, min_visits: int, mode: str, cache: dict | None = None) -> dict:
+    """The same version asked the other question: was one there at all in the hour (SEEN)? Its calibration, scores, and which way
+    the hour-by-hour card should go (hourly.check)."""
+    from . import hourly
+    e = evaluate(flat, g + SEEN, cfg, cuts, min_visits, cal_mode=mode, full=False, cache=cache)
+    if e is None:
+        return {"presence": None, "hourly": None}
+    enough = len(e["y"]) >= MIN_CAL_HOURS and e["y"].sum() >= MIN_CAL_VISITS and e["folds"] >= MIN_CAL_FOLDS
+    y = flat[4][g + SEEN]
+    return {"presence": {"scores": e["hourly"], "honest": honest([e], y), "calibration": e["calibration"],
+                         "cal": fold_platt([f["p"] for f in e["fl"]], [y[f["te"]] for f in e["fl"]], mode) if enough else None},
+            "hourly": hourly.check(flat, g + SEEN, e["fl"])}
+
+
 def run(con, s) -> dict:
     """Run the check on every camera's photos and return the model to save (save() writes it)."""
     from . import forecast       # group_defs, MIN_VISITS (forecast imports this module)
@@ -508,32 +732,63 @@ def run(con, s) -> dict:
     left = [M.left_out(p) for p in props]
     out.update(checked_through=flat[0][-1].strftime("%Y-%m-%dT%H:%M:%S") if flat[0] else None,
                hours_left_out=int(sum(h for h, _ in left)), cameras_left_out=int(sum(c for _, c in left)))
-    cuts = folds(flat[0])
+    cuts, cache = folds(flat[0]), {}
     for g, (_name, _labs) in groups.items():
         if int(flat[4][g].sum()) < forecast.MIN_VISITS:
             continue
-        cur = (old.get("groups", {}).get(g) or {}).get("config") or M.DEFAULT
-        if not dated and any(f in M.SEASON_FEATS for f in cur["feats"]):
-            cur = M.DEFAULT            # the dates were cleared
-        cands = [cur] + [c for c in ([M.DEFAULT] + [M.with_phase(M.DEFAULT)]
-                                  + ([M.with_season(M.DEFAULT)] if dated else []))
-                         if M.config_key(c) != M.config_key(cur)]
-        res = {}
-        for c in cands:
-            e = evaluate(flat, g, c, cuts, forecast.MIN_VISITS, cal_mode=CAL_MODE)
-            if e is not None:
-                res[M.config_key(c)] = (c, e)
-        if not res:
+        res: dict = {}
+
+        def try_one(c, g=g, res=res):
+            k = M.config_key(c)
+            if k not in res:
+                res[k] = (c, evaluate(flat, g, c, cuts, forecast.MIN_VISITS, cal_mode=CAL_MODE, full=False, cache=cache))
+            return res[k][1]
+        # first how fast old weeks fade, and whether the plain version (clock and light) does as well
+        base, e0 = M.DEFAULT, try_one(M.DEFAULT)
+        if e0 is None:
             continue
-        # the current version stays unless a challenger beats it clearly (Brier and log loss)
-        best_c, best_e = res.get(M.config_key(cur)) or next(iter(res.values()))
-        for c, e in res.values():
-            if (e["hourly"]["brier"] < best_e["hourly"]["brier"] * (1 - MARGIN)
-                    and e["hourly"]["log_loss"] <= best_e["hourly"]["log_loss"]):
+        for c in (M.RECENT, M.SIMPLE):
+            if _clearly(try_one(c), e0):
+                base, e0 = c, try_one(c)
+        was = old.get("groups", {}).get(g) or {}
+        fresh = was.get("factors") and was.get("setup") == out["setup"] and was.get("base") == M.config_key(base) and _days(was.get("factors_on"), s) < FACTOR_DAYS
+        if fresh:              # each factor by itself is most of the work: once a week, or after a change of the setup
+            facs, best_c, facs_on = was["factors"], was["config"], was["factors_on"]
+        else:
+            facs, best_c = factors(flat, g, base, e0, try_one, dated)
+            facs_on = clock.now(s.zone).date().isoformat()
+            # the ones that helped alone, together: only if together they do too
+            if best_c != base and not _clearly(try_one(best_c), e0):
+                best_c = base
+        tested = [c for c in ([M.DEFAULT, M.RECENT, M.SIMPLE] + [M.toggled(base, k) for k in M.FACTORS]) if (res.get(M.config_key(c)) or (0, None))[1]]
+        # after a change at the cameras (or a feeder), the hours before it may say less: tried like everything else
+        changed = max((t for p in props for t, _ in p.changes if flat[0] and t <= flat[0][-1]), default=None)
+        plain = {k: v for k, v in best_c.items() if k != "before"}
+        best_c, best_e = plain, try_one(plain)
+        adapted = None
+        if changed is not None:
+            c = dict(plain, before=M.BEFORE_CHANGE)
+            e = try_one(c)
+            if e is not None and proven(*week_cut(_errs(e, best_e, flat[4][g])), len(e["fl"])):          # the same test as a factor's
                 best_c, best_e = c, e
+                adapted = {"text": f"Hours from before the change on {changed:%b} {changed.day} count {round(100 * M.BEFORE_CHANGE)}%: past weeks came out closer that way."}
+        drift = drift_check(best_e["fl"], flat[4][g])
+        # the percentages lean on the latest weeks more, where that came closer (or the forecast has drifted and it's no worse)
+        mode = CAL_MODE
+        e = evaluate(flat, g, best_c, cuts, forecast.MIN_VISITS, cal_mode="recent+" + CAL_MODE, full=False, cache=cache)
+        if _clearly(e, best_e) or (drift["state"] == "drifting" and e["hourly"]["brier"] <= best_e["hourly"]["brier"]):
+            mode = "recent+" + CAL_MODE
+            text = "The percentages lean on the latest weeks: past weeks came out closer that way."
+            adapted = {"text": f"{adapted['text']} {text}" if adapted else text}
+        best_e = evaluate(flat, g, best_c, cuts, forecast.MIN_VISITS, cal_mode=mode, cache=cache)
+        for x in facs:
+            x["in_use"] = M.has_factor(best_c, x["key"])
+        # the best of several versions looks a little better than it is, on the weeks it was picked on: this one is measured on
+        # weeks that had no say in the picking. The kept versions together aren't in it, as that choice saw every week
+        fair = was["honest"] if fresh else honest([try_one(c) for c in {M.config_key(c): c for c in tested}.values()], flat[4][g])
         raw, yy = best_e["raw_p"], best_e["y"]
         enough = len(yy) >= MIN_CAL_HOURS and yy.sum() >= MIN_CAL_VISITS and best_e["folds"] >= MIN_CAL_FOLDS
-        cal = M.platt(raw, yy, prior=CAL_PRIOR if "shrunk" in CAL_MODE else None) if enough else None
+        cal = fold_platt([f["p"] for f in best_e["fl"]], [flat[4][g][f["te"]] for f in best_e["fl"]], mode) if enough else None
         check = final_check(flat, best_e, g, cal) if cal else None
         # a percentage is shown once it has proven itself out of sample: on at least MIN_SHOWN_WEEKS weeks whose
         # calibration came from earlier weeks only, the hours' and the sits' percentages came close to what
@@ -542,7 +797,7 @@ def run(con, s) -> dict:
         # and it beat a flat "usual" rate (Brier skill above 0): a percentage that ranks hours worse than saying the
         # same number every hour isn't worth showing
         recent = recent_check(best_e["fl"])
-        pooled = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
+        pooled = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0 and (fair["bss"] or 0) > 0
                       and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
                       and check["hour_ece"] <= check["max_hour_ece"]
                       and (check["sit_ece"] or 0) <= check["max_sit_ece"])
@@ -555,11 +810,14 @@ def run(con, s) -> dict:
             "scores": best_e["hourly"], "calibration": best_e["calibration"], "ece": best_e["ece"],
             "sits": sw, "ratio": best_e.get("ratio", []), "check": check, "recent": recent,
             "range": range_check(best_e["fl"]), "pooled_ok": pooled,
-            "shown": best_e.get("shown"),
+            "shown": best_e.get("shown"), "honest": fair, "baselines": baselines(flat, g, best_e["fl"]),
             "accuracy": {"weeks": best_e["folds"], "best_hit": sw.get("top20"), "all_hit": sw.get("seen"),
                          "sits": sw.get("n"), "top_hit": (sw.get("top") or {}).get("hit"),
                          "top_sits": (sw.get("top") or {}).get("n")} if sw else None,
-            "tried": {k: e["hourly"] for k, (_, e) in res.items()},
+            "tried": {k: e["hourly"] for k, (_, e) in res.items() if e},
+            "factors": facs, "factors_on": facs_on, "base": M.config_key(base), "setup": out["setup"], "adapted": adapted, "drift": drift,
+            "weekly": weekly(best_e["fl"], flat[4][g]), **by_camera(con, props, flat, _labs, gap, best_e["fl"], g),
+            "weather_tested": weather_tested(flat, best_e["fl"]), **presence(flat, g, best_c, cuts, forecast.MIN_VISITS, mode, cache),
         }
     out["seconds"] = round((datetime.now() - started).total_seconds(), 1)
     return out
@@ -578,7 +836,7 @@ def _jsonable(x):
 
 FIRST_DELAY_S = 15            # the server's first check (no model yet) starts this soon after start
 QUEUE_WAIT_S = 600            # a check waits this long at most for photos that are being read (service._selfcheck_hold)
-SECONDS_PER_ROW_GROUP = 2e-4  # measured: ~33 s for 26k property-hours x 7 animals (85k photos, a year), at nice 10
+SECONDS_PER_ROW_GROUP = 3.3e-4  # 2e-4 measured with 3 versions to pick from (26k property-hours x 7 animals); 5 now
 
 
 def eta_minutes(rows: int, groups: int) -> int:
@@ -654,21 +912,22 @@ def outdated(con, m: dict) -> bool:
 
 def setup_mark(con, s) -> str:
     """A short hash of the settings the check's results depend on: every property's location as used (places), the
-    time zone, the visit gap, which property each camera is on, which cameras watch the same spot, which cameras
-    the owner logged as taken down (fcmodel.taken_down), each camera's clock setting, the feeders, whether the stored
+    time zone, the visit gap, which property each camera is on, which cameras watch the same spot, what the
+    owner logged about the cameras (events.py), each camera's clock setting and place, the feeders and what they were set to before, whether the stored
     weather has the right hours yet (weather.HOURS_META) and the season dates (the opener, the peak of the rut and each
     property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
     runs again (due) and the forecast says it's checking (forecast.build). A hash, so no location is kept with the check."""
     dates = (M.md_text(getattr(s, "season_opener", None)), M.md_text(getattr(s, "rut_peak", None)),
              sorted((pid, M.md_text(pl.rut_peak)) for pid, pl in places.places(con, s).items()))
-    down = sorted(tuple(r) for r in con.execute("SELECT camera, ts FROM refills WHERE kind = ? AND camera IS NOT NULL",
-                                                (M.TAKEN_DOWN,)))
+    down = sorted((c, t.isoformat(), k) for c, v in events.of_cameras(con).items() for t, k in v)
     clocks = sorted((r[0], r[1], r[2] or 0) for r in con.execute("SELECT camera, clock, offset_hours FROM cameras"))
-    fed = sorted((r[0], r[1]) for r in con.execute("SELECT property_id, since FROM feeders WHERE enabled = 1"))
+    fed = (sorted((r[0], r[1], r[2] or "") for r in con.execute("SELECT property_id, since, times FROM feeders WHERE enabled = 1")),
+           [tuple(r) for r in con.execute("SELECT property_id, changed_at, enabled, since, times FROM feeder_log ORDER BY log_id")])
+    where = sorted(M.camera_spots(con).items())          # how far apart the cameras are says which photos are one visit (M.across)
     wx = sorted(r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE ?", (weather.HOURS_META + "%",)))
     raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
                 sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates,
-                clocks, fed, wx))
+                clocks, fed, where, wx))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

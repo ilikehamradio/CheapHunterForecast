@@ -87,6 +87,8 @@ local routing table, without sending anything.
 - **Caching:** the server stores what it fetches in its SQLite database (`weather_hourly`, `weather_forecast`),
   keyed by the rounded point, so properties close together share one fetch. CC BY 4.0 allows this; the terms page
   says nothing more specific about caching.
+  Each day's forecast for the coming week is also kept for 400 days (`weather_issued`), so past forecasts can be checked with the weather as it was
+  forecast then. No extra request is made for it, and it stays on the server; the history file leaves the place out.
 - **What we send:** latitude and longitude **rounded to 0.1°** (about 10 km; `places.Place.point`), the time zone
   name `GMT` (hours are asked for in UTC and turned into your local time on the server), the start and end dates, the names of the weather variables
   (temperature, precipitation, pressure, cloud cover, wind speed; humidity for recorded days; wind direction,

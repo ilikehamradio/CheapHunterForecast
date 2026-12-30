@@ -11,15 +11,16 @@ check scores exactly the model the forecast runs. Every formula is in docs/forec
 from __future__ import annotations
 
 import bisect
+import json
 import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 
-from . import astro, clock, db, places, views, weather
+from . import astro, clock, db, events, places, views, weather
 
 TEMP_BANDS = [(-99, 30, "Below 30°F"), (30, 40, "30s"), (40, 50, "40s"), (50, 60, "50s"),
               (60, 70, "60s"), (70, 80, "70s"), (80, 199, "80°F+")]
@@ -31,11 +32,52 @@ TANOM = [(-99, -8, "much colder"), (-8, -3, "colder"), (-3, 3, "near the week's"
 RUT = [(-21, -7, "pre-rut"), (-7, 8, "peak rut"), (8, 22, "post-rut")]
 OPENER = [(0, 3, "opening days"), (3, 15, "first two weeks"), (15, 90, "later season")]
 CAMS = ["1", "2", "3+"]
+# one weather measure at a time, each tried by itself (FACTORS)
+WIND = [(-1, 5, "calm"), (5, 10, "light"), (10, 15, "breezy"), (15, 999, "windy")]                 # mph
+RAIN = [(-1, 0.005, "dry"), (0.005, 0.05, "light rain"), (0.05, 99, "rain")]                        # inches in the hour
+CLOUD = [(-1, 25, "clear"), (25, 75, "some clouds"), (75, 101, "cloudy")]                           # %
+PRESSURE = [(0, 1010, "low"), (1010, 1020, "middle"), (1020, 1200, "high")]                          # hPa
+FRONT_H, FRONT = 6, [(-99, -2, "falling"), (-2, 2, "steady"), (2, 99, "rising")]                     # hPa over 6 hours
+BUSY = [(0, 1, "nobody"), (1, 3, "1 or 2 visits"), (3, 999, "3 or more visits")]                    # people, in the last 7 days
+# the sun's clock: hours from the nearer of sunrise and sunset, without steps (hats): 20 minutes after sunrise is 2/3 "sunrise"
+# and 1/3 "an hour after". It moves with the season, as deer do; the clock hour doesn't
+SUN = [f"rise{k:+d}" for k in range(-4, 5)] + [f"set{k:+d}" for k in range(-4, 5)]
+# the season without steps: a knot about every 3 weeks of the year (the last runs into the first), and every 2 weeks around the owner's peak of the rut
+RUT_STEP, RUT_KNOTS = 14, 3
+SEASON = [str(k) for k in range(18)]
+RUT_CURVE = [f"{k * RUT_STEP:+d}" for k in range(-RUT_KNOTS, RUT_KNOTS + 1)]
+RUT_DAY = ["rut, by day", "rut, by night"]    # within 10 days of the peak: bucks move by day then
+FEEDER = ["feeder on", "feeding hour", "feeder's first 2 weeks"]
 VALUES = {"block": [f"{h:02d}" for h in range(0, 24, 2)], "light": astro.LIGHTS,
           "temp": [b[2] for b in TEMP_BANDS], "moon": astro.MOON_BUCKETS, "moonpos": astro.MOON_SPOTS, "since": [b for _, b in SINCE],
           "cams": CAMS, "tanom": [b[2] for b in TANOM], "rut": [b[2] for b in RUT] + ["not rut"],
-          "opener": ["before the opener"] + [b[2] for b in OPENER]}
+          "opener": ["before the opener"] + [b[2] for b in OPENER],
+          "wind": [b[2] for b in WIND], "rain": [b[2] for b in RAIN], "cloud": [b[2] for b in CLOUD], "pressure": [b[2] for b in PRESSURE],
+          "front": [b[2] for b in FRONT], "busy": [b[2] for b in BUSY], "sun": SUN, "season": SEASON, "rutcurve": RUT_CURVE, "rutday": RUT_DAY,
+          "feeder": FEEDER}
 SEASON_FEATS = ("rut", "opener")
+DATED_FEATS = SEASON_FEATS + ("rutcurve", "rutday")      # nothing to go by without the owner's dates
+# What the self-check tries one at a time, on top of (or taken out of) the version that did best, each on weeks it hadn't seen:
+# key -> (its name, what kind of thing it is, the facts it adds). One is used only where it earned its place (selfcheck.factors)
+FACTORS = {
+    "sun": ("Hours from sunrise and sunset", "time", ("sun",)),
+    "temp": ("Temperature", "weather", ("temp",)),
+    "tanom": ("Warmer or colder than the week before", "weather", ("tanom",)),
+    "wind": ("Wind", "weather", ("wind",)),
+    "rain": ("Rain", "weather", ("rain",)),
+    "cloud": ("Clouds", "weather", ("cloud",)),
+    "pressure": ("Air pressure", "weather", ("pressure",)),
+    "front": ("Pressure rising or falling", "weather", ("front",)),
+    "moonpos": ("Where the moon is", "moon", ("moonpos",)),
+    "moon": ("Moon phase", "moon", ("moon",)),
+    "season": ("Time of year", "season", ("season",)),
+    "rut": ("The rut and the opener, in stretches", "season", SEASON_FEATS),
+    "rutcurve": ("The rut, day by day", "season", ("rutcurve", "rutday")),
+    "since": ("Time since people were there", "people", ("since",)),
+    "busy": ("How many people visits that week", "people", ("busy",)),
+    "feeder": ("The feeder and its hours", "feeder", ("feeder",)),
+    "gear": ("Each camera, and where it was aimed", "camera", ("gear",)),
+}
 
 # persons: the detector's, or a box the owner said is a person ("Wrong animal?", corrections.py)
 PHOTOS_SQL = ("SELECT ts, camera, temp_f, ir, persons + EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = "
@@ -54,14 +96,34 @@ SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
 # the L2 strength (C: smaller pulls the weights harder toward 0). DEFAULT was picked by the backtest in
 # docs/forecast-math.md; the self-check keeps it, or the version with the season dates or the moon's phase, per animal,
-# whichever scores better on the server's own photos. Where the moon is in the hour (moonpos) always counts: the owner's
-# choice, and it cost next to nothing in the backtest; the photos decide how much. The phase (moon) made deer worse there. LEGACY is the model before v0.1.38, kept for the backtest's "before" column.
-DEFAULT = {"feats": ["block", "light", "temp", "moonpos", "since", "prop"], "half_life_days": 28, "c": 0.5}
+# whichever scores better on the server's own photos. No weather and no moon are in it: they count only where
+# the check shows they make the forecast better (FACTORS), like every other extra. LEGACY is the model before v0.1.38, kept for the backtest's "before" column.
+DEFAULT = {"feats": ["block", "light", "since", "prop"], "half_life_days": 28, "c": 0.5}
+# two more the self-check can pick: old weeks fading twice as fast, for a place that changes quickly, and the clock and the
+# light alone, for an animal with too few visits to learn more from
+RECENT = dict(DEFAULT, half_life_days=14)
+SIMPLE = dict(DEFAULT, feats=["block", "light", "prop"])
 LEGACY = {"feats": ["block", "light", "temp", "moon", "since"], "half_life_days": None, "c": 0.5}
 
 
+# after a change that alters what the cameras see (Prop.changes): the hours before it count this much, so the new ones lead sooner.
+# Tried by the check like the rest ("before": None: they count in full)
+BEFORE_CHANGE = 0.25
+
+
 def config_key(cfg: dict) -> str:
-    return "{}|{}|{}".format(",".join(cfg["feats"]), cfg.get("half_life_days"), cfg.get("c"))
+    return "{}|{}|{}".format(",".join(cfg["feats"]), cfg.get("half_life_days"), cfg.get("c")) + (f"|{cfg['before']}" if cfg.get("before") else "")
+
+
+def has_factor(cfg: dict, key: str) -> bool:
+    return all(f in cfg["feats"] for f in FACTORS[key][2])
+
+
+def toggled(cfg: dict, key: str) -> dict:
+    """cfg with the factor put in, or taken out if it's in."""
+    mine = FACTORS[key][2]
+    rest = [f for f in cfg["feats"] if f not in mine]
+    return dict(cfg, feats=rest if has_factor(cfg, key) else rest + list(mine))
 
 
 def with_season(cfg: dict) -> dict:
@@ -94,6 +156,39 @@ def since_people(h: datetime, people: list[datetime]):
     who came after the deer that hour look like the cause."""
     i = bisect.bisect_left(people, h)
     return None if i == 0 else (h - people[i - 1]).total_seconds() / 3600
+
+
+def hats(x: float, step: float, lo: int, hi: int) -> dict[int, float]:
+    """x as shares of the two knots around it (every step, numbered lo to hi; beyond them, the end knot): a curve with no steps."""
+    v = min(max(x / step, lo), hi)
+    k = min(int(np.floor(v)), hi - 1)
+    return {i: w for i, w in ((k, k + 1 - v), (k + 1, v - k)) if w > 0}
+
+
+def sun_shares(h: datetime, pl, zone) -> dict | None:
+    if not pl.has_location:
+        return None
+    rise, sset = astro.sun_times(h.date(), pl.lat, pl.lon, zone)
+    mid = h + timedelta(minutes=30)
+    a, b = (mid - rise).total_seconds() / 3600, (mid - sset).total_seconds() / 3600
+    name, x = ("rise", a) if abs(a) <= abs(b) else ("set", b)
+    return {f"{name}{k:+d}": w for k, w in hats(x, 1, -4, 4).items()}
+
+
+def season_shares(d: date) -> dict:
+    return {str(k % len(SEASON)): w for k, w in hats((d - date(d.year, 1, 1)).days, (date(d.year + 1, 1, 1) - date(d.year, 1, 1)).days / len(SEASON), 0, len(SEASON)).items()}
+
+
+def rut_shares(d: date, md) -> dict | None:
+    if md is None:
+        return None
+    k = days_from(d, md)
+    return {f"{i * RUT_STEP:+d}": w for i, w in hats(k, RUT_STEP, -RUT_KNOTS, RUT_KNOTS).items()} if abs(k) <= RUT_STEP * (RUT_KNOTS + 1) else {}
+
+
+def busy_bucket(h: datetime, people: list[datetime]) -> str:
+    """How many visits by people began in the 7 days before h."""
+    return band(BUSY, bisect.bisect_left(people, h) - bisect.bisect_left(people, h - timedelta(days=7)))
 
 
 def cams_bucket(n: int) -> str | None:
@@ -155,9 +250,10 @@ def opener_bucket(d: date, md) -> str | None:
     return None if md is None else band(OPENER, days_since(d, md), "before the opener")
 
 
-def active_hours(times: list[datetime]) -> list[datetime]:
+def active_hours(times: list[datetime], zone=None) -> list[datetime]:
     """The clock hours one camera was running: between two photos at most ACTIVE_GAP_H apart, or with a photo in them.
-    A longer silence is unknown from end to end (a dead battery, a full card): none of its hours count."""
+    A longer silence is unknown from end to end (a dead battery, a full card): none of its hours count. zone: the hours between two
+    photos are the real ones, also across a clock change."""
     if not times:
         return []
     times = sorted(times)
@@ -165,18 +261,23 @@ def active_hours(times: list[datetime]) -> list[datetime]:
     h = times[0].replace(minute=0, second=0)
     end = times[-1].replace(minute=0, second=0)
     gap = timedelta(hours=ACTIVE_GAP_H)
+    near = lambda a, b: b - a <= gap if zone is None or abs(b - a - gap) > timedelta(hours=2) else _utc(b, zone) - _utc(a, zone) <= gap
     while h <= end:
         while j < len(times) and times[j] < h:
             j += 1
         prev = times[j - 1] if j else None
         nxt = times[j] if j < len(times) else None
-        if (prev and nxt and nxt - prev <= gap) or (nxt and nxt - h < timedelta(hours=1)):
+        if (prev and nxt and near(prev, nxt)) or (nxt and nxt - h < timedelta(hours=1)):
             out.append(h)
         elif nxt:                                 # a break longer than that (or one photo dated 2099): straight to its end
             h = nxt.replace(minute=0, second=0)
             continue
         h += timedelta(hours=1)
     return out
+
+
+def _utc(t: datetime, zone) -> datetime:
+    return t.replace(tzinfo=zone).astimezone(timezone.utc)
 
 
 def group_visits(times: list[datetime], gap: timedelta) -> list[datetime]:
@@ -205,6 +306,7 @@ class Prop:
     rows: list[dict] = field(default_factory=list)
     shoot: list[bool] = field(default_factory=list)
     csight: list[tuple[datetime, str, str]] = field(default_factory=list)   # the sightings with their camera
+    moments: list | None = None                   # the UTC time of each of csight (moments.py)
     dates: dict = field(default_factory=dict)     # its season dates (season_dates)
     keyhours: dict = field(default_factory=dict)  # running hours of each camera, or same-spot group (views.py)
     # hours that only copy another property's: run only by cameras watching the same spot as that property's
@@ -212,9 +314,18 @@ class Prop:
     dup_hours: set = field(default_factory=set)
     # the fit and the self-check use the hours up to this one only: a camera's photos haven't arrived yet (None: all)
     until: datetime | None = None
-    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "taken_down"),
+    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "taken_down" or "stopped"),
     # oldest first. The forecast says so (gone_note); no card pull is coming for them
     gone: list = field(default_factory=list)
+    gear: dict = field(default_factory=dict)      # hour -> the cameras that ran, each with its number of moves so far ("creek#1")
+    gear_now: list = field(default_factory=list)  # the same for the coming week
+    gear_hours: list = field(default_factory=list)      # gear's hours in order
+    feed: list = field(default_factory=list)      # the feeder's settings over time: (from, on, {"HH", ...})
+    # what changed what the cameras see, oldest first: (when, kind): a camera moved or put up, one that first sent photos while
+    # others had, a feeder started, stopped or set to other times
+    changes: list = field(default_factory=list)
+    spots: dict = field(default_factory=dict)     # camera -> (lat, lon), where known
+    wxi: dict = field(default_factory=dict)       # day a weather forecast was made -> {hour: weather}, as it was then (issued.py)
 
 
 def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> datetime | None:
@@ -245,6 +356,28 @@ def cutoff_note(p: "Prop") -> str | None:
             f"camera{'' if n == 1 else 's'} count after its next card pull.")
 
 
+LATE_H = 12          # a camera whose photos usually come this many hours late: its silence isn't news yet
+
+
+def late_cameras(con, cams, zone) -> set:
+    """The cameras whose photos mostly get here LATE_H or more after they were taken (a card pulled now and then, a cellular one
+    that sends in batches), by their last 4 weeks of photos. What came in on a camera's first day here is left out: its history
+    was copied in then, late whatever the camera."""
+    out = set()
+    for c in cams:
+        rows = con.execute(f"SELECT ts, processed_at FROM photos WHERE camera = ? AND status = 'done' AND {db.TS_OK} AND processed_at IS NOT NULL AND "
+                           "substr(processed_at, 1, 10) > (SELECT substr(min(processed_at), 1, 10) FROM photos WHERE camera = ? AND status = 'done') "
+                           "ORDER BY ts DESC LIMIT 500", (c, c)).fetchall()
+        late = []
+        for ts, at in rows:
+            a, b = db.visit_time(at), db.parse_ts(ts)
+            if a is not None and db.parse_ts(rows[0][0]) - b <= timedelta(days=28):
+                late.append((a - b).total_seconds() / 3600)
+        if len(late) >= 10 and float(np.median(late)) >= LATE_H:
+            out.add(c)
+    return out
+
+
 def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
     """The keys that took at least MAIN_SHARE of the property's photos in the 4 weeks before their own last photo."""
     out = set()
@@ -259,17 +392,24 @@ def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
 TAKEN_DOWN = "removed"     # a logged visit of this kind (refills.kind) with a camera: the owner took it down
 
 
-def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> set:
-    """The keys whose camera the owner logged as taken down ("I was at a camera" → Took the camera down) at or
-    after its last photo (or up to ACTIVE_GAP_H before it: the time logged is rarely to the minute). Its photos
+def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> dict:
+    """The keys (with why: "taken_down" or "stopped") whose camera the owner logged as taken down ("I was at a camera" → Took the camera down), or as stopped
+    (a dead battery: events.py), at or after its last photo (or up to ACTIVE_GAP_H before it: the time logged is rarely to the minute). Its photos
     aren't coming, so it isn't waited for. Photos it takes later (it went back out) end that: it waits like any
-    other camera again. A visit dated after cut (db.future_cutoff: a typo'd year) hasn't happened and ends nothing.
+    other camera again. One logged as stopped long after its last photo is still waited for: what it took until then is
+    on its card. A visit dated after cut (db.future_cutoff: a typo'd year) hasn't happened and ends nothing.
     This, deleting the camera and PENDING_DAYS are the only things that end a wait: a newer camera never does by
     itself, however busy it is (an SD-card camera and a cellular one put up after its last photo is a common
     setup, and the card is still out there)."""
-    out = set()
+    out = {}
     latest = datetime.fromisoformat(cut) if cut else None
-    for ts, cam in con.execute("SELECT ts, camera FROM refills WHERE kind = ? AND camera IS NOT NULL", (TAKEN_DOWN,)):
+    slack = timedelta(hours=ACTIVE_GAP_H)
+    back = {}               # the newest time each camera was logged as running again or put up
+    for ts, cam, _ in con.execute("SELECT ts, camera, kind FROM refills WHERE kind IN (?, ?) AND camera IS NOT NULL", events.STARTS):
+        t = db.visit_time(ts)
+        if t is not None and (latest is None or t <= latest):
+            back[cam] = max(t, back.get(cam, t))
+    for ts, cam, kind in con.execute("SELECT ts, camera, kind FROM refills WHERE kind IN (?, ?) AND camera IS NOT NULL", events.STOPS):
         k = vkey.get(cam, cam)
         try:
             t = datetime.fromisoformat(ts).replace(tzinfo=None)
@@ -277,8 +417,12 @@ def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> set
             continue
         if latest is not None and t > latest:
             continue
-        if k in last_photo and t >= last_photo[k] - timedelta(hours=ACTIVE_GAP_H):
-            out.add(k)
+        if back.get(cam, t) > t:           # it ran again since: whatever it took is still to come
+            continue
+        if kind == "off" and k in last_photo and last_photo[k] - t > timedelta(hours=24):       # it took photos for a day more: it was running
+            continue
+        if k in last_photo and t >= last_photo[k] - slack and (kind == TAKEN_DOWN or t <= last_photo[k] + slack):
+            out[k] = "taken_down" if kind == TAKEN_DOWN else out.get(k, "stopped")
     return out
 
 
@@ -318,7 +462,9 @@ def gone_note(p: "Prop") -> str | None:
         return None
     t, n = p.gone[0][0], len(p.gone)
     cams = "One camera’s photos stop" if n == 1 else f"{n} cameras’ photos stop, the first"
-    return (f"{cams} on {t:%b} {t.day}, and {'it was' if n == 1 else 'they were'} logged as taken down: no card "
+    why = {w for _, w in p.gone}
+    how = "taken down or stopped" if len(why) > 1 else "stopped" if why == {"stopped"} else "taken down"
+    return (f"{cams} on {t:%b} {t.day}, and {'it was' if n == 1 else 'they were'} logged as {how}: no card "
             "pull is waited for, and the forecast learns from the cameras running since.")
 
 
@@ -327,16 +473,51 @@ def gone_note(p: "Prop") -> str | None:
 WAIT_HINT = "Took that camera down? Log it and the check catches up."
 
 
-def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
-    """Visits of one animal group at one property: (start, end, cameras) of runs no more than gap apart."""
-    out = []
-    for t, c, lab in sorted(x for x in csight if x[2] in labs):
-        if out and t - out[-1][1] <= gap:
+def camera_spots(con) -> dict[str, tuple[float, float]]:
+    """camera -> (lat, lon), for those on the map."""
+    return {r[0]: (r[1], r[2]) for r in con.execute("SELECT camera, lat, lon FROM cameras WHERE lat IS NOT NULL AND lon IS NOT NULL")}
+
+
+WALK_MPS, ACROSS_MAX = 0.5, timedelta(minutes=30)     # a deer feeding along; a longer gap than this is another visit
+ACROSS = timedelta(minutes=5)                          # added to the gap between two cameras that aren't on the map
+
+
+def across(gap: timedelta, a, b) -> timedelta:
+    """How long after camera a's last photo one at camera b is still the same visit: the gap, and the time to walk there."""
+    if a is None or b is None:
+        more = ACROSS
+    else:
+        k = np.cos(np.radians(a[0]))
+        more = timedelta(seconds=float(np.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * k)) / WALK_MPS)
+    return max(gap, min(gap + more, ACROSS_MAX))
+
+
+def visit_runs(csight, labs, gap: timedelta, spots: dict | None = None, moments: list | None = None) -> list[tuple[datetime, datetime, list[str]]]:
+    """Visits of one animal group at one property: (start, end, cameras). Photos no more than gap apart are one visit, whatever
+    camera took them; so are photos at another camera as long after as it takes to walk there (across): the same animals
+    passing along, not new ones. spots: camera -> (lat, lon), where known. moments: the UTC time of each (Prop.moments), which the gaps
+    are measured in; None: the local ones."""
+    out, last, end = [], {}, None
+    spots = spots or {}
+    for u, (t, c, lab) in sorted((u, x) for u, x in zip(moments or [x[0] for x in csight], csight) if x[2] in labs):
+        if out and (u - end <= gap or any(k != c and u - at <= across(gap, spots.get(k), spots.get(c)) for k, at in last.items())):
             s, _, cs = out[-1]
             out[-1] = (s, t, cs if c in cs else cs + [c])
         else:
             out.append((t, t, [c]))
+            last = {}
+        last[c] = end = u
     return out
+
+
+def visit_starts(p: "Prop", labs, gap: timedelta) -> list[datetime]:
+    """When each visit of the group began at p, one that passed several cameras counted once."""
+    return [s for s, _, _ in visit_runs(p.csight, set(labs), gap, p.spots, p.moments)]
+
+
+def seen_hours(p: "Prop", labs) -> set[datetime]:
+    """The hours with a photo of the group: an animal that stays counts in each of them, not only in the one it came in."""
+    return {t.replace(minute=0, second=0, microsecond=0) for t, lab in p.sightings if lab in labs}
 
 
 def gather(con, s, sel: set[str]) -> list[Prop]:
@@ -349,15 +530,19 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     sh = views.shared(con, sel)
     cut = db.future_cutoff(s.zone)        # photos dated in the future (a wrong camera clock) aren't history
     photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel and r["ts"] <= cut]
-    sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
-                 for r in con.execute("SELECT ts, camera, label FROM sightings WHERE " + db.TS_OK) if r["camera"] in sel
-                 and r["ts"] <= cut]
+    sightings, utc = [], []
+    for ts, at, cam, lab in con.execute("SELECT s.ts, p.ts_utc, s.camera, s.label FROM sightings s LEFT JOIN photos p USING (photo_id) WHERE " + db.TS_OK.replace("ts", "s.ts")):
+        if cam in sel and ts <= cut:
+            sightings.append((db.parse_ts(ts), cam, lab))
+            utc.append(db.parse_ts(at) if at else _utc(sightings[-1][0], s.zone).replace(tzinfo=None))
+    evs = events.of_cameras(con, cut)
     refills = defaultdict(list)
-    for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
+    for ts, pid in con.execute(events.TRIPS_SQL):     # not the ones nobody was there for
         t = db.visit_time(ts)             # a junk stored time (a hand edit, an odd restore) is skipped, not fatal
         if t is not None:
             refills[pid].append(t)
-    feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
+    feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since, times FROM feeders")}
+    fed, at = feeder_times(con, feeders), camera_spots(con)
     # each property's photos and each camera's photo times, in one pass (not one pass per property and camera: a
     # second or more a build with 300,000 photos and 30 cameras)
     by_prop, cam_times = defaultdict(list), defaultdict(list)
@@ -371,7 +556,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         Pp = by_prop.get(pid, [])
         cams = sorted({r["camera"] for _, r in Pp})
         keys = sorted({vkey.get(c, c) for c in cams})
-        own = {c: set(active_hours(cam_times[c])) for c in cams}
+        own = {c: set(events.without(active_hours(cam_times[c], s.zone), events.outages(evs.get(c, ()), cam_times[c]), cam_times[c])) for c in cams}
         # a spot watched by several cameras ran whenever one of them did, and counts once
         per_cam = {k: sorted(set().union(*(own[c] for c in cams if vkey.get(c, c) == k))) for k in keys}
         ncam = Counter(h for hs in per_cam.values() for h in hs)
@@ -386,22 +571,41 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
                 last = t
         people = sorted(set(trips) | set(refills.get(pid, [])))
         fr = feeders.get(pid)
-        auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
+        try:
+            auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
+        except ValueError:                    # a junk stored date (a hand edit, an odd restore): not known
+            auto = None
         # cameras running now: those with a photo in the 72 h before the property's last one
         end, last_photo = Pp[-1][0], {vkey.get(r["camera"], r["camera"]): t for t, r in Pp}
         cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
                  people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
         p.dates = dates
+        p.spots, p.feed, p.wxi = {c: at[c] for c in cams if c in at}, fed.get(pid, []), weather.issued(con, pl.point)
+        moves = {c: sorted(t for t, k in evs.get(c, ()) if k in ("moved", "installed")) for c in cams}
+        for c in cams:
+            for h in own[c]:
+                p.gear.setdefault(h, []).append(f"{c}#{bisect.bisect_right(moves[c], h)}")
+        p.gear_hours = sorted(p.gear)
+        p.gear_now = [f"{c}#{len(moves[c])}" for c in cams if end - cam_times[c][-1] <= timedelta(hours=ACTIVE_GAP_H)]
+        p.changes = changes_of(p, evs, {c: cam_times[c][0] for c in cams}, act[0])
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
+        p.moments = [u for u, (_, c, _) in zip(utc, sightings) if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
         main = main_cameras(Pp, vkey, last_photo)
         down = taken_down(con, vkey, last_photo, cut)
-        p.until = waiting_until(end, last_photo, main - down)
+        p.until = waiting_until(end, last_photo, main - set(down))
+        # one the owner said still has photos on its card, and a main one whose photos always come late, are waited for from
+        # their last photo on, not only after a long silence: another camera's hours since would count without what it saw
+        late = {vkey.get(c, c) for c in cams if events.awaiting(evs.get(c, []), cam_times[c]) is not None}
+        late |= {vkey.get(c, c) for c in late_cameras(con, cams, s.zone)} & main
+        for k in late - set(down):
+            if timedelta(hours=1) < end - last_photo[k] <= timedelta(days=PENDING_DAYS):
+                p.until = min(p.until or datetime.max, last_photo[k].replace(minute=0, second=0, microsecond=0))
         # the ones that would have been waited for: said in plain words (gone_note), never "after the next card pull"
-        p.gone = sorted((last_photo[k], "taken_down") for k in main & down
+        p.gone = sorted((last_photo[k], down[k]) for k in main & set(down)
                         if timedelta(hours=ACTIVE_GAP_H) < end - last_photo[k] <= timedelta(days=PENDING_DAYS))
         out.append(p)
     if sh:
@@ -417,6 +621,68 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
                               for k in on):
                     p.dup_hours.add(h)
     return out
+
+
+def feeder_times(con, feeders: dict) -> dict[int, list]:
+    """property -> [(from, on, the hours it feeds)], oldest first, from the log of its settings (events.log_feeder) or, for one
+    never changed since the log exists, from what it's set to."""
+    rows = defaultdict(list)
+    for r in con.execute("SELECT property_id, changed_at, enabled, since, times FROM feeder_log ORDER BY log_id"):
+        rows[r["property_id"]].append(dict(r))
+    for pid, r in feeders.items():
+        if pid not in rows:
+            rows[pid].append({**dict(r), "changed_at": ""})
+    out = {}
+    for pid, rs in rows.items():
+        got = []
+        for r in rs:
+            # its own start counts for one switched on; a change is dated when it was made
+            t = events.feeder_began(r["since"], r["changed_at"], got[-1][0] if got else None) if r["enabled"] and (not got or not got[-1][1]) else db.visit_time(r["changed_at"] or r["since"] or "")
+            try:
+                times = {str(x)[:2] for x in json.loads(r["times"] or "[]") if re.fullmatch(r"\d\d:\d\d", str(x))}
+            except ValueError:
+                times = set()
+            if t is None and not got:
+                t = datetime.min                 # how it was before the log: from the beginning
+            if t is not None:
+                got.append((t, bool(r["enabled"]), frozenset(times)))
+        out[pid] = sorted(got, key=lambda x: x[0])
+    return out
+
+
+def feeder_shares(p: Prop, h: datetime) -> dict:
+    """{} with no feeder on; else that it's on, whether it feeds in the hour or did in the one before, and whether it's new there."""
+    on = None
+    for t, enabled, times in p.feed:
+        if t <= h:
+            on = (on[0] if on and enabled else t, times) if enabled else None
+    if on is None:
+        return {}
+    near = {f"{h.hour:02d}", f"{(h.hour - 1) % 24:02d}"} & on[1]
+    return {FEEDER[0]: 1.0, **({FEEDER[1]: 1.0} if near else {}), **({FEEDER[2]: 1.0} if h - on[0] < timedelta(days=events.SETTLE_DAYS) else {})}
+
+
+def changes_of(p: Prop, evs: dict, first_photo: dict, start: datetime) -> list[tuple[datetime, str]]:
+    got = [(t, k) for c in p.cams for t, k in evs.get(c, ()) if k in ("moved", "installed")]
+    # a camera nobody logged as put up: its first photo, when others had sent some for a while by then
+    logged = {c for c in p.cams if any(k == "installed" for _, k in evs.get(c, ()))}
+    got += [(t, "new_camera") for c, t in first_photo.items() if c not in logged and t - start > timedelta(days=events.SETTLE_DAYS)]
+    was = None
+    for t, on, times in p.feed:
+        kind = None if (on, times) == was or (was is None and not on) else "feeder_on" if on and (was is None or not was[0]) else "feeder_off" if not on else "feeder_times"
+        if kind:
+            got.append((t, kind))
+        was = (on, times)
+    return sorted(x for x in got if x[0] > start)
+
+
+CHANGE_WORDS = {"moved": "A camera was moved or aimed differently", "installed": "A camera was put up", "new_camera": "A new camera started sending photos",
+                "feeder_on": "A feeder was started", "feeder_off": "The feeder was switched off", "feeder_times": "The feeder’s times changed"}
+
+
+def last_change(props: list[Prop], now: datetime) -> tuple[datetime, str] | None:
+    """The newest change of the last SETTLE_DAYS (Prop.changes)."""
+    return max((x for p in props for x in p.changes if timedelta(0) <= now - x[0] <= timedelta(days=events.SETTLE_DAYS)), default=None)
 
 
 def season_dates(s, pl=None) -> dict:
@@ -449,14 +715,15 @@ def _temp(h: datetime, wx: dict):
     return w["temp_f"] if w and w.get("temp_f") is not None else None
 
 
-def _tanom(p: Prop, h: datetime, t, wx: dict):
-    """The hour's temperature less the mean of the same hour on the 7 days before (at least 3 of them known)."""
+def _tanom(p: Prop, h: datetime, t, wx: dict, known_until: datetime | None = None):
+    """The hour's temperature less the mean of the same hour on the 7 days before (at least 3 of them known). known_until: from then on only
+    wx, the forecast there was, says how warm a day before was."""
     if t is None:
         return None
     past = []
     for k in range(1, 8):
         g = h - timedelta(days=k)
-        w = p.rec.get(g) or wx.get(g)
+        w = (p.rec.get(g) if known_until is None or g < known_until else None) or wx.get(g)
         if w and w.get("temp_f") is not None:
             past.append(w["temp_f"])
     return None if len(past) < 3 else band(TANOM, t - sum(past) / len(past))
@@ -483,31 +750,74 @@ def attrs(p: Prop, h: datetime, zone, dates: dict, future: bool = False, shoot: 
     """What the model knows about hour h at property p. future: an hour of the coming week (forecast weather, the
     cameras running now, "since people" as future_since() guesses it from what's known up to known_until)."""
     pl = p.pl
-    wx = p.fc if future else p.rec
-    t = _temp(h, wx)
+    lit = astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18))
+    rut = dates.get("rut")
+    near = rut is not None and abs(days_from(h.date(), rut)) <= 10
     return {"block": f"{(h.hour // 2) * 2:02d}",
-            "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
-            "temp": temp_band(t), "moon": astro.moon_bucket(h.date()),
+            "light": lit, "sun": sun_shares(h, pl, zone), "moon": astro.moon_bucket(h.date()), **weather_facts(p, h, p.fc if future else p.rec, future),
             "moonpos": astro.moon_spot(h, pl.lat, pl.lon, zone),
             "since": (future_since(p, h, shoot, known_until or h) if future
                       else since_bucket(since_people(h, p.people))),
             "cams": cams_bucket(p.cams_now if future else p.ncam.get(h, 0)),
-            "tanom": _tanom(p, h, t, wx if future else {}),
-            "rut": rut_bucket(h.date(), dates.get("rut")), "opener": opener_bucket(h.date(), dates.get("opener")),
+            "busy": busy_bucket(min(h, known_until) if future and known_until else h, p.people), "feeder": feeder_shares(p, h),
+            "gear": dict.fromkeys(p.gear_now if future else p.gear.get(h, ()), 1.0),
+            "season": season_shares(h.date()), "rutcurve": rut_shares(h.date(), rut), "rutday": (RUT_DAY[lit == "Night"] if near else None),
+            "rut": rut_bucket(h.date(), rut), "opener": opener_bucket(h.date(), dates.get("opener")),
             "prop": pl.property_id}
 
 
+def weather_facts(p: Prop, h: datetime, wx: dict, future: bool = True, known_until: datetime | None = None) -> dict:
+    """The hour's weather, each measure as its own fact, None where it isn't stored."""
+    at = h - timedelta(hours=FRONT_H)
+    w, before = wx.get(h) or {}, wx.get(at) or (p.rec.get(at) if known_until is None or at < known_until else None) or {}
+    t, hpa, was = _temp(h, wx), w.get("pressure_hpa"), before.get("pressure_hpa")
+    return {"temp": temp_band(t), "tanom": _tanom(p, h, t, wx if future else {}, known_until), "wind": band(WIND, w.get("wind_mph")), "rain": band(RAIN, w.get("precip_in")),
+            "cloud": band(CLOUD, w.get("cloud_pct")), "pressure": band(PRESSURE, hpa), "front": None if hpa is None or was is None else band(FRONT, hpa - was)}
+
+
+def issued_weather(p: Prop, h: datetime, known_until: datetime) -> dict | None:
+    """The weather forecast there was for h at known_until: the newest one made in the day before. None: none was kept."""
+    day = known_until.date()
+    kept = p.wxi.get(day if known_until.hour else day - timedelta(days=1)) or p.wxi.get(day - timedelta(days=1))
+    return kept if kept and h in kept else None
+
+
+def gear_at(p: Prop, t: datetime) -> dict:
+    """The cameras that were running at t, as they were aimed then: what a forecast made at t goes by for the days after it."""
+    ran = {}
+    for h in p.gear_hours[max(0, bisect.bisect_left(p.gear_hours, t) - ACTIVE_GAP_H):bisect.bisect_left(p.gear_hours, t)]:
+        if t - h <= timedelta(hours=ACTIVE_GAP_H):
+            ran.update({c.rsplit("#", 1)[0]: c for c in p.gear[h]})
+    return dict.fromkeys(ran.values(), 1.0)
+
+
 def as_forecast(row: dict, p: Prop, h: datetime, shoot: bool, known_until: datetime) -> dict:
-    """A past hour's row as the forecast would have seen it at known_until (its weather is the recorded one)."""
-    return dict(row, since=future_since(p, h, shoot, known_until))
+    """A past hour's row as the forecast would have seen it at known_until. Its weather is what was forecast for it then, where
+    that was kept (issued.keep_weather), else what was recorded."""
+    kept = issued_weather(p, h, known_until)
+    return dict(row, since=future_since(p, h, shoot, known_until), busy=busy_bucket(min(h, known_until), p.people), gear=gear_at(p, known_until), **(weather_facts(p, h, kept, known_until=known_until) if kept else {}))
 
 
-def columns(cfg: dict, prop_ids) -> list[tuple[str, object]]:
+def weights(times, props, by_id: dict, now: datetime, cfg: dict) -> np.ndarray | None:
+    """How much each hour counts in the fit at now: recent ones more (recency), and with cfg's "before", the ones before the
+    property's newest change (Prop.changes, only those there had been by now) less."""
+    wt = recency(times, now, cfg.get("half_life_days"))
+    if not cfg.get("before"):
+        return wt
+    cut = {pid: max((t for t, _ in p.changes if t <= now), default=None) for pid, p in by_id.items()}
+    old = np.array([cut.get(pid) is not None and t < cut[pid] for t, pid in zip(times, props)], bool)
+    return (np.ones(len(old)) if wt is None else wt) * np.where(old, cfg["before"], 1.0)
+
+
+def columns(cfg: dict, prop_ids, rows=()) -> list[tuple[str, object]]:
+    """rows: where the cameras' own columns (gear) come from, the only fact whose values aren't known beforehand."""
     cols = []
     for f in cfg["feats"]:
         if f == "prop":
             if len(prop_ids) > 1:          # one property: the intercept is its baseline
                 cols += [("prop", v) for v in sorted(prop_ids)]
+        elif f == "gear":
+            cols += [(f, v) for v in sorted({v for r in rows for v in r.get("gear") or ()})]
         else:
             cols += [(f, v) for v in VALUES[f]]
     return cols

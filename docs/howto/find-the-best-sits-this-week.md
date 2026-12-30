@@ -22,6 +22,22 @@ disclaimers: forecast-limits, regs, not-legal-advice
    - Tap a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
      from 20% to 55% over the long run*).
    - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
+   - **Chance for a day**, the next card, is a forecast: how likely at least one visit is on one of the coming days, in shooting light
+     and at any hour. The % has its likely range under it, and what was really seen is beside it (*Seen: 10 of the last 21 days a camera ran*).
+     Tap **How close has it been?** to see how such numbers did on past days. It's an estimate, not a promise.
+
+     ![Chance for a day: in shooting light 75%, likely 67 to 81%, seen 18 of the last 21 days a camera ran; any hour 99%](../images/forecast-day-chance.webp)
+
+   - **Hour by hour** (newer servers) is one day's hours, midnight to midnight: the chance of at least one deer on camera in each. The green bar is the
+     likely range and the line in it the estimate; the dotted line is what's usual at that hour. Tap an hour for its numbers, or **‹ ›** for another day.
+     Gray bars mean plain history: the forecast hasn't done better than that yet. Below it is how sure it is, and why. Best sits are about a new visit
+     beginning, so their numbers differ.
+
+     ![Hour by hour: a day's hours with the likely range as bars, a line for the estimate and dots for what's usual, and how sure it is](../images/forecast-hours.webp)
+
+   - **Recalibrating** at the top means something changed at your cameras lately (one was added, moved or stopped). For about two weeks the forecast
+     says it's less sure.
+
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
    in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Tap a line to open that day in the [season log](look-back-at-the-season-log.md).

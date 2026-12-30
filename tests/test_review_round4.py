@@ -169,8 +169,10 @@ def test_a_part_gets_its_own_reason_only_when_the_whole_passed(demo, tmp_path): 
     """R4-3: "part" for a camera or a property picked alone and for a share key's view, when the check passed for
     that animal; an animal that didn't pass keeps its own reason; all cameras never say "part"."""
     from chforecast import selfcheck
+    from tests.conftest import sorter_tested
     con, s = _copy(demo, tmp_path, lat=33.30, lon=-108.45)
     s.weather_enabled = False
+    sorter_tested(tmp_path)
     m = selfcheck.load(con)
     whole = forecast.build(con, s)
     assert all(a["pct_reason"] != "part" for a in whole["animals"].values())

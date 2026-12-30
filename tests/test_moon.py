@@ -65,7 +65,7 @@ def fake(days, chance, seed=1):
 
 def test_the_model_learns_the_moon_from_the_photos():
     b, y = fake(120, lambda r, h: 0.5 if r["moonpos"] == "Overhead" else 0.1)
-    cols = M.columns(M.DEFAULT, {1})
+    cols = M.columns(M.toggled(M.DEFAULT, "moonpos"), {1})
     w, _ = M.fit(M.encode(b.rows, cols), y, 0.5)
     at = {v: w[cols.index(("moonpos", v))] for v in astro.MOON_SPOTS}
     assert at["Overhead"] > 1 + max(at[v] for v in astro.MOON_SPOTS[1:])

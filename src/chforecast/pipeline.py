@@ -1114,6 +1114,8 @@ def _retime_batch(con, camera: str, cam, rows, s: Settings, stats: dict) -> None
         if ts.strftime(ISO) != r["ts"]:
             con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts.strftime(ISO), r["photo_id"]))
             stats["changed"] += 1
+        else:               # the same local time can be another moment under the new clock setting (moments.py)
+            con.execute("UPDATE photos SET ts_utc = NULL WHERE photo_id = ?", (r["photo_id"],))
         add_sightings(con, r["photo_id"], ts, camera, bool(r["ir"]), labeled_from_rows(dets.get(r["photo_id"], []), s), s)
 
 

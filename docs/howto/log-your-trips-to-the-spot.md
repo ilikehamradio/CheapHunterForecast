@@ -16,9 +16,10 @@ missed.
 2. **Which camera?** Pick the camera you were at. When the page shows one camera (the **Cameras:** list), it's picked
    for you. Went round several cameras? Pick **Several cameras** (with several properties: at which property).
 3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
-   camera down** or **Something else**.
+   camera down** or **Something else**. Or what happened to a camera: **Found it stopped** (a dead battery, a full card), **Got it running again**, **Moved or re-aimed it**, **Put up a camera**, **Its card is still in it**, **It lost its signal** and **Fixed or serviced the feeder**.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today, offered once it's past 8:30) or **Yesterday**
-   (this time yesterday), or change the date and time in the box.
+   (this time yesterday), or change the date and time in the box. For **Found it stopped**, pick the day it stopped, not the
+   day you found it.
 5. **Note** is optional, like "new batteries".
 6. Tap **Save**. The form closes, and the forecast follows shortly. Changed your mind? **Cancel** closes it.
 
@@ -35,6 +36,10 @@ and what you did. **I was at a camera** there opens the same form.
   forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
   tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
   picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
+- **Found it stopped** tells the forecast the camera wasn't watching from then until its next photo (or **Got it running again**),
+  so those hours aren't read as "no deer". [Cameras and accuracy](check-cameras-and-accuracy.md) shows when each camera ran.
+- **Its card is still in it** and **It lost its signal** keep the forecast from reading missing photos as "no deer". The first clears by itself once newer photos come in.
+- After **Moved or re-aimed it** or **Put up a camera**, This week says for two weeks that older counts may not fit yet.
 - Another camera never ends that wait by itself, however busy it is: only you know whether the card is still out there.
 - A date in the future isn't taken: check the year.
 - Logged the wrong one? In **Trips to your cameras**, tap **Delete** on its row: it goes at once, with no question.

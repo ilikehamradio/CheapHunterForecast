@@ -68,6 +68,7 @@ def _droppable(con, table):
 
 def test_every_table_s_last_column_drops(tmp_path):
     con = db.init(tmp_path / "x.db")
+    con.execute("DROP TRIGGER photos_moment")         # it names photos' newest column
     tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
                                         "AND name NOT LIKE 'sqlite_%'")]
     dropped = 0

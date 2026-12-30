@@ -25,6 +25,10 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
   gets that file can sign in to your server and your photo storage.
 - Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session) and before an update.
 
+**Only want someone to check the numbers?** **Download the history** on the same screen saves the forecast's data as a SQLite file with
+cameras and properties only numbered: no names, notes, locations, photos, file names or keys. It has the times of your photos and visits, and
+it can't be restored.
+
 <details>
 <summary>Nightly backups from a terminal (advanced)</summary>
 

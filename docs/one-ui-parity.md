@@ -58,6 +58,9 @@ Status: **Done** (works, tested), **Partly**, **To do**.
 | 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | Every question, the drive step (a Raspberry Pi, or a USB drive plugged in), or a backup to restore instead; at the end the phone's pairing code, and the access key to save, print or copy. |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
 | 23 | How to | `/howto` | **Done** | The server's own how-tos, searched and shown there, pictures zoom. |
+| 24 | Cameras and accuracy: coverage, log of changes, feeder history, the forecast's check | none | **Done** | One screen shared with the phone app (`ForecastCheckPage.vue`), owner only; from This week's menu and Settings. The history file is in Backup & restore, on the server only |
+| 25 | Activity charts: by hour, week by hour, week, day, camera and spot | none | **Done** | One screen shared with the phone app (`ForecastActivityPage.vue`), owner only; from This week's menu and Settings |
+| 26 | Hour by hour, recalibrating, how fresh the photos are | none | **Done** | On This week, shared with the phone app. A guest gets the hours, not the setup's changes or the freshness |
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
 | 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | **Done** | Esc closes the photo viewer (and what is open in it first), a zoomed how-to picture and every question; everything else opens in the page itself; Enter submits; focus rings |
 | 26 | Easy to read: words at 4.5:1, field edges at 3:1, light and dark, and text at 200% on a 360 px phone | `app.css` | **Done** | The app's own colors and sizes, the photo viewer included; measured on every screen with demo data |

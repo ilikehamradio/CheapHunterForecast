@@ -335,6 +335,22 @@ def test_reroot_plan_counts(tmp_path, lib):
     assert s == {"photos": 4, "processed": 4, "not_found": 1, "clash": 0, "mixed": [], "reason": None}
 
 
+def test_what_was_logged_about_a_camera_follows_its_renamed_folder(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    with svc.writer() as con:
+        cams = {r[0] for r in con.execute("SELECT camera FROM cameras")}
+        con.executemany("INSERT INTO refills (ts, note, property_id, camera, kind) VALUES ('2026-10-02T08:00', '', 1, ?, 'off')", [(c,) for c in sorted(cams)])
+        before = {r[0]: r[1] for r in con.execute("SELECT photo_id, camera FROM photos")}
+        reroot.apply(con, svc.settings, "strip", "Archive", {e.path: e.size for e in LocalSource(str(lib / "Archive")).list()})
+        after = {r[0]: r[1] for r in con.execute("SELECT photo_id, camera FROM photos")}
+        logged = [r[0] for r in con.execute("SELECT camera FROM refills ORDER BY refill_id")]
+    went = {}
+    for i, c in before.items():
+        went.setdefault(c, set()).add(after[i])
+    assert any({c} != went[c] for c in went)                                  # something did move
+    assert logged == [next(iter(went[c])) if len(went.get(c, ())) == 1 else c for c in sorted(cams)]
+
+
 @pytest.mark.skipif(__import__("shutil").which("rclone") is None, reason="rclone not installed")
 def test_rclone_quick_listing_stops_early_and_reports_errors(tmp_path):
     from chforecast.sources import RcloneSource

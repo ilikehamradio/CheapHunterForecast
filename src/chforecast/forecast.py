@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 
-from . import astro, clock, conditions, db, fcmodel as M, odds, places, selfcheck, views, weather
+from . import astro, clock, conditions, daily, db, events, fcmodel as M, hourly, issued, moments, odds, places, selfcheck, training, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS, group_key
@@ -212,11 +212,12 @@ def update_weather(con, s):
     return ok
 
 
-def build(con, s, cameras=None, days=7) -> dict:
+def build(con, s, cameras=None, days=7, kept: dict | None = None) -> dict:
     """Forecast for a camera selection (None: every camera). One model per animal is fitted on every running hour
     of every property in the selection (more data, shared effects, a baseline per property); each property then
     gets its own hourly odds from its own weather and sun times. Photos at different properties are never one
-    visit. The model version, its calibration and whether percentages are shown come from the self-check."""
+    visit. The model version, its calibration and whether percentages are shown come from the self-check. kept: filled in with
+    the chances to keep (rows) and how the kept ones did (score), for issued.py."""
     zone = s.zone
     now = clock.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
@@ -257,6 +258,14 @@ def build(con, s, cameras=None, days=7) -> dict:
     # for the owner: what ends a wait that no card pull will (never guessed from a newer camera). The web app and
     # the app put the way there beside it; a share key doesn't get it (for_guest)
     base["fit_hint"] = M.WAIT_HINT if waiting else None
+    # a camera moved or put up, or a feeder started, in the last 2 weeks: the counts may not fit yet
+    today = clock.now(zone).replace(tzinfo=None)
+    changed = M.last_change(blocks, today)
+    base["setup_changed"] = changed and {"date": changed[0].date().isoformat(), "kind": changed[1], "text":
+                                         f"{M.CHANGE_WORDS[changed[1]]} on {changed[0]:%b} {changed[0].day}. Counts from before then may not match what comes by now."}
+    base["recalibrating"] = changed and recalibrating(changed, blocks, today)
+    base["event_kinds"] = list(EVENT_KINDS)
+    base["freshness"] = [fresh(con, b, today, names) for b in blocks]
     base["notes"] += [f"{b.pl.name}: {M.cutoff_note(b)}" for b in waiting]
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
         b.no_rut = b.dates.get("rut") is None
@@ -324,6 +333,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     use = np.array([b.until is None or h <= b.until for b in blocks for h in b.act], bool)
     fit_times = [h for h, u in zip(times, use) if u]
     fit_rows = [r for r, u in zip(rows, use) if u]
+    fit_props, by_id = [q for q, u in zip(props, use) if u], {b.pl.property_id: b for b in blocks}
     # the usual hour and sit, worked out the way the coming week is: with the hunter there in shooting light
     sit_rows = [dict(r, since=M.SIT) if sh else r for r, sh in zip(rows, shoot)]
     pa, pb = M.pairs(times, list(shoot & use), props)
@@ -371,6 +381,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
     checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
+    mixed = mixes_up_bucks(s)
     looked = conditions.Hours(blocks)          # the moon and weather of every hour, for each animal's count
     # the odds by time of day (odds.py): from every camera's newest photos, whatever the check says
     local = clock.now(zone).replace(tzinfo=None)
@@ -378,16 +389,23 @@ def build(con, s, cameras=None, days=7) -> dict:
         b.light_of = functools.cache(functools.partial(odds.light, pl=b.pl, zone=zone))
         b.moon_of = functools.partial(odds.moon, pl=b.pl, zone=zone)
     for g, (name, labs) in groups.items():
+        unsorted = bool(mixed) and g in ("buck", "doe")            # the sorter mixes them up, or was never tested
         ys, n_all, n_late = [], 0, 0
         runs = []                     # every property's visits, for the combined counts (copies dropped)
         for b in blocks:
             starts = Counter(t.replace(minute=0, second=0)
-                             for t in group_visits([t for t, lab in b.sightings if lab in labs], gap))
+                             for t in M.visit_starts(b, labs, gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b.act]
             b.starts = set(starts)
             on = set(b.act)
-            runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
-        by_part = [day_odds(b, labs, gap, local, g, name) for b in blocks]
+            runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap, b.spots, b.moments)]
+        hist = [odds.History(b.keyhours, M.visit_starts(b, labs, gap), b.light_of) for b in blocks]
+        by_part = [day_odds(b, h, local, g, name) for h, b in zip(hist, blocks)]
+        by_day = [daily.build(h, b.pl, local.date(), g, name) for h, b in zip(hist, blocks)]
+        day_note = None
+        if unsorted:             # as for the hours: the sorter mixes them up
+            by_day = [dict.fromkeys(daily.KINDS) for _ in blocks]
+            day_note = own(mixed, GUEST_MIXED)
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
         for i, ((st, _, _), b, on) in enumerate(runs):
             h = st.replace(minute=0, second=0)
@@ -399,25 +417,43 @@ def build(con, s, cameras=None, days=7) -> dict:
         if n < MIN_VISITS or n == use.sum():
             reason = "few_visits" if n < MIN_VISITS else "every_hour"
             base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason),
-                                  **odds.combine(by_part)}
+                                  "day_chance": daily.combine(by_day), "day_note": day_note, **odds.combine(by_part)}
             continue
         gm = selfcheck.group_model(model, g, stale=moved)
+        stored = {} if moved else ((model or {}).get("groups") or {}).get(g) or {}
         cfg = gm["config"]
-        if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(v for b in blocks for v in b.dates.values()):
+        if any(f in M.DATED_FEATS for f in cfg["feats"]) and not any(v for b in blocks for v in b.dates.values()):
             cfg = M.DEFAULT               # the season dates were cleared since the check
-        cols = M.columns(cfg, set(props))
+        cols = M.columns(cfg, set(props), fit_rows)
         key = M.config_key(cfg)
         if key not in encoded:
             encoded[key] = (M.encode(fit_rows, cols), M.encode(sit_rows, cols),
                             [M.encode(b.frows, cols) for b in blocks])
         X, Xsit, Xfs = encoded[key]
-        fwt = M.recency(fit_times, fit_end, cfg.get("half_life_days"))
+        fwt = M.weights(fit_times, fit_props, by_id, fit_end, cfg)
         w, b0 = M.fit(X, y[use], cfg.get("c", C), fwt)
         wt = None if fwt is None else np.zeros(len(y))
         if wt is not None:
             wt[use] = fwt
         fsh = shoot & use
         cal = gm["cal"]
+        # the hours one was there at all (hourly.py): the same version fitted on that, used only where the check found it better
+        # than going by history
+        chk, was_there, ph = stored.get("hourly"), [M.seen_hours(b, labs) for b in blocks], None
+        if unsorted:
+            hour_card, hour_note = [None] * len(blocks), day_note
+        else:
+            if whole and chk and chk["source"] == "model":
+                ys2 = np.array([1.0 if h in seen_at_b else 0.0 for b, seen_at_b in zip(blocks, was_there) for h in b.act])[use]
+                w2, b2 = M.fit(X, ys2, cfg.get("c", C), fwt)
+                ph = [M.calibrate(M.sigmoid(x @ w2 + b2), (stored.get("presence") or {}).get("cal")) if b.fut else None for x, b in zip(Xfs, blocks)]
+            hour_card = [hourly.build(b, hs, b.fut, ph[i] if ph else None, chk if whole else None) for i, (b, hs) in enumerate(zip(blocks, was_there))]
+            for b, x in zip(blocks, hour_card):
+                if x:
+                    late_by = (today - max(b.act)).total_seconds() / 86400
+                    x["changed"] = changed is not None
+                    x["confidence"], x["confidence_why"] = hourly.confidence(stored, x, changed is not None, late_by, pending)
+            hour_note = None if any(hour_card) else own(HOURLY_FEW, HOURLY_FEW)
         p_sit = M.calibrate(M.sigmoid(Xsit @ w + b0), cal)
         k, _n_pairs = M.sit_k(y, pa, pb)
         # "usual": how often a usual hour, and a usual 2-hour sit, in shooting light had a visit (recent weeks
@@ -433,18 +469,23 @@ def build(con, s, cameras=None, days=7) -> dict:
         # never with a property that has no location (no sun times or weather): the check can't vouch for it,
         # even one stored before the location was cleared
         show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
+        # tested on the owner's own labels, the sorter mixes up bucks and does: a % for one of them says nothing
+        if unsorted:
+            show_pct = False
         # the check passed for this animal, and this selection isn't what it checked (a part of the cameras, or
         # with a property the check left out): no % here by design, and the reason says that, not "not reliable"
         # (not with a property that has no location in it: that selection can be every camera, and its cards say
         # "Location needed" or what they'd say without it)
-        part_only = bool(gm["show_pct"] and cal and not show_pct and not no_loc)
+        part_only = bool(gm["show_pct"] and cal and not show_pct and not no_loc and not unsorted)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
         # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
         # most 40 points wide (selfcheck.range_check); else the past record only
         half = rg["half"] if not show_pct and whole and cal and rg.get("ok") and not no_loc else None
-        seen = {f: Counter(r.get(f) for r in fit_rows) for f in cfg["feats"]}
+        if unsorted:
+            half = None
+        seen = {f: Counter(r.get(f) for r in fit_rows) for f in cfg["feats"] if f in EFFECT_FEATS}
         if no_loc:
             # a property in the selection has no location: the card says "set the location", and no range numbers
             # go next to that (a stored check's range, from before the location was cleared, held with sun times
@@ -468,7 +509,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                 # selection: the reason they'd have without it)
                 x["pct_reason"] = (None if show_pct else "no_location" if not b.pl.has_location else "checking"
                                    if pending else "part" if part_only
-                                   else "not_reliable" if cal and gm["checked_hours"] else "more_weeks")
+                                   else "not_reliable" if unsorted or (cal and gm["checked_hours"]) else "more_weeks")
                 x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO), since=since))
                 # what the card's right column leads with: the %, else the past record (with the range under it
                 # when there is one), else the plain reason (pct_reason / record_reason)
@@ -484,7 +525,11 @@ def build(con, s, cameras=None, days=7) -> dict:
                         chance[d], sits[d] = x, sit
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],
-                              "windows": win_out, **odds.set_ranks(odds.combine([by_part[i]]), prop_best, prop_sit)}
+                              "windows": win_out, "day_chance": by_day[i], "day_note": day_note, "hourly": hour_card[i], "hourly_note": hour_note, **odds.set_ranks(odds.combine([by_part[i]]), prop_best, prop_sit)}
+            if kept is not None and b.fut:
+                kept.setdefault("rows", []).append({"property_id": b.pl.property_id, "animal": g, "model": f"{selfcheck.MODEL_VERSION}:{key}",
+                                                    "day_pct": (by_day[i]["daylight"] or {}).get("pct"),
+                                                    "hours": list(zip(b.fut, map(float, pf)))})
         acc = gm.get("accuracy")
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
@@ -499,6 +544,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # no location comes first: it's the real cause, and the fix is one setting away
             "pct_note": (None if show_pct else no_loc_note if no_loc
                          else range_note(name, rg) if half is not None
+                         else own(mixed, GUEST_MIXED) if unsorted and not pending
                          # a part of the cameras never gets a %: not "the percentages show once it's done"
                          # while a check is on its way it's "Checking…" whatever the selection (the stored
                          # verdict isn't this setup's); a part of the cameras isn't promised a %
@@ -515,7 +561,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # reliable"
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
                            else "part" if part_only
-                           else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
+                           else "not_reliable" if unsorted or (cal and gm["checked_hours"]) else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             # (with a cutoff said right under it, the weeks aren't "your last": the day is said once, there)
             "accuracy": acc, "accuracy_note": own(selfcheck.accuracy_note(acc, name, checked_to or base["fit_through"]),
@@ -528,12 +574,16 @@ def build(con, s, cameras=None, days=7) -> dict:
             "visits": n_all,
             "season_per_day": round(n_all / max(1, len(season_days)), 2),
             "recent_per_day": round(n_late / max(1, len(recent_cal)), 2),
-            "effects": effects, "conditions": looked.examine(y),
+            "effects": effects, "conditions": looked.examine(y), "day_chance": daily.combine(by_day), "day_note": day_note,
+            "hourly": hour_card[0], "hourly_note": hour_note,
             # best sits across every property in the selection, each naming its property
             "windows": [{k2: v for k2, v in x.items() if k2 != "_p"}
                         for x in sorted(all_windows, key=lambda x: -x["_p"])[:5]],
             **odds.set_ranks(odds.combine(by_part), day_best, day_sit),
         }
+    if kept is not None:
+        kept["score"] = issued.score(con, blocks, groups, lambda b, labs: {t.replace(minute=0, second=0) for t in M.visit_starts(b, labs, gap)}, lambda b, labs: dict(daily.days_of(odds.History(
+                b.keyhours, M.visit_starts(b, labs, gap), b.light_of), "daylight")))
     for i, b in enumerate(blocks):
         pl, fc = b.pl, b.fc
         notes = []
@@ -595,10 +645,62 @@ def build(con, s, cameras=None, days=7) -> dict:
     return base
 
 
-def day_odds(b, labs, gap: timedelta, local: datetime, g: str, name: str) -> dict:
+EVENT_KINDS = ("off", "on", "moved", "installed", "removed", "awaiting", "signal", "feeder")      # refills.kind this server takes
+HOURLY_FEW = "Too few watched hours with one to say how likely each hour is. It shows after about a week of photos."
+SETTLE_NEEDS = events.SETTLE_DAYS
+
+
+def recalibrating(changed, blocks, now: datetime) -> dict:
+    """What the forecast is doing about the newest change: learning what the cameras see now, for the first SETTLE_DAYS days."""
+    t, kind = changed
+    seen = len({h.date() for b in blocks for h in b.act if h >= t})
+    return {"since": t.strftime(ISO), "kind": kind, "days_in": min(seen, SETTLE_NEEDS), "days_needed": SETTLE_NEEDS, "until": (t + timedelta(days=SETTLE_NEEDS)).strftime(ISO),
+            "text": f"{M.CHANGE_WORDS[kind]} on {t:%b} {t.day}. The estimates are being recalibrated: until there are {SETTLE_NEEDS} days since then, they lean on what came before."}
+
+
+def fresh(con, b, now: datetime, names: dict) -> dict:
+    """How current one property's photos are, for the owner."""
+    last = {}
+    for h, cams in b.gear.items():
+        for c in cams:
+            c = c.rsplit("#", 1)[0]
+            last[c] = max(h, last.get(c, h))
+    on = sum(now - t <= timedelta(hours=M.ACTIVE_GAP_H) for t in last.values())
+    q = ",".join("?" * len(b.cams))
+    shot, got = con.execute(f"SELECT max(ts), max(min(coalesce(nullif(queued_at, ''), processed_at), processed_at)) FROM photos WHERE status = 'done' AND {db.TS_OK} AND ts <= ? AND camera IN ({q})",
+                            (now.strftime(ISO), *b.cams)).fetchone()
+    week = round(100 * sum(h >= now - timedelta(days=7) for h in b.act) / 168)
+    when = db.parse_ts(shot) if shot else None
+    return {"property_id": b.pl.property_id, "property": b.pl.name, "cameras": len(b.cams), "running": on, "watched_7d_pct": min(100, week), "last_photo": shot, "last_received": got,
+            "text": f"{on} of {len(b.cams)} cameras sent photos in the last 3 days. Watched {min(100, week)}% of the last 7 days."
+                    + (f" Newest photo: {when:%b} {when.day}." if when else "")}
+
+
+def day_odds(b, h: odds.History, local: datetime, g: str, name: str) -> dict:
     """The odds by time of day for one property and animal (odds.build)."""
-    h = odds.History(b.keyhours, group_visits([t for t, lab in b.sightings if lab in labs], gap), b.light_of)
     return odds.build(h, b.pl, b.fc, local, g, name, b.moon_of)
+
+
+MIX_TESTED, MIX_RIGHT = 6, 0.7      # bucks and does the sorter was tested on, and the share it must get right
+MIXED_NOTE = ("No % for bucks or does alone: tested on your own labels, the photo sorter got {right} of {tested} of them right. Label more in "
+              "Teach, or go by Any deer.")
+UNTESTED_NOTE = ("No % for bucks or does alone yet: how well the photo sorter tells them apart hasn’t been tested here. Label some in Teach, or go by "
+                 "Any deer.")
+GUEST_MIXED = "No % for bucks or does alone: the photo sorter isn’t known to tell them apart well enough here. Go by Any deer."
+
+
+def mixes_up_bucks(s) -> str | None:
+    """Why there's no chance for bucks or does alone: the owner's trained sorter wasn't tested on MIX_TESTED bucks and does it hadn't
+    seen (training.py), or got fewer than MIX_RIGHT of them right. None: it was, and did well enough. A chance about "a buck" is
+    only as good as what was called one."""
+    try:
+        t = json.loads((s.data_dir / training.TRAINED_FILE).read_text())["estimate"]["trained"]
+        n, ok = int(t["buck_doe_tested"]), int(t["buck_doe_right"])
+    except (OSError, ValueError, KeyError, TypeError):
+        n = ok = 0
+    if n < MIX_TESTED:
+        return UNTESTED_NOTE
+    return MIXED_NOTE.format(right=ok, tested=n) if ok < MIX_RIGHT * n else None
 
 
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:
@@ -653,6 +755,33 @@ def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=Tru
     return out
 
 
+ISSUED_META = "issued_score"
+
+
+def check_report(con) -> dict:
+    """How good the forecast is, for the owner's "Cameras and accuracy" screen: the self-check's scores next to plain guesses, and
+    how the forecasts kept as they were given did (issued.py)."""
+    model = selfcheck.load(con) or {}
+    try:
+        kept = json.loads(db.get_meta(con, ISSUED_META) or "{}")
+    except ValueError:
+        kept = {}
+    f = latest(con) or {}
+    out = {}
+    for g, a in (f.get("animals") or {}).items():
+        gm = (model.get("groups") or {}).get(g) or {}
+        cfg = gm.get("config") or M.DEFAULT
+        out[g] = {"name": a.get("name"), "show_pct": bool(a.get("show_pct")), "pct_note": a.get("pct_note"),
+                  "model": {"feats": cfg["feats"], "half_life_days": cfg.get("half_life_days")}, "weeks": gm.get("weeks", 0),
+                  **{k: gm.get(k) for k in ("scores", "honest", "baselines", "calibration", "recent", "checked_hours", "factors", "weekly", "drift",
+                                            "by_camera", "by_spot", "weather_tested", "adapted", "hourly")},
+                  "presence": {k: v for k, v in gm["presence"].items() if k != "cal"} if gm.get("presence") else None,
+                  "issued_weekly": (kept.get(g) or {}).get("weekly", []),
+                  "issued": kept.get(g), "day": {k: (x or {}).get("check") for k, x in (a.get("day_chance") or {}).items()}}
+    return {"checked_at": model.get("checked_at"), "checked_through": model.get("checked_through"), "hours_left_out": model.get("hours_left_out", 0),
+            "keep_days": issued.KEEP_DAYS, "issued_min_days": issued.MIN_DAYS, "animals": out}
+
+
 def _store(con, key: str, payload: dict):
     con.execute("INSERT INTO forecasts (selection, built_at, data_as_of, payload) VALUES (?, ?, ?, ?)",
                 (key, payload["built_at"], payload.get("data_as_of"), json.dumps(payload)))
@@ -662,7 +791,9 @@ def rebuild(con, s) -> dict:
     """Fetch weather, then build the every-camera forecast and one per property. Other selections are built when
     first asked for (get) and kept until the next rebuild."""
     update_weather(con, s)
-    payload = build(con, s)
+    moments.fill(con, s.zone)
+    kept: dict = {}
+    payload = build(con, s, kept=kept)
     props = {}
     for cam, pid in places.camera_props(con).items():
         props.setdefault(pid, []).append(cam)
@@ -670,6 +801,10 @@ def rebuild(con, s) -> dict:
     with con:
         con.execute("DELETE FROM forecasts")
         _store(con, "", payload)
+        issued.keep(con, kept.get("rows", []), clock.now(s.zone).date(), payload["built_at"])
+        for point in {pl.point for pl in places.places(con, s).values() if pl.point}:
+            weather.keep_issued(con, point, clock.now(s.zone).date())
+        db.set_meta(con, ISSUED_META, json.dumps(kept.get("score", {})))
         for p in extra:
             _store(con, places.selection_key(p["selection"]["cameras"]), p)
     return payload
@@ -701,6 +836,10 @@ def for_owner(f: dict) -> dict:
     return f
 
 
+GUEST_HOURLY = ("From the owner’s photos: how often each hour had one lately. It’s the same for each day.",
+                "From the forecast’s model, which came closer than plain history on past weeks.")
+
+
 def for_guest(f: dict, activity: bool = False) -> dict:
     """The forecast as a share key gets it: guest_words(), and the times of visits only with the activity scope, whose
     season log has the same ones."""
@@ -717,7 +856,15 @@ def guest_words(f: dict) -> dict:
     in words for someone who can't fix it), nothing about "another property", and "the owner's photos", not
     "your". Which texts those are was written down where they were made (build's _guest: the text itself, and what
     to say instead), never guessed from the words: a property may be called "Settings Creek"."""
-    f.pop("cameras_behind", None), f.pop("behind_note", None)
+    # nor when someone was at a camera (moving it, putting it up), or how it's running
+    for k in ("cameras_behind", "behind_note", "setup_changed", "recalibrating", "freshness", "event_kinds"):
+        f.pop(k, None)
+    for blk in [f, *(f.get("properties") or [])]:
+        for a in ((blk.get("animals") if isinstance(blk, dict) else None) or {}).values():
+            if isinstance(a, dict) and isinstance(a.get("hourly"), dict):
+                for k in ("changed", "current_days"):          # they'd date the last change at a camera
+                    a["hourly"].pop(k, None)
+                a["hourly"].update(confidence_why=[], source_text=GUEST_HOURLY[a["hourly"].get("source") == "model"])
     gmap = f.pop("_guest", None)
     if not isinstance(gmap, dict):
         return _for_guest_old(f)       # a forecast stored by an older version (rebuilt soon after the upgrade)
@@ -727,10 +874,10 @@ def guest_words(f: dict) -> dict:
 
     def animal(a):
         if isinstance(a, dict):
-            for k in ("pct_note", "accuracy_note"):
+            for k in ("pct_note", "accuracy_note", "day_note", "hourly_note"):
                 if isinstance(a.get(k), str) and a[k] in gmap:
                     a[k] = gmap[a[k]]
-    for a in (f.get("animals") or {}).values():
+    for a in [*(f.get("animals") or {}).values(), *(f.get("skipped") or {}).values()]:
         animal(a)
     for pr in f.get("properties") or []:
         for a in (pr.get("animals") or {}).values():

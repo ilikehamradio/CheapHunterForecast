@@ -148,6 +148,12 @@ def _winter_offset(year: int, zone) -> timedelta:
     return min(datetime(year, m, 1, 12, tzinfo=zone).utcoffset() for m in (1, 7))
 
 
+def moment(stamp: datetime, clock: str, zone) -> datetime:
+    """The UTC time of a stamp from a camera whose clock never changes (always_dst, always_std)."""
+    off = _winter_offset(stamp.year, zone) + timedelta(hours=clock == "always_dst")
+    return stamp.replace(tzinfo=timezone(off)).astimezone(timezone.utc).replace(tzinfo=None)
+
+
 def corrected_time(cam_time: datetime, clock: str, offset_hours: float, zone) -> datetime:
     """Camera stamp -> local wall-clock time.
     local: the camera follows DST (no change). always_dst: it stays on daylight time all year, so it reads
@@ -156,6 +162,5 @@ def corrected_time(cam_time: datetime, clock: str, offset_hours: float, zone) ->
     around both clock changes."""
     t = cam_time
     if clock in ("always_dst", "always_std"):
-        off = _winter_offset(t.year, zone) + timedelta(hours=clock == "always_dst")
-        t = t.replace(tzinfo=timezone(off)).astimezone(zone).replace(tzinfo=None, fold=0)
+        t = moment(t, clock, zone).replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None, fold=0)
     return t + timedelta(hours=offset_hours or 0)

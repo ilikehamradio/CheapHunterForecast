@@ -158,7 +158,7 @@ def router(service, admin, save=None) -> APIRouter:
             "animals": [{"label": r["label"], "name": LABELS.get(r["label"], r["label"].title()), "count": r["count"],
                          "confidence": r["confidence"], "id_source": r["id_source"]} for r in rows],
             "said": said, "fixable": fixable,
-            "visit": web.visit_card(c, x["ts"], rows, service.settings.visit_gap_minutes) if fixable else None}),
+            "visit": web.visit_card(c, x["ts"], rows, service.settings.visit_gap_minutes, service.settings.zone) if fixable else None}),
             media_type="application/json", headers=NEVER)
 
     @r.get("")

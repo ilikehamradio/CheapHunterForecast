@@ -63,7 +63,7 @@ PREFIX_CANDIDATES = 20
 STAGED_GLOB = ".merge-*.db"
 # emptied in the staged copy: never brought in (a write warning must be accepted on this server itself)
 DROPPED = ("share_keys", "devices", "settings", "user_labels", "corrections", "label_history", "static_looks", "static_objects", "imports", "card_cameras",
-           "forecasts", "weather_hourly", "weather_forecast", "refills", "feeders", "write_acks", "uploaded_files", "tidy_files", "tidy_jobs", "merge_undo")
+           "forecasts", "issued", "weather_hourly", "weather_forecast", "weather_issued", "refills", "feeders", "feeder_log", "write_acks", "uploaded_files", "tidy_files", "tidy_jobs", "merge_undo")
 ISO = pipeline.ISO
 
 
@@ -727,7 +727,8 @@ def _undo_step(con, kind: str, d: dict, s) -> None:
                    for t in ("cameras", "refills", "visits")) \
             or con.execute("SELECT 1 FROM feeders WHERE property_id = ? AND (enabled OR times != '[]')", (pid,)).fetchone()
         if not used and _row(con, "properties", "property_id", pid) == d and not _shared_with(con, "properties", pid):
-            con.execute("DELETE FROM feeders WHERE property_id = ?", (pid,))
+            for t in ("feeders", "feeder_log", "issued"):      # its number can be given to another property later
+                con.execute(f"DELETE FROM {t} WHERE property_id = ?", (pid,))
             con.execute("DELETE FROM properties WHERE property_id = ?", (pid,))
     elif kind == "start":
         # photos the worker took for copies of ones brought in: looked at again

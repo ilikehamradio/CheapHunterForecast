@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS photos (
     persons      INTEGER NOT NULL DEFAULT 0,
     queued_at    TEXT NOT NULL,
     processed_at TEXT,
+    ts_utc       TEXT,                       -- the exact moment of ts, in UTC (moments.py); NULL: not worked out yet
     UNIQUE (source_id, path)                 -- a photo is its storage, path and size (a changed size: processed again)
 );
 CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
@@ -150,7 +151,7 @@ CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the camer
     ts          TEXT NOT NULL,
     note        TEXT NOT NULL DEFAULT '',
     camera      TEXT,                        -- which camera; NULL: not said (older entries: the whole property)
-    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, removed, other; '': not said
+    kind        TEXT NOT NULL DEFAULT ''     -- card, refill, check, other, or a camera event (events.KINDS); '': not said
 );
 CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
     property_id INTEGER PRIMARY KEY,
@@ -158,6 +159,31 @@ CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one p
     since   TEXT,
     times   TEXT NOT NULL DEFAULT '[]',      -- JSON ["06:30", "17:00"]
     seconds INTEGER
+);
+CREATE TABLE IF NOT EXISTS feeder_log (      -- the feeder's settings each time they changed (events.py)
+    log_id      INTEGER PRIMARY KEY,
+    property_id INTEGER NOT NULL,
+    changed_at  TEXT NOT NULL,
+    enabled     INTEGER NOT NULL,
+    since       TEXT,
+    times       TEXT NOT NULL,
+    seconds     INTEGER
+);
+CREATE TABLE IF NOT EXISTS issued (          -- each day's forecast as it was given the day before, to check it later (issued.py)
+    property_id INTEGER NOT NULL,
+    animal      TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    made_at     TEXT NOT NULL,
+    model       TEXT NOT NULL,
+    day_pct     INTEGER,
+    hours       TEXT NOT NULL,               -- JSON [[hour, chance], ...]
+    PRIMARY KEY (property_id, animal, date)
+);
+CREATE TABLE IF NOT EXISTS weather_issued (  -- the weather forecast as it was on each day, to check past weeks with it (weather.py)
+    point   TEXT NOT NULL,
+    made_on TEXT NOT NULL,
+    hours   TEXT NOT NULL,                   -- JSON [[hour, temp_f, precip_in, pressure_hpa, cloud_pct, wind_mph], ...]
+    PRIMARY KEY (point, made_on)
 );
 CREATE TABLE IF NOT EXISTS forecasts (    -- cache of built forecasts, one row per camera selection
     forecast_id INTEGER PRIMARY KEY,
@@ -1002,7 +1028,13 @@ def init(path: Path | str) -> sqlite3.Connection:
         while version is not None and version < SCHEMA_VERSION:
             MIGRATIONS[version](con)
             version += 1
+        # not a schema step: an older version still opens this file (it never reads the column)
+        if "photos" in _tables(con) and "ts_utc" not in _columns(con, "photos"):
+            con.execute("ALTER TABLE photos ADD COLUMN ts_utc TEXT")
         con.executescript(SCHEMA)
+        # whoever changes a photo's time: its moment is worked out again
+        con.execute("CREATE TRIGGER IF NOT EXISTS photos_moment AFTER UPDATE OF ts, cam_time ON photos WHEN new.ts_utc IS NOT NULL "
+                    "AND (old.ts IS NOT new.ts OR old.cam_time IS NOT new.cam_time) BEGIN UPDATE photos SET ts_utc = NULL WHERE photo_id = new.photo_id; END")
         if "is_default" in _columns(con, "cameras"):
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS cameras_default ON cameras(is_default) WHERE is_default = 1")
         con.execute("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

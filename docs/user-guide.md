@@ -37,6 +37,8 @@ your state's regulations.
   - [Find out why there's no forecast or no counts](#find-out-why-theres-no-forecast-or-no-counts)
   - [See when each animal shows up (patterns)](#see-when-each-animal-shows-up-patterns)
   - [Read how the numbers are made](#read-how-the-numbers-are-made)
+  - [See when each camera ran, and how good the forecast is](#see-when-each-camera-ran-and-how-good-the-forecast-is)
+  - [See when the animals come, in charts](#see-when-the-animals-come-in-charts)
   - [Check that every camera is still sending photos](#check-that-every-camera-is-still-sending-photos)
 - **[Season log and photos](#season-log-and-photos)**
   - [Look back at what your cameras saw (season log)](#look-back-at-what-your-cameras-saw-season-log)
@@ -498,6 +500,22 @@ bear: [turn off animals that don't live there](#choose-the-animals-that-live-whe
    - Tap a row for what's behind it: the count in words, and how far off a small count can be (*It could be anywhere
      from 20% to 55% over the long run*).
    - **Midday: deer on 4 of 18 days** is one small line, without a %: it's many more hours than the other two.
+   - **Chance for a day**, the next card, is a forecast: how likely at least one visit is on one of the coming days, in shooting light
+     and at any hour. The % has its likely range under it, and what was really seen is beside it (*Seen: 10 of the last 21 days a camera ran*).
+     Tap **How close has it been?** to see how such numbers did on past days. It's an estimate, not a promise.
+
+     ![Chance for a day: in shooting light 75%, likely 67 to 81%, seen 18 of the last 21 days a camera ran; any hour 99%](images/forecast-day-chance.webp)
+
+   - **Hour by hour** (newer servers) is one day's hours, midnight to midnight: the chance of at least one deer on camera in each. The green bar is the
+     likely range and the line in it the estimate; the dotted line is what's usual at that hour. Tap an hour for its numbers, or **‹ ›** for another day.
+     Gray bars mean plain history: the forecast hasn't done better than that yet. Below it is how sure it is, and why. Best sits are about a new visit
+     beginning, so their numbers differ.
+
+     ![Hour by hour: a day's hours with the likely range as bars, a line for the estimate and dots for what's usual, and how sure it is](images/forecast-hours.webp)
+
+   - **Recalibrating** at the top means something changed at your cameras lately (one was added, moved or stopped). For about two weeks the forecast
+     says it's less sure.
+
 4. Look at **Deer times, last 14 days**: a line a day, newest on top, from midnight to midnight. A big solid dot is a visit
    in daylight, a small ring one at night, and the shaded band is shooting light. Striped means no camera was running.
    Tap a line to open that day in the [season log](#look-back-at-what-your-cameras-saw-season-log).
@@ -650,6 +668,78 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 > - **The forecast is a guide, not a promise:** The counts come from your own photos and the order of the days is a rough guess: a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 > - **Weather data by Open-Meteo:** Weather data by Open-Meteo.com (CC BY 4.0), under its free non-commercial terms. [More](#weather-data-by-open-meteo)
 > - **No live game locations:** The server never sends live "animal there now" alerts; several states restrict live game information for hunting. [More](#no-live-game-locations)
+
+[Back to contents](#contents)
+
+### See when each camera ran, and how good the forecast is
+
+*On This week, tap Cameras and accuracy (in the ☰ menu on a phone), or open it from Settings.*
+
+The screen has two halves: when each camera ran, and how good the forecast has been. Admin access key only.
+
+**When each camera ran**
+
+1. On **This week**, tap the menu (**☰**) at the top right, then **Cameras and accuracy**. On a wide screen it's the **Cameras** button at the top. It's in **Settings** too.
+2. Each camera has a line from its first photo to now. Solid: it ran. Hatched: it was stopped or taken down, as you logged. Pale: not known. A
+   dark mark is a change you logged.
+3. The word on the right says how it is now: **Running**, **Card not in yet** (its photos may still be on the card), **Silent** (off, or
+   nothing came by), **Stopped** or **Taken down** (as you logged), or **No photos yet**.
+4. Tap a camera for its last photo, when the server last got one, the hours that don't count and what you logged. **Season log** opens
+   its visits.
+5. Something happened to it? The buttons at the top of the opened camera log it in two taps, like **It stopped** for a dead battery. The time
+   starts at its last photo; change it if you know better, then tap **Save**. **Something else…** has the rest: running again, moved or
+   re-aimed, put up, taken down, its card is still in it, no signal, the feeder was serviced.
+6. **How it's doing** has its last photo, how much it ran in the last 30 days, its longest gap, how many photos a day it takes and how late they come
+   in. **What came in** lists its cards and uploads.
+7. Two cameras watching one place? Tap **Same spot as…** in either one, so one visit isn't counted twice.
+
+![Cameras and accuracy: how many cameras are sending photos, then a line for each camera; one is open with buttons to log a change and how it's doing](images/forecast-coverage.webp)
+
+- A silent camera never counts as "no deer": those hours are left out, unless another camera at the property was running.
+- Logged something wrong? **Delete** it under **Trips and changes**.
+- **Feeder history** lists what a feeder was set to, newest first, from the first time its settings were changed on this version.
+
+**How good is the forecast?**
+
+- The first line is the short answer. "Could be luck" means just that: wait for more weeks before you trust it.
+- **Against plain guesses** compares its error with going by the season's average, the last 2 weeks' average or each time of day's
+  average. Smaller is better.
+- **When it said a chance, how often did it happen?** The bar is what happened, the mark is what it said. Close together is good.
+- **Forecasts it really gave**: each evening's forecast for the next day is kept on your server and checked once a camera has watched
+  that day. The score shows after 7 days.
+- **Week by week** draws what it said beside what happened, with your camera changes marked. If the last 3 weeks were all off the same way, a line
+  at the top says so.
+- **What was tested** lists each thing tried (weather, moon, rut, time since people, feeder and more), what it did to the error, and
+  whether the forecast uses it. It uses only what came closer on past weeks.
+- **Camera by camera** and **Spot by spot** show where it does well and where it doesn't.
+- **More numbers** opens the technical ones.
+
+![How good is the forecast: the animal, the short answer, a table against plain guesses, and bars of what happened with a mark for what it said](images/forecast-accuracy.webp)
+
+How the numbers are made: [the forecast math](forecast-math.md#the-self-check-when-a-percentage-is-shown). What was decided and why, with the measurements: [the decisions](roadmap-decisions.md).
+
+[Back to contents](#contents)
+
+### See when the animals come, in charts
+
+*On This week, tap Activity charts (in the ☰ menu on a phone), or open it from Settings.*
+
+The charts show what your cameras saw, not a forecast. Only the owner sees them.
+
+1. On **This week**, tap the menu (**☰**) at the top right, then **Activity charts**. On a wide screen it's the **Charts** button at the top. It's in **Settings** too.
+2. Pick the **Animal**, and a **Property** or **Camera** if you have several. Cameras that watch the same spot can be picked together.
+3. **By hour of the day**: how often each hour had one, out of the hours a camera watched. The thin line is the likely range.
+4. **Hours, week by week**: a row a week, newest on top. Darker means more of that week's hours had one.
+5. **Week by week** and **Day by day** follow, then what changed at the cameras, and each camera's own numbers.
+6. Tap a bar or a square for its numbers, or use **‹ ›**. **The numbers** under a chart opens them as a table.
+
+![Activity charts: the animal picked, what it counts, and bars for each hour of the day with a thin line for the likely range](images/forecast-activity.webp)
+
+- Hatched means no camera watched, so nobody knows. It never counts as "none".
+- A mark shows a change at the cameras. The numbers before and after one can be hard to compare.
+- A short bar with a long thin line rests on few hours: don't read much into it.
+
+To see single visits and photos, use the [season log](#look-back-at-what-your-cameras-saw-season-log). Baiting, camera and hunting rules differ by state: check your state's regulations.
 
 [Back to contents](#contents)
 
@@ -2181,9 +2271,10 @@ missed.
 2. **Which camera?** Pick the camera you were at. When the page shows one camera (the **Cameras:** list), it's picked
    for you. Went round several cameras? Pick **Several cameras** (with several properties: at which property).
 3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
-   camera down** or **Something else**.
+   camera down** or **Something else**. Or what happened to a camera: **Found it stopped** (a dead battery, a full card), **Got it running again**, **Moved or re-aimed it**, **Put up a camera**, **Its card is still in it**, **It lost its signal** and **Fixed or serviced the feeder**.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today, offered once it's past 8:30) or **Yesterday**
-   (this time yesterday), or change the date and time in the box.
+   (this time yesterday), or change the date and time in the box. For **Found it stopped**, pick the day it stopped, not the
+   day you found it.
 5. **Note** is optional, like "new batteries".
 6. Tap **Save**. The form closes, and the forecast follows shortly. Changed your mind? **Cancel** closes it.
 
@@ -2200,6 +2291,10 @@ and what you did. **I was at a camera** there opens the same form.
   forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
   tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
   picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
+- **Found it stopped** tells the forecast the camera wasn't watching from then until its next photo (or **Got it running again**),
+  so those hours aren't read as "no deer". [Cameras and accuracy](#see-when-each-camera-ran-and-how-good-the-forecast-is) shows when each camera ran.
+- **Its card is still in it** and **It lost its signal** keep the forecast from reading missing photos as "no deer". The first clears by itself once newer photos come in.
+- After **Moved or re-aimed it** or **Put up a camera**, This week says for two weeks that older counts may not fit yet.
 - Another camera never ends that wait by itself, however busy it is: only you know whether the card is still out there.
 - A date in the future isn't taken: check the year.
 - Logged the wrong one? In **Trips to your cameras**, tap **Delete** on its row: it goes at once, with no question.
@@ -3119,6 +3214,10 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
 - **This file can unlock your server.** With a password it's encrypted (AES-256). With the password off, anyone who
   gets that file can sign in to your server and your photo storage.
 - Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session) and before an update.
+
+**Only want someone to check the numbers?** **Download the history** on the same screen saves the forecast's data as a SQLite file with
+cameras and properties only numbered: no names, notes, locations, photos, file names or keys. It has the times of your photos and visits, and
+it can't be restored.
 
 <details>
 <summary>Nightly backups from a terminal (advanced)</summary>

@@ -179,6 +179,36 @@ def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
     return True
 
 
+ISSUED_DAYS, KEEP_ISSUED = 7, 400      # days ahead kept of each day's weather forecast, and for how long
+ISSUED_VARS = ("temp_f", "precip_in", "pressure_hpa", "cloud_pct", "wind_mph")
+
+
+def keep_issued(con, point: str | None, today: date) -> None:
+    """Keep the weather forecast as it is today (the day's last one wins), so a check of past weeks can use what was known then,
+    not what the weather turned out to be. In the caller's transaction."""
+    if not point:
+        return
+    end = datetime.combine(today + timedelta(days=ISSUED_DAYS + 1), datetime.min.time())
+    rows = [[t.strftime("%Y-%m-%dT%H"), *(w.get(k) for k in ISSUED_VARS)] for t, w in sorted(forecast(con, point).items())
+            if today <= t.date() and t < end and w.get("temp_f") is not None]
+    if rows:
+        con.execute("INSERT INTO weather_issued (point, made_on, hours) VALUES (?, ?, ?) ON CONFLICT(point, made_on) DO UPDATE SET hours = excluded.hours",
+                    (point, today.isoformat(), json.dumps(rows, separators=(",", ":"))))
+        con.execute("DELETE FROM weather_issued WHERE made_on < ?", ((today - timedelta(days=KEEP_ISSUED)).isoformat(),))
+
+
+def issued(con, point: str | None) -> dict[date, dict[datetime, dict]]:
+    """The kept weather forecasts at point: the day each was made -> {hour: weather}. Junk rows are skipped."""
+    out = {}
+    for r in con.execute("SELECT made_on, hours FROM weather_issued WHERE point = ?", (point,)):
+        try:
+            hours = {datetime.fromisoformat(x[0] + ":00"): dict(zip(ISSUED_VARS, x[1:])) for x in json.loads(r["hours"]) if all(_number(v) for v in x[1:])}
+            out[date.fromisoformat(r["made_on"])] = hours
+        except (ValueError, TypeError, IndexError):
+            continue
+    return out
+
+
 def recorded(con, point: str | None) -> dict[datetime, dict]:
     return _stored(con, "weather_hourly", point)
 
