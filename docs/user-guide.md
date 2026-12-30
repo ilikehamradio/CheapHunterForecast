@@ -2543,15 +2543,17 @@ say `--all-properties`. The first time it prints the note and needs `--accept-pr
 
 ### Send a share key to the person
 
-*Right after Make a key to send, let them scan the QR code, tap Share… to pick how to send it, or Copy the message. Then tap Done.*
+*Right after Make a key to send, let them scan the QR code, tap Share… to pick how to send it, or Copy just the key. Then tap Done.*
 
 1. After **Make a key to send**, **Send this key** shows **Key made for** the name and a QR code. The key is shown only
    now.
 2. Hand it over now, one of three ways:
    - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
      connected to another server? the menu (**☰**) at the top right, then **Server**, first),
-   - tap **Share…** and pick the app to send it with (nothing is sent until you choose), or
-   - tap **Copy** and paste the message into a text or email to them. It has the key and how to use it.
+   - tap **Share…** and pick the app to send it with: the message has the key and how to use it (nothing is sent until
+     you choose), or
+   - tap **Copy** and paste it where you want it. It copies only the key's code (JSON), with no instructions: they paste
+     it in the app under **Forecast**, **Someone sent me a key**.
 3. Tap **Done** when they have it, and **Done** again when it asks: the key can't be shown again. They didn't get it?
    [Make a new one](#change-revoke-or-remake-a-share-key).
 
@@ -2976,7 +2978,7 @@ The app's form uses the same words as the web page's **Share your forecast**.
    properties or cameras.
 7. Tap **Make a key to send**.
 8. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
-   sent until you choose), or **Copy**. Then tap **Done**.
+   sent until you choose), or **Copy** just the key's code (JSON, no instructions). Then tap **Done**.
 
 ![The app's Share with a buddy form: Buddy's name Hunting buddy, Who are they? (optional) with Property owner, Hunting buddy and Family to tap, and What kind of key? with Standard picked and Privileged under it](images/app-share-make.webp)
 

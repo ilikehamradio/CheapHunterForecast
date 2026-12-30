@@ -23,7 +23,7 @@ The app's form uses the same words as the web page's **Share your forecast**.
    properties or cameras.
 7. Tap **Make a key to send**.
 8. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
-   sent until you choose), or **Copy**. Then tap **Done**.
+   sent until you choose), or **Copy** just the key's code (JSON, no instructions). Then tap **Done**.
 
 ![The app's Share with a buddy form: Buddy's name Hunting buddy, Who are they? (optional) with Property owner, Hunting buddy and Family to tap, and What kind of key? with Standard picked and Privileged under it](../images/app-share-make.webp)
 

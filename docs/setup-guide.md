@@ -1213,8 +1213,8 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
    before you leave the page:
    - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, then **Scan the code** (connected to another server already? the menu (**☰**) at the top right, then **Server**, first), and
      point it at your screen.
-   - **Far away?** Tap **Share…** and pick how to send it, or **Copy** and paste the message into a text or an email to
-     them. Nothing is sent for you: you choose how it goes.
+   - **Far away?** Tap **Share…** and pick how to send it: the message has the key and how to use it. Or **Copy** only
+     the key's code (JSON, no instructions) and paste it where you want. Nothing is sent for you: you choose how it goes.
 
    <img src="images/settings-new-share-key.webp" width="320" alt="Key made for Cousin: This key is shown only now, what it can read, a QR code, and the buttons Share, Copy and Done">
 
@@ -1246,7 +1246,7 @@ key don't see these screens.
 7. The key is shown **only now**, with what it can read. Hand it over before you leave the screen:
    - **Standing together?** They scan the QR code with their CheapHunter app.
    - **Far away?** Tap **Share…** and pick the app to send it with (a text, an email). Nothing is sent until you
-     choose. **Copy** puts the same message on the clipboard.
+     choose. **Copy** puts only the key's code (JSON, no instructions) on the clipboard.
 8. Tap **Done** when they have it.
 
    <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Best times to hunt, all my places), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons">
@@ -1258,7 +1258,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 1. Open the app and tap **Forecast**.
 2. Either:
    - **Scan:** tap **Scan the code** and point it at the QR code on your screen, or
-   - **Paste:** copy the whole message you sent them (long-press it in the text or email, then **Copy**), tap
+   - **Paste:** copy the whole message or code you sent them (long-press it in the text or email, then **Copy**), tap
      **Someone sent me a key**, paste it and tap **Connect**.
 3. If the server uses plain http on your home network, the app asks once before using it: tap **Use http** only
    on your own home network.
