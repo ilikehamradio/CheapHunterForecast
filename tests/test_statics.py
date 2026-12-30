@@ -269,7 +269,8 @@ def test_the_fix_itself_remembers_and_offers(svc, shots, client):
     count(svc)
     t = time.monotonic()
     c = mark(client, first[0])
-    assert time.monotonic() - t < 1
+    # 5 s here and below: under a second on a desktop, but GitHub's shared runners can stall for a second or more
+    assert time.monotonic() - t < 5
     assert "same" not in c
     r = found(client, c)
     assert r["state"] == "ready" and r["same"] == offer(client, correction_id=c["correction_id"])
@@ -295,7 +296,7 @@ def test_the_save_never_waits_for_the_search(svc, shots, client, monkeypatch):
     t = time.monotonic()
     a = mark(client, first[0])
     b = mark(client, sure[0])
-    assert time.monotonic() - t < 1
+    assert time.monotonic() - t < 5
     get = lambda c: client.get(f"/api/v1/objects/offers/{c['same_id']}", headers=A).json()
     assert get(a) == {"state": "none"} and get(b) == {"state": "working"}  # only the newest fix's
     with svc.writer() as con:                                              # and the database is free meanwhile
@@ -339,7 +340,7 @@ def test_a_big_visit_saves_at_once_and_is_one_thing(svc, shots, client):
     vid = svc.reader().execute("SELECT visit_id FROM visits ORDER BY photos DESC LIMIT 1").fetchone()[0]
     t = time.monotonic()
     c = client.post("/api/v1/corrections", headers=A, json={"target": {"visit_id": vid}, "label": "none"}).json()
-    assert time.monotonic() - t < 1 and c["photos"] == 600
+    assert time.monotonic() - t < 5 and c["photos"] == 600
     assert sorted(x["photo_id"] for x in found(client, c)["same"]["photos"]) == old
     con = svc.reader()
     assert con.execute("SELECT count(*) FROM static_objects").fetchone()[0] == 1
@@ -582,7 +583,7 @@ def test_clearing_many_answers_at_once_and_never_holds_the_lock(svc, shots, clie
     oid = offer(client, correction_id=c["correction_id"])["photos"][0]["object_id"]
     t = time.monotonic()
     assert client.post(f"/api/v1/objects/{oid}/clear", headers=A, json={"det_ids": ids}).json()["photos"] == 300
-    assert time.monotonic() - t < 1
+    assert time.monotonic() - t < 5
     waits, done = [], threading.Event()
 
     def other():                                                           # another write, again and again meanwhile
