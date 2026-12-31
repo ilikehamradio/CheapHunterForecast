@@ -5,6 +5,7 @@ breaks nothing; and a real server's unchanged backup is never called damaged."""
 import re
 import shutil
 import sqlite3
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -153,16 +154,44 @@ def test_the_web_app_says_nothing_was_brought_in_and_it_is_true(merge_client, me
     _, f = processed_backup(tmp_path, photos_of(cam_folder="ridge"))
     before = whole(me.settings.db_path)
     j = check(merge_client, f).json()
+    recording, release = threading.Event(), threading.Event()
+    record = me.jobs.record
+
+    def delayed_record(*args):
+        recording.set()
+        assert release.wait(10), "the test never released job history"
+        record(*args)
+
     with monkeypatch.context() as m:
         m.setattr(merge, "_merge_photo", nth(merge._merge_photo, 9, sqlite3.OperationalError))
+        m.setattr(me.jobs, "record", delayed_record)
         assert merge_client.post("/web/api/admin/merge/apply", headers=A, json={"id": j["id"]}).status_code == 200
+        try:
+            assert recording.wait(10), "the failed merge never reached job history"
+            assert merge_client.get("/web/api/admin/merge", headers=A).json()["state"] == "running"
+        finally:
+            release.set()
         j = wait_done(merge_client)
     assert j["state"] == "failed"
     assert j["error"] == ("Couldn't bring the results in. So nothing was brought in: this server's data is exactly as "
                           "it was. Check the file again and bring it in once more; if it stops again, the server's "
                           "log says where.")
     assert "busy or damaged" not in j["error"] and "made to fail" not in j["error"]     # no guess, no internals
-    assert whole(me.settings.db_path) == before and not me.recount_pending
+    # The only permitted change is one admin activity record for the failed attempt.
+    # Keep the full database comparison (including IDs) for every other table.
+    current = whole(me.settings.db_path)
+    history = current.pop("job_history")
+    old_history = before.pop("job_history")
+    assert len(history) == len(old_history) + 1
+    entry, = [row for row in history if row not in old_history]
+    assert [row for row in history if row != entry] == old_history
+    job_id, label, finished_at, seconds, state, done, total = entry
+    assert job_id == max(row[0] for row in old_history) + 1
+    assert (label, state, done, total) == ("Bringing in results", "failed", 0, 12)
+    assert datetime.fromisoformat(finished_at).utcoffset() == timedelta(0)
+    assert isinstance(seconds, int) and seconds >= 0
+    assert current == before and not me.recount_pending
+    assert j["id"] is None
     j = check(merge_client, f).json()                              # what the message says to do works
     merge_client.post("/web/api/admin/merge/apply", headers=A, json={"id": j["id"]})
     assert wait_done(merge_client)["summary"]["merged"] == 12

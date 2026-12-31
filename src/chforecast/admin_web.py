@@ -659,18 +659,19 @@ def router(service, admin) -> APIRouter:
             jl.update(done, total, note="")
 
         def run():
+            outcome = {}
             try:
                 try:
                     res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
                 except Exception as e:                 # plain words only: never a path or a secret
                     # all or nothing (merge.apply): whatever stopped it, it was taken back
                     log.exception("merge failed")
-                    job.update(state="failed", error="Couldn't bring the results in" + (
+                    outcome.update(state="failed", error="Couldn't bring the results in" + (
                         f": {e}" if isinstance(e, backup.BackupError) else "") + (
                         "." if isinstance(e, merge.NotTakenBack) else f". So {merge.NOTHING_MERGED}."))
                     service.request_forecast()         # one built meanwhile saw some of it; also wakes the worker
                     return
-                job.update(state="done", summary=res)  # the results are in for good, whatever the follow-ups do
+                outcome.update(state="done", summary=res)  # the results are in for good, whatever the follow-ups do
                 try:
                     service.ensure_embedder()          # vectors from another embedder: kept apart
                     if res["merged"]:
@@ -680,9 +681,14 @@ def router(service, admin) -> APIRouter:
                 except Exception:                      # logged; the results stay
                     log.exception("after the merge: the recount couldn't be asked for")
             finally:
-                jl.end(job["state"])
-                staged.unlink(missing_ok=True)
-                job.update(id=None)
+                try:
+                    jl.end(outcome.get("state", "failed"))
+                    staged.unlink(missing_ok=True)
+                finally:
+                    # The terminal status must not be visible before history and staged-file cleanup finish.
+                    # Otherwise the next check can race the previous job's cleanup.
+                    with job_lock:
+                        job.update(id=None, **outcome)
         threading.Thread(target=run, name="merge", daemon=True).start()
         return job_out()
 
