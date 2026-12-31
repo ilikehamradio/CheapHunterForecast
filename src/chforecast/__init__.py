@@ -11,5 +11,5 @@ os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 # numpy is imported; a value set in the environment wins.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-__version__ = "0.1.59"
+__version__ = "0.1.60"
 API_VERSION = 1
