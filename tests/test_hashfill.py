@@ -95,6 +95,10 @@ def test_progress_counts_and_the_status_field(old):
     assert client.get("/api/v1/status", headers=ADMIN).json()["fingerprints"]["left"] == 6
     assert client.get("/web/api/admin/folders", headers=ADMIN).json()["fingerprints"]["total"] == 6
     assert svc.hasher.run_once() == 6
+    assert not svc.jobs.list()
+    history = client.get("/api/v1/status", headers=ADMIN).json()["job_history"]
+    entry = next(j for j in history if j["label"] == "Fingerprinting older photos")
+    assert entry["state"] == "done" and entry["done"] == entry["total"] == 6
     assert sorted(src.reads) == sorted(src.files)
     assert q(svc, "SELECT count(*) FROM photo_hashes h JOIN photos p USING (photo_id) WHERE h.size = p.size") == [(6,)]
     want = {p: hashlib.sha256(b).hexdigest() for p, b in src.files.items()}

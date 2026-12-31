@@ -35,7 +35,7 @@ from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, activity, admin_web, appsignin, auditfile, clock, coverage, db, devices, events, fcmodel, firstrun, forecast, gallery_web, hashfill, odds, pages, pairing, pipeline, rut,
+from . import (API_VERSION, __version__, access, activity, admin_web, appsignin, auditfile, clock, coverage, db, devices, events, fcmodel, firstrun, forecast, gallery_web, hashfill, jobhistory, odds, pages, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -781,6 +781,7 @@ def create_app(service) -> FastAPI:
                 "properties_without_location": missing, **service.status_extra(),
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "fingerprints": hashfill.progress(c, service.storages.skip()),
+                "photo_total": sum(q.values()), "job_history": jobhistory.recent(c),
                 "activity": service.activity_status(q)}
 
     @app.post(v1 + "/status/fixes-to-check/seen", dependencies=[Depends(admin)])

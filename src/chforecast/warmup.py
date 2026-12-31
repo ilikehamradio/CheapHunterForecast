@@ -241,7 +241,7 @@ class Warmer:
                     done += 1
                     self.job.update(done)
         finally:
-            self.job.end()
+            self.job.end("cancelled" if stopped == "cancelled" else "stopped" if stopped else None)
             self.job = None
         self.last_run = {"made": made, "checked": done, "total": len(todo), "stopped": stopped}
         log.info("background thumbnails: %d made, %d of %d done%s", made, done, len(todo),

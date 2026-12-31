@@ -680,7 +680,7 @@ def router(service, admin) -> APIRouter:
                 except Exception:                      # logged; the results stay
                     log.exception("after the merge: the recount couldn't be asked for")
             finally:
-                jl.end()
+                jl.end(job["state"])
                 staged.unlink(missing_ok=True)
                 job.update(id=None)
         threading.Thread(target=run, name="merge", daemon=True).start()

@@ -127,6 +127,11 @@ def test_status_has_activity_through_a_real_pass(client, service, source):
     a = client.get("/api/v1/status", headers=ADMIN).json()["activity"]
     assert a["phase"] == "idle" and a["pass"] is None and a["counts"]["done"] == 4
     assert a["last_pass"]["photos"] == 4
+    status = client.get("/api/v1/status", headers=ADMIN).json()
+    assert status["photo_total"] == 4
+    log = {j["label"]: j for j in status["job_history"]}
+    assert log["Spotting animals"]["done"] == log["Looking for new photos"]["done"] == 4
+    assert log["Building the forecast"]["state"] == "done"
 
 
 def test_status_activity_when_paused_failing_or_without_models(client, service, source):
@@ -269,3 +274,41 @@ def test_the_last_check_follows_a_changed_time_zone(service, monkeypatch):
     assert service.last_poll == "2026-10-01T12:00:00"      # Denver
     service.settings.tz = "America/New_York"
     assert service.last_poll == "2026-10-01T14:00:00" == db.now_local(service.settings.zone)
+
+
+def test_job_history_is_bounded_persistent_and_counts_only(service):
+    from chforecast import db, jobhistory
+
+    for i in range(jobhistory.LIMIT + 1):
+        job = service.jobs.begin("thumbnails", "Making thumbnails", 200, note="private/file.jpg")
+        job.update(i)
+        job.end("cancelled")
+        job.end()
+    con = db.connect(service.settings.db_path)
+    try:
+        rows = jobhistory.recent(con)
+        assert len(rows) == jobhistory.LIMIT
+        assert rows[0]["done"] == jobhistory.LIMIT and rows[-1]["done"] == 1
+        assert rows[0]["state"] == "cancelled" and rows[0]["seconds"] >= 0
+        assert "private" not in str(rows)
+        assert con.execute("SELECT count(*) FROM job_history").fetchone()[0] == jobhistory.LIMIT
+    finally:
+        con.close()
+
+
+def test_job_history_keeps_failures_and_imports(service):
+    from chforecast import imports, jobhistory
+
+    job = service.jobs.begin("forecast", "Building the forecast")
+    with pytest.raises(ValueError):
+        try:
+            raise ValueError("private failure details")
+        finally:
+            job.end()
+    service.hub.update(imports.Import("sample", "upload", state="done", files_done=3, files_failed=1,
+                                     files_total=4, started_at="2026-01-01T01:00:00+00:00",
+                                     finished_at="2026-01-01T01:05:00+00:00"))
+    rows = jobhistory.recent(service.reader())
+    assert any(j["state"] == "partial" and j["seconds"] == 300 and j["failed"] == 1 for j in rows)
+    assert any(j["state"] == "failed" for j in rows)
+    assert "private" not in str(rows)

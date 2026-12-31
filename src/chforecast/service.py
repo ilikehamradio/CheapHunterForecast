@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (astro, clock, copies, corrections, statics, db, folders, forecast, forward, gallery, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (astro, clock, copies, corrections, statics, db, folders, forecast, forward, gallery, hashfill, imports, jobhistory, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -102,9 +102,13 @@ class Service:
         self._threads: list[threading.Thread] = []
         self._last_poll: datetime | None = None      # the moment itself: last_poll says it in today's time zone setting
         self.last_poll_error: str | None = None
-        self.activity = progress.Tracker()           # what the loops are doing, for the Photo source card
+
+        def record_job(*args):
+            jobhistory.record(self.reader(), *args)
+
+        self.activity = progress.Tracker(record=record_job)           # what the loops are doing, for the Photo source card
         self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
-        self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
+        self.jobs = progress.Jobs(record=record_job)                      # background jobs for the banner (progress.active_jobs)
         self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Sync photos with storage"
         self.gallery_cache = gallery.Cache(settings.data_dir)     # the Gallery's small pictures (gallery.py)
         self.warmer = warmup.Warmer(self)                # background thumbnails (warmup.py)
@@ -405,7 +409,11 @@ class Service:
                     else:
                         self._selfcheck_wanted.clear()
                         self._selfcheck_urgent.clear()
-                        selfcheck.save(con, selfcheck.run(con, self.settings))
+                        job = self.jobs.begin("selfcheck", "Checking forecast accuracy")
+                        try:
+                            selfcheck.save(con, selfcheck.run(con, self.settings))
+                        finally:
+                            job.end()
                         self._selfcheck_waiting.update(since=None, queued=None, ran=time.monotonic())
                         self.request_forecast()
                 else:
@@ -528,6 +536,7 @@ class Service:
                 except Exception:
                     log.exception("learning from a correction failed")
             job, tracker = recheck.state(con), None
+            outcome = "stopped"
             try:
                 while job is not None and not self._stop.is_set() and not self._learn_wanted.is_set():
                     if not teach.has_embedder(self.classifier):
@@ -550,16 +559,20 @@ class Service:
                             with con:
                                 recheck._save(con, cur)
                     if job is None or job.get("finished"):
+                        if job:
+                            tracker.update(job.get("done"), job.get("total"))
+                            outcome = "done"
                         if job and job.get("photos"):
                             self.request_forecast()
                         break
                     tracker.update(job["done"], job["total"])
                     self._stop.wait(0.05)
             except Exception:
+                outcome = "failed"
                 log.exception("re-check failed")
             finally:
                 if tracker is not None:
-                    tracker.end()
+                    tracker.end(outcome)
             if job is not None and job.get("photos"):
                 self.request_forecast()
             self._recheck_wake.wait(timeout=600)
@@ -1217,7 +1230,7 @@ class Service:
             if self.forward.state.get("waiting") and self.storages.default not in self.storages.down:
                 self.forward.run_once()              # the default storage answers again: send what waits now
         finally:
-            self.activity.check_ended()
+            self.activity.check_ended(n, bool(errors))
         self._last_poll = clock.now(timezone.utc)
 
     @property
@@ -1251,7 +1264,7 @@ class Service:
                     if n % 100 == 0:
                         log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
             finally:
-                self.activity.pass_end(db.now_local(self.settings.zone))
+                self.activity.pass_end(db.now_local(self.settings.zone), self._stop.is_set())
             if n:
                 self.warmer.kick(new_photos=True)      # thumbnails of the new sightings
         recounted = retimed
@@ -1262,7 +1275,11 @@ class Service:
         try:
             if self._recount_wanted.is_set():
                 self._recount_wanted.clear()
-                recount.recount(con, self.settings)
+                job = self.jobs.begin("recount", "Recounting sightings")
+                try:
+                    recount.recount(con, self.settings)
+                finally:
+                    job.end()
                 recounted = True
                 # every count may have changed (min_animal_conf, repeat_filter, a merge, Recount): the stored check
                 # scored the old ones, so it runs again on the new ones
@@ -1286,10 +1303,14 @@ class Service:
         due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= every
         if n or due or stale or recounted or self._forecast_wanted.is_set():
             self._forecast_wanted.clear()
+            job = self.jobs.begin("forecast", "Building the forecast")
             try:
                 forecast.rebuild(con, self.settings)
             except Exception:
+                job.end("failed")
                 log.exception("forecast rebuild failed")
+            else:
+                job.end()
             self.last_forecast_at = datetime.now()
             self._forecast_stamp = db.now_local(self.settings.zone)
             # new photos or a changed setting may have made the stored self-check out of date (the forecast then

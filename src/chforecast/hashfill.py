@@ -113,6 +113,7 @@ class Hasher:
         self._want = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.job = None
         self.hashed = 0               # fingerprints made since start (tests, logs)
         self.last_run: dict | None = None
 
@@ -152,7 +153,7 @@ class Hasher:
             return "looking for or processing photos"
         if svc.photo_check.running():
             return "syncing photos with storage"
-        if svc.jobs.list():
+        if any(j["kind"] != "fingerprints" for j in svc.jobs.list()):
             return "another background job"
         tidy = getattr(svc, "tidy", None)
         if tidy is not None and tidy.running() is not None:
@@ -172,7 +173,10 @@ class Hasher:
     def _idle(self, con) -> bool:
         """Waits until the server is idle. False if stopped meanwhile."""
         while not self._stop.is_set():
-            if self.why_wait(con) is None:
+            reason = self.why_wait(con)
+            if self.job:
+                self.job.update(note=f"Waiting for {reason}" if reason else "")
+            if reason is None:
                 return True
             self._sleep(IDLE_CHECK)
         return False
@@ -195,6 +199,21 @@ class Hasher:
     def run_once(self) -> int:
         """Hash the photos left on the storages that can be read now, a few at a time while the server is idle.
         Returns how many were hashed."""
+        try:
+            made = self._run()
+        except BaseException:
+            if self.job:
+                self.job.end("failed")
+            raise
+        else:
+            if self.job:
+                stopped = self._stop.is_set() or self.last_run["stopped"]
+                self.job.end("stopped" if stopped else "partial" if made < self.job.total else "done")
+            return made
+        finally:
+            self.job = None
+
+    def _run(self):
         svc = self.service
         con = svc.reader()
         op = svc.storages                       # the storages opened now: they change, the run ends
@@ -218,6 +237,10 @@ class Hasher:
                     sid = r["source_id"]
                     if sid in op.skip() or sid in unreadable:
                         continue
+                    if self.job is None:
+                        remaining = counts(con, skip)
+                        self.job = svc.jobs.begin("fingerprints", "Fingerprinting older photos",
+                                                  remaining["left"] - remaining["waiting"])
                     tried += 1
                     try:
                         data = op.for_id(sid).read(r["path"])
@@ -237,6 +260,7 @@ class Hasher:
                     if n == r["size"] and keep(con, r["photo_id"], r["size"], sha, svc.settings):
                         made += 1
                         self.hashed += 1
+                        self.job.update(made)
                     elif n != r["size"]:       # the file changed: the next look queues it, the pipeline hashes it
                         failed(con, r["photo_id"], r["size"], db.now_local(svc.settings.zone))
                     self._sleep(n / (HASH_MB_S * 1_000_000))

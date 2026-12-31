@@ -296,7 +296,7 @@ class Checker:
 
     def _finish(self, state: str, error: str | None = None):
         if self._job is not None:
-            self._job.end()
+            self._job.end(state if state in ("failed", "cancelled") else "done")
             self._job = None
         with self._lock:
             self.s.update(state=state, error=error, finished_at=self._now())

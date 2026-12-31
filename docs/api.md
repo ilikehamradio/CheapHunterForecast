@@ -236,6 +236,14 @@ A scope that isn't on is 403 on its routes and left out of the answers that cove
 - **`relation`:** the owner's own words for who has the key (`"Property owner"`), up to 80 characters, on any key. A
   label only: it changes nothing, and only the admin ever gets it.
 
+**Status totals and history** (admin only). `photo_total` counts all indexed photo records across cameras and
+queue states, including duplicates and errors. `job_history` contains up to 100 recent jobs, newest first.
+Each has a `label`, UTC `finished_at`, elapsed `seconds`, `state` (done, partial, stopped, failed or cancelled)
+and nullable `done` and `total` counts. Source checks report photos queued and spotting reports processing
+attempts, including retries. For imports, `done` counts files copied, with separate `skipped` and `failed`
+counts. Import history includes previous imports. Other entries start accumulating after the upgrade.
+The log omits file paths, exception text and camera identifiers.
+
 **Status `activity`** (admin only; the web app's Photo source card shows it). What the server is doing with photos
 right now: `phase` is one of `paused`, `copying` (an SD-card or SFTP import), `waiting_models` (Animal spotting isn't
 installed), `spotting`, `starting`, `looking` (listing the source), `error` (the last check failed) or `idle`.
@@ -246,8 +254,9 @@ the last five minutes; `null` until there are a few photos), `counts{done, waiti
 `duplicates` are photos counted through another one: the same camera time and size on one camera, or the same
 content (SHA-256) anywhere (see **How photos are counted**).
 `jobs` lists every background job running now, one entry each, for stacked progress lines:
-`{kind, label, note, done, total, percent, rate_per_min, eta_seconds, cancel}`. `kind` is `spotting`, `copying`
-(one per SD-card or SFTP import), `linkcheck`, `thumbnails`, `sync` or `merge`; `total` is `null` while unknown; `cancel` is
+`{kind, label, note, done, total, percent, rate_per_min, elapsed_seconds, eta_seconds, cancel}`. `kind` is `spotting`, `copying`
+(one per import), `scan`, `linkcheck`, `thumbnails`, `sync`, `merge`, `retime`, `relabel`, `label-backfill`,
+`recheck`, `recount`, `fingerprints`, `forecast` or `selfcheck`; `total` is `null` while unknown; `cancel` is
 the admin route (POST) that stops the job, or `null`. `linkcheck` is the last or current "Sync photos with
 storage" check or sync, counts only (`state` idle, listing, comparing, thumbnails, done, syncing, synced, cancelled
 or failed; `can_sync` is true when a sync can use it; `sync` is the last sync's result, see below).

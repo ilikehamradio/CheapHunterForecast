@@ -295,6 +295,15 @@ CREATE TABLE IF NOT EXISTS static_looks (    -- the photos of an object: the box
 );
 CREATE INDEX IF NOT EXISTS static_looks_object ON static_looks(object_id);
 CREATE INDEX IF NOT EXISTS static_looks_photo ON static_looks(photo_id);
+CREATE TABLE IF NOT EXISTS job_history (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    seconds INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    done INTEGER,
+    total INTEGER
+);
 CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports (imports.py, uploads.py)
     import_id      TEXT PRIMARY KEY,
     source         TEXT NOT NULL,            -- sd | sftp | upload
@@ -313,6 +322,7 @@ CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports
     error          TEXT,                     -- plain words, no paths
     safe_to_remove INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS imports_finished ON imports(finished_at);
 CREATE INDEX IF NOT EXISTS imports_started ON imports(started_at);
 CREATE TABLE IF NOT EXISTS card_cameras (    -- which camera an SD card belongs to, asked once (sdcard.py)
     card_key    TEXT PRIMARY KEY,
