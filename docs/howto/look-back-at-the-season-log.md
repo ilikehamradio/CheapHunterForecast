@@ -39,7 +39,7 @@ disclaimers: people
 
 ![Custom: From and To under the buttons, the days they pick, the animals spotted in them and their photos, newest first](../images/web-season-custom.webp)
 
-![The Season log's calendar: the month and year lists, This month between ‹ and ›, the animals spotted that month with All picked, a calendar with one square per day colored by its visits, walking figures on days someone was at a camera, and the color key](../images/web-season-log.webp)
+![The Season log's calendar: the month and year lists, Back to this month between ‹ and ›, the animals spotted that month with All picked and Deer (All) available, a calendar with one square per day colored by its visits, walking figures on days someone was at a camera, and the color key](../images/web-season-log.webp)
 
 - Before you tap a day, it shows today, or the latest day with photos in that month if today has none. It
   says which (for example "Today is picked to start").
@@ -53,6 +53,8 @@ disclaimers: people
   page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
   the calendar), so a bookmark or a link opens it.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
+
+- **Deer (All)** combines deer visits (including buck, doe, fawn and unclassified deer); a visit with multiple deer kinds counts only once in the combined filter. **All** includes other animals as well.
 
 <details>
 <summary>More detail</summary>

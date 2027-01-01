@@ -34,7 +34,10 @@ const JOBS = {
   },
   async week() {
     const p = await desk("/forecast");
+    await p.locator(T("day-chance")).waitFor();
     await S.screen(p, "web-report-hero");
+    await S.part(p, "forecast-day-chance", p.locator(T("day-chance")).locator("xpath=ancestor::section[1]"));
+    await S.part(p, "forecast-hours", p.locator(T("hour-chances")).locator("xpath=ancestor::section[1]"));
     await S.part(p, "web-best-sits-and-week", "filters", "week-ahead", { max: 1700 });
     await p.locator(T("pick-cameras")).selectOption({ label: "Pick cameras…" });
     await S.screen(p, "web-camera-picker");
@@ -60,6 +63,7 @@ const JOBS = {
   },
   async season() {
     const p = await desk("/forecast/season");
+    await p.locator(T("range-custom")).waitFor();
     await S.screen(p, "web-season-range");
     await p.locator(T("range-custom")).click();
     await p.locator(T("custom-from")).waitFor();
@@ -105,7 +109,9 @@ const JOBS = {
   async overview() { const p = await phone("/account"); await S.screen(p, "settings-overview"); await S.part(p, "settings-server-list", sec(p, "On this server"), "sign-out"); await done(p); },
   async statusPage() {
     const p = await phone("/settings/status");
-    await S.screen(p, "settings-server-status");
+    await p.locator(T("status-total")).waitFor();
+    await S.part(p, "settings-server-status", sec(p, "Right now"), sec(p, "Photos"));
+    await S.part(p, "settings-job-history", sec(p, "Job history"));
     await done(p);
     const busy = (detector) => (j) => {
       j.detector_installed = detector; j.queue = { ...j.queue, pending: 13240 };

@@ -32,7 +32,8 @@ if [[ ! -d $TOOLS/node_modules/playwright ]]; then
     mkdir -p "$TOOLS"
     (cd "$TOOLS" && npm init -y >/dev/null && npm install --silent playwright)
 fi
-(cd "$TOOLS" && npx playwright install chromium-headless-shell >/dev/null)
+[[ -n ${SHOTS_CHROMIUM:-} ]] || (cd "$TOOLS" && npx playwright install chromium-headless-shell >/dev/null)
+export NODE_PATH="$TOOLS/node_modules${NODE_PATH:+:$NODE_PATH}"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/chf-shots.XXXXXX")
 SERVER="" APP=""

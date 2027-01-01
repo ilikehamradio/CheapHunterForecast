@@ -43,3 +43,5 @@ it](change-how-photos-are-counted.md)). A photo already done never turns failed 
 keeps its results.
 
 </details>
+
+Photos copied directly into a configured source are discovered on the normal scan schedule. To reconcile missing, removed or replaced files, use [Sync photos with storage](sync-photos-with-storage.md) and review the proposed changes before confirming.

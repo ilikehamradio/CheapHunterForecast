@@ -17,7 +17,7 @@ process.on("unhandledRejection", (e) => {
 
 class Shots {
   constructor({ out, work, only }) { Object.assign(this, { out, work, only, failed: [], taken: [] }); }
-  async start() { this.browser = await chromium.launch({ headless: true }); }
+  async start() { this.browser = await chromium.launch({ headless: true, ...(process.env.SHOTS_CHROMIUM ? { executablePath: process.env.SHOTS_CHROMIUM } : {}) }); }
   // each job is on its own page and server state, so four run side by side; one that fails doesn't stop the others
   async run(jobs, side = 4) {
     const todo = Object.entries(jobs).filter(([n]) => !this.only.length || this.only.includes(n));

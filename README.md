@@ -32,7 +32,7 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the Cameras list, the ranges with Calendar picked, the month and year, the animals spotted that month with All picked, and a month calendar with each day colored by its number of visits"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the Cameras list, the ranges with Calendar picked, the month and year, the animals spotted that month with All and Deer (All) filters, and a month calendar with each day colored by its number of visits"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos screen: a grid of turkey photos, each cropped to the animal, with the server's guess, how many at once, the time, date and camera, and Wrong animal? under it"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
@@ -45,12 +45,18 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 </tr>
 <tr>
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, on its month calendar"><br><b>Dark theme,</b> or follow the device.</td>
-<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="This week on a phone: the menu button at the top right, the Cameras and Animal lists, When deer are moving, the chart of the last 14 days, and the five tabs along the bottom"><br><b>On a phone.</b> The same screens, sized for it.</td>
+<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="This week on a phone: the menu button at the top right, the Cameras and Animal lists, When deer are moving, Chance for a day, and the five tabs along the bottom"><br><b>On a phone.</b> The same screens, sized for it.</td>
 </tr>
 </table>
 
 <details>
-<summary><b>More screenshots:</b> the week, patterns, the shared view, Teach</summary>
+<summary><b>More screenshots:</b> forecast, status, patterns, the shared view, Teach</summary>
+
+![Current forecast: separate chances during shooting light and the full 24-hour day](docs/images/forecast-day-chance.webp)
+
+![Current hourly forecast with ranges and confidence](docs/images/forecast-hours.webp)
+
+![Current server Status: recent job history](docs/images/settings-job-history.webp)
 
 ![This week: When deer are moving, with the morning and evening counts, and Deer times, last 14 days, a chart of every visit; then Next 7 days with the By day and Best first switch and each day's weather, wind and shooting light](docs/images/web-best-sits-and-week.webp)
 
@@ -68,7 +74,7 @@ shooting light of the coming week, in your browser and on the Forecast screen of
 
 </details>
 
-Screenshots come from made-up demo data at a demo location on public land. The animal photos in them are
+The forecast, daily and hourly estimates, season log and job-history captures are from the current shared UI. Some other examples still show earlier layouts; follow the current guide. Screenshots come from made-up demo data at a demo location on public land. The animal photos in them are
 trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-camera-photos)).
 
 ## Features
@@ -76,10 +82,13 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **When deer are moving:** how often buck, doe, turkey or any animal came lately, morning and evening, as a plain count
   of your own photos (*7 of 18 mornings*), and a chart of every visit in the last 14 days. A guide, not a promise or
   legal advice; shooting light is an estimate, so check your state's legal shooting hours.
+- **Daily and hourly forecast:** a single-day chance of at least one visit during shooting light or the full 24-hour day, separately from the hour-by-hour chance of presence. The ranges and accuracy checks show uncertainty; gray hourly bars show history when the model has not beaten it.
+- **Activity charts and Cameras and accuracy:** sightings by hour, week, camera and spot; inferred camera coverage, gaps, camera changes and comparisons against simple baselines.
+- **Server Status:** live jobs, progress, elapsed time, estimated time left and rates when available; library totals and the latest 100 recorded job outcomes, with an issues-only filter.
 - **The next 7 days:** each day's weather, wind and shooting light; click a day for how often deer came in each daylight
   hour over the last 3 weeks, and its weather hour by hour. **Best first** sorts them by a rough guess from the
   temperature and time of year.
-- **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
+- **Season log, photos by day:** what your cameras actually recorded. **Deer (All)** counts combined deer visits once, while **All** includes other animals. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick an
   animal to count it alone, and a day for its photos, hours and weather.
@@ -731,6 +740,10 @@ Like CheapHunter? It's free and always will be. If it helped you,
 
 Tips are optional, aren't tax-deductible, and don't buy support or features. The software stays as is under the
 GPL. There are no ads, no paid tiers and no tracking: the server's pages have only a plain link in Settings, and load nothing from Ko-fi.
+
+## Contributing
+
+See [Contributing](CONTRIBUTING.md) for the documentation, screenshot and test requirements for every change.
 
 ## License
 

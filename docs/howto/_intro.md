@@ -14,3 +14,5 @@ every detail. Every screenshot comes from made-up demo data on public land; the 
 Under each task, a **Good to know** box lists the safety and legal notes for it. They're all in
 [Disclaimers and safety notes](../disclaimers.md). The forecast is a guide, not a promise, and not legal advice: check
 your state's regulations.
+
+Some screenshots show earlier interface layouts; follow the current written steps if a control has moved or a label changed. Demo data is not a live forecast or a real hunting location record.
