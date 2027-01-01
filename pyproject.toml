@@ -1,6 +1,6 @@
 [project]
 name = "cheaphunter-forecast"
-version = "0.1.60"
+version = "0.1.61"
 description = "Self-hosted trail-camera analysis and hunting forecast server for CheapHunter"
 readme = "README.md"
 license = "GPL-3.0-or-later"
